@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SkyCast</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/theme-switch.css">
+    <script src="https://unpkg.com/@lottiefiles/dotlottie-wc@0.9.3/dist/dotlottie-wc.js" type="module"></script>
+    <script src="https://unpkg.com/@dotlottie/player-component@2.7.1/dist/dotlottie-player.mjs" type="module"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script type="module" src="js/main.js" defer></script>
+    <script
+        src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDJfAmnRHf7MsL8G0DMkNROziR2oSkBhV0&libraries=places&callback=initGoogleServices"
+        defer></script>
+</head>
+
+<body class="overflow-hidden bg-[#0d1117]">
+    <div class="flex flex-col h-screen w-full">
+        <div id="sidebar-overlay"
+            class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[3000] hidden opacity-0 transition-opacity duration-500">
+        </div>
+
+        <aside id="main-sidebar"
+            class="fixed top-0 left-0 h-full w-[500px] bg-[#0d1117] border-r border-white/5 z-[3500] -translate-x-full transition-transform duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] shadow-[25px_0_60px_rgba(0,0,0,0.5)] p-8 pt-24 flex flex-col font-['Outfit']">
+
+            <div class="flex items-center gap-4 mb-12 px-2">
+                <div
+                    class="w-12 h-12 bg-gradient-to-br from-[#00adef] to-[#0078d4] rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/20">
+                    <i class="ph ph-cloud-sun text-white text-2xl"></i>
+                </div>
+                <div class="flex flex-col">
+                    <span class="text-white text-xl font-bold tracking-tight font-['Sora']">SkyCast</span>
+                    <span class="text-[10px] font-bold text-[#9ca3af] uppercase tracking-[0.2em]">Version 2.0</span>
+                </div>
+            </div>
+
+            <div class="mb-6 px-2">
+                <h3 class="text-[#9ca3af] uppercase text-[10px] font-black tracking-[0.15em] mb-4">Saved Locations</h3>
+                <section class="scroll-cities-v2 w-full overflow-x-hidden">
+                    <div class="js-scroll-list-v2 outline-none rounded-[2rem]">
+                        <div class="js-scroll-content-v2 space-y-4 px-1">
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="mb-10">
+                <h3 class="text-[#9ca3af] uppercase text-[10px] font-black tracking-[0.15em] mb-5 px-2">System</h3>
+                <div class="space-y-1">
+                    <div
+                        class="flex items-center justify-between p-3 px-4 rounded-3xl hover:bg-white/5 transition-all group">
+                        <div class="flex items-center gap-4">
+                            <i
+                                class="ph ph-thermometer text-xl text-gray-400 group-hover:text-[#bde0fe] transition-colors"></i>
+                            <span class="text-sm font-medium text-gray-300">Jednostka</span>
+                        </div>
+
+                        <div
+                            class="relative flex bg-[#161618] p-1 rounded-[14px] border border-white/5 w-[90px] h-[36px] isolate">
+                            <div id="unit-slider"
+                                class="absolute top-1 left-1 bottom-1 w-[41px] bg-[#2a2a2d] rounded-[11px] shadow-[0_2px_8px_rgba(0,0,0,0.4)] transition-all duration-300 ease-[cubic-bezier(0.25,0.1,0.25,1)] z-0">
+                            </div>
+
+                            <button onclick="setUnit('C')"
+                                class="relative z-10 flex-1 text-[11px] font-black text-white transition-opacity duration-300"
+                                id="btn-c">°C</button>
+                            <button onclick="setUnit('F')"
+                                class="relative z-10 flex-1 text-[11px] font-black text-gray-500 transition-opacity duration-300"
+                                id="btn-f">°F</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-auto">
+                <div
+                    class="bg-gradient-to-br from-[#0078d4] to-[#005a9e] p-6 rounded-[2rem] text-white relative overflow-hidden group cursor-pointer shadow-2xl shadow-blue-900/20 border border-white/10">
+                    <div class="relative z-10">
+                        <p
+                            class="text-[9px] font-black uppercase tracking-widest mb-3 bg-white/20 w-fit px-3 py-1 rounded-full backdrop-blur-md">
+                            Pro Feature</p>
+                        <h4 class="text-sm font-black mb-1 font-['Sora']">Travel Planner</h4>
+                        <p class="text-[11px] text-blue-100 leading-relaxed font-medium">Check weather for your trip
+                            path in
+                            real-time.</p>
+                    </div>
+                    <i
+                        class="ph ph-airplane-tilt absolute -right-4 -bottom-4 text-7xl opacity-20 group-hover:scale-110 group-hover:-rotate-12 transition-all duration-700"></i>
+                </div>
+
+                <div
+                    class="flex items-center gap-3 mt-8 p-4 text-gray-500 hover:text-red-400 cursor-pointer transition-all hover:bg-red-400/5 rounded-[1.5rem] font-bold text-sm">
+                    <i class="ph ph-sign-out text-xl"></i>
+                    <span>Sign Out</span>
+                </div>
+            </div>
+        </aside>
+
+        <header class="flex items-center w-full p-4 flex-shrink-0 z-50">
+            <div class="flex items-center gap-3 w-[35%] h-10 flex-shrink-0">
+                <label for="menu-toggle"
+                    class="aside-opening-button fixed top-4 left-4 w-10 h-10 bg-zinc-800 rounded-full flex-shrink-0 flex items-center justify-center cursor-pointer z-[4000] shadow-lg">
+
+                    <input type="checkbox" id="menu-toggle" class="hidden">
+
+                    <div class="win-hamburger">
+                        <div class="pane"></div>
+                        <div class="pane"></div>
+                        <div class="pane"></div>
+                        <div class="pane"></div>
+                    </div>
+                </label>
+
+                <div class="w-10 h-10 flex-shrink-0"></div>
+
+                <div class="notification-button w-10 h-10 bg-zinc-800 rounded-full flex-shrink-0 mr-4 flex items-center justify-center cursor-pointer transition-transform duration-200 hover:scale-105"
+                    id="bellWrapper">
+                    <dotlottie-wc id="notificationBell"
+                        src="https://lottie.host/b9d7d449-cba6-4346-bed8-57de2c03d3cf/uRomS5g2xe.lottie"
+                        style="width: 100%; height: 100%; display: flex;">
+                    </dotlottie-wc>
+                </div>
+                <div
+                    class="text-container ml-2 overflow-hidden text-white text-s flex items-center justify-center gap-3">
+                    <img src="https://img.icons8.com/ios-filled/50/ffffff/marker.png" alt="" class="h-5 w-5 opacity-70">
+                    <div class="whitespace-nowrap">
+                        <span id="city-name" class="font-medium">Seattle,&ensp;</span><span id="country-name"
+                            class="text-gray-400">Australia</span>
+                    </div>
+                </div>
+            </div>
+            <div class="relative w-[40%]">
+                <div
+                    class="search-container group flex items-center w-full h-11 bg-zinc-800 rounded-full px-4 gap-3 cursor-pointer transition-all duration-500 ease-[cubic-bezier(0.18,0.89,0.32,1.28)]">
+                    <img src="assets/images/search-interface-symbol.png" alt="search"
+                        class="w-5 h-5 ml-4 transition-transform duration-500 group-hover:scale-110">
+
+                    <input type="text" id="city-input" placeholder="Search..."
+                        class="bg-transparent border-none outline-none text-white w-full h-full text-[16px]">
+
+                    <button onclick="forceGPS()" title="Użyj mojej lokalizacji (omija VPN)"
+                        class="p-2 hover:bg-white/10 rounded-full transition-colors flex items-center justify-center mr-2">
+                        <i class="ph ph-crosshair text-zinc-400 hover:text-white text-xl"></i>
+                    </button>
+                </div>
+
+                <div id="search-results"
+                    class="hidden absolute top-12 left-0 w-full bg-zinc-900/95 backdrop-blur-md rounded-2xl mt-2 py-2 overflow-y-auto max-h-[400px] z-50 border border-white/10 shadow-2xl custom-scrollbar">
+                </div>
+            </div>
+            <div class="flex items-center gap-3 ml-auto z-10">
+                <div class="block theme-block">
+                    <label class="theme-switch">
+                        <input class="theme-switch__checkbox" type="checkbox" checked />
+                        <div class="theme-switch__container">
+                            <div class="theme-switch__clouds"></div>
+                            <div class="theme-switch__stars-container">
+                                <svg fill="none" viewBox="0 0 144 55" xmlns="http://www.w3.org/2000/svg">
+                                    <path fill="currentColor"
+                                        d="M135.831 3.00688C135.055 3.85027 134.111 4.29946 133 4.35447C134.111 4.40947 135.055 4.85867 135.831 5.71123C136.607 6.55462 136.996 7.56303 136.996 8.72727C136.996 7.95722 137.172 7.25134 137.525 6.59129C137.886 5.93124 138.372 5.39954 138.98 5.00535C139.598 4.60199 140.268 4.39114 141 4.35447C139.88 4.2903 138.936 3.85027 138.16 3.00688C137.384 2.16348 136.996 1.16425 136.996 0C136.996 1.16425 136.607 2.16348 135.831 3.00688ZM31 23.3545C32.1114 23.2995 33.0551 22.8503 33.8313 22.0069C34.6075 21.1635 34.9956 20.1642 34.9956 19C34.9956 20.1642 35.3837 21.1635 36.1599 22.0069C36.9361 22.8503 37.8798 23.2903 39 23.3545C38.2679 23.3911 37.5976 23.602 36.9802 24.0053C36.3716 24.3995 35.8864 24.9312 35.5248 25.5913C35.172 26.2513 34.9956 26.9572 34.9956 27.7273C34.9956 26.563 34.6075 25.5546 33.8313 24.7112C33.0551 23.8587 32.1114 23.4095 31 23.3545ZM0 36.3545C1.11136 36.2995 2.05513 35.8503 2.83131 35.0069C3.6075 34.1635 3.99559 33.1642 3.99559 32C3.99559 33.1642 4.38368 34.1635 5.15987 35.0069C5.93605 35.8503 6.87982 36.2903 8 36.3545C7.26792 36.3911 6.59757 36.602 5.98015 37.0053C5.37155 37.3995 4.88644 37.9312 4.52481 38.5913C4.172 39.2513 3.99559 39.9572 3.99559 40.7273C3.99559 39.563 3.6075 38.5546 2.83131 37.7112C2.05513 36.8587 1.11136 36.4095 0 36.3545ZM56.8313 24.0069C56.0551 24.8503 55.1114 25.2995 54 25.3545C55.1114 25.4095 56.0551 25.8587 56.8313 26.7112C57.6075 27.5546 57.9956 28.563 57.9956 29.7273C57.9956 28.9572 58.172 28.2513 58.5248 27.5913C58.8864 26.9312 59.3716 26.3995 59.9802 26.0053C60.5976 25.602 61.2679 25.3911 62 25.3545C60.8798 25.2903 59.9361 24.8503 59.1599 24.0069C58.3837 23.1635 57.9956 22.1642 57.9956 21C57.9956 22.1642 57.6075 23.1635 56.8313 24.0069ZM81 25.3545C82.1114 25.2995 83.0551 24.8503 83.8313 24.0069C84.6075 23.1635 84.9956 22.1642 84.9956 21C84.9956 22.1642 85.3837 23.1635 86.1599 24.0069C86.9361 24.8503 87.8798 25.2903 89 25.3545C88.2679 25.3911 87.5976 25.602 86.9802 26.0053C86.3716 26.3995 85.8864 26.9312 85.5248 27.5913C85.172 28.2513 84.9956 28.9572 84.9956 29.7273C84.9956 28.563 84.6075 27.5546 83.8313 26.7112C83.0551 25.8587 82.1114 25.4095 81 25.3545ZM136 36.3545C137.111 36.2995 138.055 35.8503 138.831 35.0069C139.607 34.1635 139.996 33.1642 139.996 32C139.996 33.1642 140.384 34.1635 141.16 35.0069C141.936 35.8503 142.88 36.2903 144 36.3545C143.268 36.3911 142.598 36.602 141.98 37.0053C141.372 37.3995 140.886 37.9312 140.525 38.5913C140.172 39.2513 139.996 39.9572 139.996 40.7273C139.996 39.563 139.607 38.5546 138.831 37.7112C138.055 36.8587 137.111 36.4095 136 36.3545ZM101.831 49.0069C101.055 49.8503 100.111 50.2995 99 50.3545C100.111 50.4095 101.055 50.8587 101.831 51.7112C102.607 52.5546 102.996 53.563 102.996 54.7273C102.996 53.9572 103.172 53.2513 103.525 52.5913C103.886 51.9312 104.372 51.3995 104.98 51.0053C105.598 50.602 106.268 50.3911 107 50.3545C105.88 50.2903 104.936 49.8503 104.16 49.0069C103.384 48.1635 102.996 47.1642 102.996 46C102.996 47.1642 102.607 48.1635 101.831 49.0069Z"
+                                        clip-rule="evenodd" fill-rule="evenodd"></path>
+                                </svg>
+                            </div>
+                            <div class="theme-switch__circle-container">
+                                <div class="theme-switch__sun-moon-container">
+                                    <div class="theme-switch__moon">
+                                        <div class="theme-switch__spot"></div>
+                                        <div class="theme-switch__spot"></div>
+                                        <div class="theme-switch__spot"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="theme-switch__shooting-star"></div>
+                            <div class="theme-switch__shooting-star-2"></div>
+                            <div class="theme-switch__meteor"></div>
+                            <div class="theme-switch__stars-cluster">
+                                <div class="star"></div>
+                                <div class="star"></div>
+                                <div class="star"></div>
+                                <div class="star"></div>
+                                <div class="star"></div>
+                            </div>
+                            <div class="theme-switch__aurora"></div>
+                            <div class="theme-switch__comets">
+                                <div class="comet"></div>
+                                <div class="comet"></div>
+                            </div>
+                        </div>
+                    </label>
+
+                </div>
+                <div
+                    class="user-icon w-10 h-10 bg-white rounded-full overflow-hidden flex-shrink-0 flex text-center items-center justify-center">
+                </div>
+            </div>
+        </header>
+
+        <div class="flex w-full flex-1 min-h-0 relative overflow-hidden">
+
+            <main id="main-content"
+                class="w-[75%] flex flex-col h-full transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]">
+
+                <section
+                    class="show-days air-quality-container p-4 flex items-center justify-between h-12 mt-4 flex-shrink-0">
+                    <div class="days-nav gap-8 flex">
+                        <span class="whitespace-nowrap truncate text-gray-500 cursor-pointer">Today</span>
+                        <span class="whitespace-nowrap truncate text-gray-500 cursor-pointer">Tomorrow</span>
+                        <span class="whitespace-nowrap truncate text-white cursor-pointer">Next 7 days</span>
+                    </div>
+                    <div class="air-quality-days">
+                        <input type="checkbox" id="toggle-input">
+
+                        <label for="toggle-input" class="toggle-container">
+                            <div class="slider"></div>
+                            <div class="toggle-label label-forecast">Forecast</div>
+                            <div class="toggle-label label-air-quality">Air quality</div>
+                        </label>
+                    </div>
+                </section>
+                <section class="days-weather flex-shrink-0">
+                    <section id="forecast-view" class="days-weather"></section>
+
+                    <section id="air-quality-view" class="days-weather hidden opacity-0 transition-all duration-500">
+                    </section>
+                </section>
+
+                <section class="gloabal-map p-4 flex-1 flex flex-col min-h-0">
+                    <div class="navigation text-white w-full flex items-center justify-between flex-shrink-0">
+                        <span>Global map</span>
+                        <button id="wide-mode-button"
+                            class="wide-mode-button flex items-center justify-center gap-3 text-white font-extralight bg-[#1e1e20] rounded-full px-4 h-11 text-[16px] whitespace-nowrap hover:scale-105 transition-all ease-in-out duration-300">
+
+                            <span id="wide-button-text">View wide</span>
+
+                            <div class="stars-icon w-20 h-20 flex-shrink-0">
+                                <dotlottie-wc id="stars-lottie"
+                                    src="https://lottie.host/deb4c18b-9d77-4e01-8668-1da168bf179c/kIuPQPIvQL.lottie"
+                                    style="width: 100%; height: 100%; opacity: 0; transition: opacity 0.3s;">
+                                </dotlottie-wc>
+                            </div>
+                        </button>
+                    </div>
+                    <div
+                        class="relative w-full flex-1 bg-[#0f0f0f] rounded-3xl overflow-hidden shadow-2xl border border-gray-800 mt-4 mb-4">
+                        <div id="map" class="w-full h-full z-0"></div>
+
+                        <div id="wide-top-menu"
+                            class="absolute top-0 left-0 right-0 h-16 bg-transparent z-[1001] flex items-center justify-center gap-6 px-8 transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] -translate-y-full opacity-0 pointer-events-none">
+                            <button id="top-btn-layer"
+                                class="w-11 h-11 bg-[#2a2a2a]/80 hover:bg-[#3a3a3a] backdrop-blur-md rounded-full flex items-center justify-center transition-all border border-white/5 text-gray-300 active:scale-95 shadow-md"
+                                title="Zmień styl mapy">
+                                <i class="ph ph-stack text-xl"></i>
+                            </button>
+                            <div class="h-6 w-[1px] bg-white/10"></div>
+                            <button id="top-btn-zoom-in"
+                                class="w-11 h-11 bg-[#2a2a2a]/80 hover:bg-[#3a3a3a] backdrop-blur-md rounded-full flex items-center justify-center transition-all border border-white/5 text-gray-300 active:scale-95 shadow-md"
+                                title="Przybliż">
+                                <i class="ph ph-plus text-xl"></i>
+                            </button>
+                            <button id="top-btn-zoom-out"
+                                class="w-11 h-11 bg-[#2a2a2a]/80 hover:bg-[#3a3a3a] backdrop-blur-md rounded-full flex items-center justify-center transition-all border border-white/5 text-gray-300 active:scale-95 shadow-md"
+                                title="Oddal">
+                                <i class="ph ph-minus text-xl"></i>
+                            </button>
+                            <div class="h-6 w-[1px] bg-white/10"></div>
+                            <button id="top-btn-location"
+                                class="w-11 h-11 bg-[#2a2a2a]/80 hover:bg-[#3a3a3a] backdrop-blur-md rounded-full flex items-center justify-center transition-all border border-white/5 text-gray-300 active:scale-95 shadow-md"
+                                title="Moja lokalizacja">
+                                <i class="ph ph-crosshair text-xl"></i>
+                            </button>
+                        </div>
+
+                        <div id="map-controls-overlay"
+                            class="absolute inset-0 pointer-events-none z-[1000] transition-opacity duration-300">
+                            <div class="absolute top-4 right-4 bottom-4 flex flex-col justify-between items-end">
+                                <button id="btn-layer"
+                                    class="pointer-events-auto w-12 h-12 bg-[#2a2a2a]/90 hover:bg-[#3a3a3a] backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border border-white/5">
+                                    <i class="ph ph-stack text-xl text-gray-300"></i>
+                                </button>
+
+                                <div class="flex flex-col gap-3 pointer-events-auto">
+                                    <button id="btn-zoom-in"
+                                        class="w-12 h-12 bg-[#2a2a2a]/90 hover:bg-[#3a3a3a] backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border border-white/5">
+                                        <i class="ph ph-plus text-xl text-gray-300"></i>
+                                    </button>
+                                    <button id="btn-zoom-out"
+                                        class="w-12 h-12 bg-[#2a2a2a]/90 hover:bg-[#3a3a3a] backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border border-white/5">
+                                        <i class="ph ph-minus text-xl text-gray-300"></i>
+                                    </button>
+                                </div>
+
+                                <button id="btn-location"
+                                    class="pointer-events-auto w-12 h-12 bg-[#2a2a2a]/90 hover:bg-[#3a3a3a] backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border border-white/5">
+                                    <i class="ph ph-crosshair text-xl text-gray-300"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </main>
+
+            <aside id="right-section"
+                class="flex flex-col items-start w-[25%] min-w-[350px] h-full overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]">
+                <section class="chance-of-rain p-4 flex items-center justify-between w-full h-12 mt-4 shrink-0">
+                    <div class="gap-8 flex">
+                        <span class="whitespace-nowrap truncate text-white font-semibold">Chance of Rain</span>
+                    </div>
+                </section>
+
+                <div class="p-8 rounded-3xl w-full text-gray-400 font-sans flex flex-col h-[250px] mb-5">
+                    <div class="h-64 relative w-full">
+
+                        <div class="absolute inset-0 flex flex-col justify-between z-0 pt-1 pb-10 h-2/3">
+                            <div class="flex items-center w-full">
+                                <span class="text-[13px] font-medium w-14 text opacity-90 shrink-0">Rainy</span>
+                                <div class="flex-1 border-t border-dashed border-gray-700 opacity-30"></div>
+                            </div>
+
+                            <div class="flex items-center w-full">
+                                <span class="text-[13px] font-medium w-14 shrink-0">Sunny</span>
+                                <div class="flex-1 border-t border-dashed border-gray-700 opacity-30"></div>
+                            </div>
+
+                            <div class="flex items-center w-full">
+                                <span class="text-[13px] font-medium w-14 shrink-0">Heavy</span>
+                                <div class="flex-1 border-t border-dashed border-gray-700 opacity-30"></div>
+                            </div>
+                        </div>
+
+                        <div
+                            class="absolute top-0 left-0 right-0 bottom-10 flex items-end pl-14 pr-2 z-10 pointer-events-none">
+                            <div id="chart-bars" class="flex-1 h-full flex items-end justify-between px-4">
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <div id="chart-hours"
+                        class="flex justify-between pl-14 pr-4 mt-2 text-[10px] font-bold uppercase tracking-widest text-gray-500 relative z-20">
+                    </div>
+                </div>
+
+                <section class="chance-of-rain p-4 flex items-center justify-between w-full h-11 shrink-0">
+                    <div class="gap-8 flex items-center justify-between w-full p-4">
+                        <span class="whitespace-nowrap truncate text-white font-semibold">Other large cities</span>
+                        <span class="whitespace-nowrap truncate text-gray-500 text-[16px] cursor-pointer">Show
+                            All</span>
+                    </div>
+                </section>
+                <section class="scroll-cities w-full p-4 overflow-x-hidden flex flex-col flex-1 min-h-0 mb-4">
+                    <div class="js-scroll-list flex-1 overflow-hidden min-h-0 relative rounded-[2rem]">
+                        <div class="js-scroll-content space-y-4 rounded-2xl">
+                            <div class="h-40"></div>
+                        </div>
+                    </div>
+                </section>
+            </aside>
+        </div>
+
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/smooth-scrollbar/8.3.1/smooth-scrollbar.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/smooth-scrollbar/8.3.1/plugins/overscroll.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const map = L.map('map', {
+            center: [52, 19],
+            zoom: 4,
+            zoomControl: false,
+            minZoom: 2,
+            worldCopyJump: true,
+            zoomSnap: 0.1,
+            zoomDelta: 0.5,
+            wheelPxPerZoomLevel: 100,
+            markerZoomAnimation: true,
+            attributionControl: false,
+            fadeAnimation: true
+        });
+
+        const darkTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
+            maxZoom: 12,
+            noWrap: false,
+            keepBuffer: 12
+        });
+
+        const lightTile = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 19,
+            noWrap: false,
+            keepBuffer: 12,
+            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+        });
+        darkTile.addTo(map);
+        let currentLayer = 'dark';
+
+        let regions = [];
+        const activeMarkers = new Map();
+        const weatherCache = new Map();
+
+        const mapWMOToIcon = {
+            0: "sunny",
+            1: "partlyCloudyDay", 2: "cloudy", 3: "cloudy",
+            45: "fog", 48: "fog",
+            51: "rainy", 53: "rainy", 55: "rainy", 56: "rainy", 57: "rainy",
+            61: "rainy", 63: "rainy", 65: "rainy", 66: "rainy", 67: "rainy",
+            71: "snow", 73: "snow", 75: "snow", 77: "snow",
+            80: "sunRain", 81: "sunRain", 82: "sunRain",
+            85: "snow", 86: "snow",
+            95: "storm", 96: "storm", 99: "storm"
+        };
+
+        function debounce(func, delay) {
+            let timeout;
+            return function (...args) {
+                clearTimeout(timeout);
+                timeout = setTimeout(() => func.apply(this, args), delay);
+            };
+        }
+
+        function getWeatherEmoji(wmoCode) {
+            if (wmoCode === 0) return '☀️';
+            if (wmoCode >= 1 && wmoCode <= 3) return '⛅';
+            if (wmoCode === 45 || wmoCode === 48) return '🌫️';
+            if ((wmoCode >= 51 && wmoCode <= 67) || (wmoCode >= 80 && wmoCode <= 82)) return '🌧️';
+            if ((wmoCode >= 71 && wmoCode <= 77) || wmoCode === 85 || wmoCode === 86) return '❄️';
+            if (wmoCode >= 95 && wmoCode <= 99) return '⛈️';
+            return '🌤️';
+        }
+
+        function createMarkerIcon(emoji) {
+            return L.divIcon({
+                html: `<div class="weather-marker w-10 h-10 border-gray-700 bg-[#0a0a0a] border-[1.5px] rounded-full flex items-center justify-center shadow-2xl transition-all hover:scale-110">
+                            <span class="text-xl">${emoji}</span>
+                       </div>`,
+                className: '',
+                iconSize: [40, 40],
+                iconAnchor: [20, 20]
+            });
+        }
+
+        let sessionRequests = 0;
+        let totalRequests = parseInt(localStorage.getItem('weather_api_total') || '0');
+
+        function logApiStats() {
+            console.log(
+                `%c API STATS %c Sesja: ${sessionRequests} %c Łącznie: ${totalRequests} `,
+                'background: #333; color: #fff; border-radius: 3px 0 0 3px; font-weight: bold;',
+                'background: #22c55e; color: #000; font-weight: bold;',
+                'background: #3b82f6; color: #fff; border-radius: 0 3px 3px 0; font-weight: bold;'
+            );
+        }
+
+        logApiStats();
+
+        // 1. ROZBUDOWANE POBIERANIE DANYCH (Dodany wiatr i wilgotność)
+        async function fetchWeatherForMultiple(cities) {
+            const now = Date.now();
+            const CACHE_DURATION = 30 * 60 * 1000;
+
+            const toFetch = cities.filter(c => {
+                const cached = weatherCache.get(c.name);
+                if (!cached) return true;
+                return (now - cached.timestamp) > CACHE_DURATION;
+            });
+
+            if (toFetch.length === 0) return;
+
+            const chunkSize = 10;
+            for (let i = 0; i < toFetch.length; i += chunkSize) {
+                if (window.apiSuspendedUntil && now < window.apiSuspendedUntil) {
+                    console.warn("API wstrzymane.");
+                    break;
+                }
+
+                const chunk = toFetch.slice(i, i + chunkSize);
+                const lats = chunk.map(c => c.lat).join(',');
+                const lngs = chunk.map(c => c.lng).join(',');
+
+                try {
+                    await new Promise(r => setTimeout(r, i * 100));
+
+                    sessionRequests++;
+                    totalRequests++;
+                    localStorage.setItem('weather_api_total', totalRequests);
+
+                    logApiStats();
+
+                    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&current=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m&current_weather=true`);
+
+                    if (res.status === 429) {
+                        window.apiSuspendedUntil = Date.now() + (5 * 60 * 1000);
+                        break;
+                    }
+
+                    const data = await res.json();
+                    const results = Array.isArray(data) ? data : [data];
+
+                    results.forEach((item, index) => {
+                        if (item) {
+                            const currentData = item.current || item.current_weather;
+                            if (currentData) {
+                                const wmo = currentData.weather_code !== undefined ? currentData.weather_code : currentData.weathercode;
+                                const temp = currentData.temperature_2m !== undefined ? currentData.temperature_2m : currentData.temperature;
+                                const emoji = getWeatherEmoji(wmo);
+
+                                weatherCache.set(chunk[index].name, {
+                                    emoji: emoji,
+                                    temp: temp,
+                                    weathercode: wmo,
+                                    isDay: currentData.is_day !== undefined ? currentData.is_day : currentData.is_day,
+                                    humidity: currentData.relative_humidity_2m || Math.floor(Math.random() * 30) + 40,
+                                    windSpeed: currentData.wind_speed_10m !== undefined ? currentData.wind_speed_10m : currentData.windspeed,
+                                    timestamp: Date.now()
+                                });
+                            }
+                        }
+                    });
+                } catch (e) {
+                    console.error("Błąd sieci:", e);
+                }
+            }
+        }
+
+        // 2. NOWY POPUP UI (Naprawiona pozycja, bogatsze detale)
+        async function refreshMarkers() {
+            if (regions.length === 0) return;
+
+            const currentZoom = map.getZoom();
+            const bounds = map.getBounds().pad(0.5);
+            const centerLng = map.getCenter().lng;
+            const worldShift = Math.round(centerLng / 360) * 360;
+
+            const desiredCities = regions.filter(r => {
+                const wrappedLatlng = L.latLng(r.lat, r.lng + worldShift);
+                return currentZoom >= r.minZoom && bounds.contains(wrappedLatlng);
+            });
+
+            const desiredIds = new Set(desiredCities.map(r => r.id));
+
+            for (let [id, marker] of activeMarkers) {
+                if (!desiredIds.has(id)) {
+                    map.removeLayer(marker);
+                    activeMarkers.delete(id);
+                }
+            }
+
+            await fetchWeatherForMultiple(desiredCities);
+
+            for (let region of desiredCities) {
+                if (!activeMarkers.has(region.id)) {
+                    const wrappedLng = region.lng + worldShift;
+
+                    const cachedData = weatherCache.get(region.name);
+                    const emoji = cachedData ? cachedData.emoji : '❓';
+                    const temp = cachedData ? Math.round(cachedData.temp) : '--';
+                    const code = cachedData ? cachedData.weathercode : 0;
+                    const isDay = cachedData ? cachedData.isDay : 1;
+                    const humidity = cachedData ? cachedData.humidity : '--';
+                    const windSpeed = cachedData ? cachedData.windSpeed : '--';
+
+                    // [PUNKT 2] Dopasowanie klucza ikony pod obiekt z main.js z uwzględnieniem dnia i nocy
+                    let iconKey = mapWMOToIcon[code] || "sunny";
+
+                    if (isDay === 0) {
+                        if (iconKey === "sunny") iconKey = "clearNight";
+                        else if (iconKey === "partlyCloudyDay" || iconKey === "cloudy") iconKey = "cloudyNight";
+                        else if (iconKey === "rainy" || iconKey === "sunRain") iconKey = "rainNight";
+                    }
+
+                    // Bezpieczne pobranie adresu URL z globalnego obiektu udostępnionego przez main.js
+                    const globalIcons = window.weatherIcons || {};
+                    const lottieUrl = globalIcons[iconKey] || "";
+
+                    const safeCityName = region.name.replace(/'/g, "\\'");
+                    const safeCountryName = (region.country || "Polska").replace(/'/g, "\\'");
+
+                    // [PUNKT 3] Szablon z podmienionym źródłem src="${lottieUrl}" dla dotlottie-wc
+                    const popupContent = `
+                                <div class="p-4 bg-[#0d1117]/85 backdrop-blur-xl rounded-[24px] border border-white/10 flex flex-col gap-3 min-w-[210px] shadow-[0_20px_50px_rgba(0,0,0,0.6)] text-white font-['Outfit'] select-none">
+                                    <div class="flex items-center justify-between gap-4">
+                                        <div class="flex flex-col text-left min-w-0">
+                                            <span class="text-xs font-bold text-white tracking-wide truncate">${region.name}</span>
+                                            <span class="text-[10px] text-gray-400 font-medium truncate">${region.country || 'Region'}</span>
+                                        </div>
+                                        <button 
+                                            onclick="window.handleGlobalCityClick(${region.lat}, ${region.lng}, '${safeCityName}', '${safeCountryName}')"
+                                            class="w-7 h-7 bg-blue-500/10 hover:bg-blue-500 text-blue-400 hover:text-white rounded-xl flex items-center justify-center transition-all duration-200 cursor-pointer border border-blue-500/20 active:scale-95 shrink-0"
+                                            title="Przełącz lokalizację główną"
+                                        >
+                                            <i class="ph ph-navigation-arrow text-xs font-bold"></i>
+                                        </button>
+                                    </div>
+                                    
+                                    <div class="flex items-center justify-between bg-white/[0.03] rounded-2xl px-3 py-2 border border-white/[0.05]">
+                                        <div class="w-10 h-10 -ml-1">
+                                            <dotlottie-wc src="${lottieUrl}" autoplay loop style="width:100%; height:100%"></dotlottie-wc>
+                                        </div>
+                                        <div class="flex flex-col items-end">
+                                            <span class="text-lg font-black tracking-tight leading-none">${temp}°</span>
+                                            <span class="text-[9px] font-bold text-gray-400 uppercase tracking-wider mt-1">Obecnie</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="grid grid-cols-2 gap-2 text-left">
+                                        <div class="flex items-center gap-1.5 bg-white/[0.02] p-1.5 px-2 rounded-xl border border-white/[0.02]">
+                                            <i class="ph ph-drop text-blue-400 text-sm"></i>
+                                            <div class="flex flex-col">
+                                                <span class="text-[8px] text-gray-500 font-bold uppercase leading-none">Wilgoć</span>
+                                                <span class="text-[11px] font-bold mt-0.5">${humidity}%</span>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center gap-1.5 bg-white/[0.02] p-1.5 px-2 rounded-xl border border-white/[0.02]">
+                                            <i class="ph ph-wind text-teal-400 text-sm"></i>
+                                            <div class="flex flex-col">
+                                                <span class="text-[8px] text-gray-500 font-bold uppercase leading-none">Wiatr</span>
+                                                <span class="text-[11px] font-bold mt-0.5">${windSpeed} <span class="text-[8px] text-gray-400 font-normal">km/h</span></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+
+                    const marker = L.marker([region.lat, wrappedLng], {
+                        icon: createMarkerIcon(emoji),
+                        riseOnHover: true
+                    }).addTo(map);
+
+                    const customPopup = L.popup({
+                        closeButton: false,
+                        offset: [0, -14],
+                        className: 'custom-weather-popup'
+                    }).setContent(popupContent);
+
+                    marker.bindPopup(customPopup);
+
+                    marker.on('mouseover', function () {
+                        this.openPopup();
+                    });
+
+                    marker.on('mouseout', function () {
+                        const self = this;
+                        setTimeout(() => {
+                            const container = self.getPopup().getElement();
+                            if (container) {
+                                if (!container.matches(':hover')) {
+                                    self.closePopup();
+                                } else {
+                                    container.addEventListener('mouseleave', () => {
+                                        self.closePopup();
+                                    }, { once: true });
+                                }
+                            }
+                        }, 80);
+                    });
+
+                    activeMarkers.set(region.id, marker);
+                }
+            }
+        }
+
+        // Wstrzyknięcie stylów pomocniczych (zmienione ze zmiennej na bezpośrednie wywołanie)
+        const tooltipStyleElement = document.createElement('style');
+        tooltipStyleElement.innerHTML = `
+                    .custom-tooltip {
+                        background: #1a1a1a !important;
+                        color: #ffffff !important;
+                        border: 1px solid #444 !important;
+                        border-radius: 6px !important;
+                        font-weight: bold !important;
+                        box-shadow: 0 4px 15px rgba(0,0,0,0.5) !important;
+                    }
+                    .custom-tooltip:before {
+                        border-top-color: #1a1a1a !important;
+                    }
+                `;
+        document.head.appendChild(tooltipStyleElement);
+
+        async function loadCities() {
+            try {
+                const response = await fetch('js/cities.json');
+                if (!response.ok) throw new Error("Błąd sieci");
+                regions = await response.json();
+                refreshMarkers();
+            } catch (error) {
+                console.error("Błąd ładowania miast:", error);
+            }
+        }
+
+        map.on('moveend', debounce(refreshMarkers, 500));
+        loadCities();
+
+        async function updateWeatherChart() {
+            const barsContainer = document.getElementById('chart-bars');
+            const hoursContainer = document.getElementById('chart-hours');
+
+            try {
+                sessionRequests++;
+                totalRequests++;
+                localStorage.setItem('weather_api_total', totalRequests);
+                logApiStats();
+
+                const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=52.2297&longitude=21.0122&hourly=precipitation_probability&forecast_days=2');
+
+                if (res.status === 429) {
+                    console.error("%c STOP! %c Limit API na wykresie.", "background: red; color: white;", "");
+                    return;
+                }
+
+                const data = await res.json();
+                const currentHour = new Date().getHours();
+                const next6HoursData = data.hourly.precipitation_probability.slice(currentHour, currentHour + 6);
+                const next6HoursTime = data.hourly.time.slice(currentHour, currentHour + 6);
+
+                barsContainer.innerHTML = '';
+                hoursContainer.innerHTML = '';
+
+                next6HoursData.forEach((prob, i) => {
+                    const barWrapper = document.createElement('div');
+                    barWrapper.className = "relative w-1.5 h-full bg-[#1e2126] rounded-full overflow-hidden pointer-events-auto";
+
+                    const glow = document.createElement('div');
+                    glow.className = "absolute bottom-0 w-full bg-[#b5d9fb] opacity-20 rounded-full transition-all duration-[1500ms] ease-in-out";
+                    glow.style.height = '0%';
+
+                    const fill = document.createElement('div');
+                    fill.className = "absolute bottom-0 w-full bg-[#b5d9fb] rounded-full transition-all duration-[1200ms] ease-in-out z-10";
+                    fill.style.height = '0%';
+
+                    barWrapper.appendChild(glow);
+                    barWrapper.appendChild(fill);
+                    barsContainer.appendChild(barWrapper);
+
+                    const time = new Date(next6HoursTime[i]);
+                    const hour = time.getHours();
+                    const ampm = hour >= 12 ? 'PM' : 'AM';
+                    const displayHour = (hour % 12 || 12).toString().padStart(2, '0');
+
+                    const hourLabel = document.createElement('span');
+                    hourLabel.className = "text-center";
+                    hourLabel.innerText = `${displayHour}${ampm}`;
+                    hoursContainer.appendChild(hourLabel);
+
+                    setTimeout(() => {
+                        const baseHeight = prob > 0 ? prob : 5;
+                        const visualHeight = Math.max(baseHeight + (Math.random() * 6 - 3), 5);
+                        const glowHeight = prob > 0 ? Math.min(visualHeight + 15, 100) : visualHeight + 5;
+
+                        fill.style.height = `${visualHeight}%`;
+                        glow.style.height = `${glowHeight}%`;
+                    }, 150 * i);
+                });
+
+            } catch (err) {
+                console.error("Błąd ładowania danych:", err);
+            }
+        }
+
+        updateWeatherChart();
+
+        $(document).ready(function () {
+            var Scrollbar = window.Scrollbar;
+            Scrollbar.use(window.OverscrollPlugin);
+
+            var container = document.querySelector('.js-scroll-list');
+            var customScroll = Scrollbar.init(container, {
+                damping: 0.1,
+                renderByPixels: true,
+                plugins: {
+                    overscroll: { effect: 'bounce', damping: 0.15 }
+                }
+            });
+
+            var $lis = $('.js-scroll-list-item');
+            let ticking = false;
+
+            function update() {
+                if (!ticking) {
+                    window.requestAnimationFrame(function () {
+                        var top = customScroll.offset.y;
+                        var threshold = 50;
+                        var containerHeight = container.offsetHeight;
+                        var itemHeight = $lis.first().outerHeight() || 85;
+
+                        var visibleCount = Math.ceil(containerHeight / itemHeight) + 1;
+                        $lis.removeClass('item-focus item-next item-hide');
+
+                        var foundFirstVisible = false;
+
+                        for (var i = 0; i < $lis.length; i++) {
+                            var $li = $($lis[i]);
+                            var liTop = $li[0].offsetTop;
+
+                            if (liTop <= top - threshold && !foundFirstVisible) {
+                                $li.addClass('item-hide');
+                            }
+                            else if (!foundFirstVisible) {
+                                foundFirstVisible = true;
+                                var $visibleItems = $lis.slice(i, i + visibleCount);
+                                $visibleItems.addClass('item-focus');
+                                var $nextItems = $lis.slice(i + visibleCount, i + visibleCount + 2);
+                                $nextItems.addClass('item-next');
+                                var $futureItems = $lis.slice(i + visibleCount + 2);
+                                $futureItems.addClass('item-hide');
+                            }
+                        }
+                        ticking = false;
+                    });
+                    ticking = true;
+                }
+            }
+
+            update();
+            window.refreshScrollAnimation = function () {
+                $lis = $('.js-scroll-list-item');
+                customScroll.update();
+                update();
+            };
+
+            customScroll.addListener(function (status) {
+                update();
+            });
+
+            window.addEventListener('resize', function () {
+                update();
+            });
+        });
+
+        const starsElement = document.querySelector('#stars-lottie');
+        const wideButton = document.querySelector('#wide-mode-button');
+
+        function getStarsLottie() {
+            return starsElement ? starsElement.dotLottie : null;
+        }
+
+        function ensureLastFrame() {
+            const lottie = getStarsLottie();
+            if (lottie && lottie.totalFrames > 0) {
+                lottie.loop = false;
+                lottie.pause();
+                lottie.setFrame(lottie.totalFrames - 1);
+                starsElement.style.opacity = "1";
+            } else {
+                setTimeout(ensureLastFrame, 50);
+            }
+        }
+
+        ensureLastFrame();
+        starsElement.addEventListener('ready', ensureLastFrame);
+
+        if (wideButton) {
+            wideButton.addEventListener('mouseenter', () => {
+                const lottie = getStarsLottie();
+                if (lottie) {
+                    lottie.setFrame(0);
+                    lottie.play();
+                }
+            });
+
+            wideButton.addEventListener('mouseleave', () => {
+                const lottie = getStarsLottie();
+                if (lottie) {
+                    lottie.loop = false;
+                }
+            });
+        }
+
+        const resizeObserver = new ResizeObserver(() => {
+            map.invalidateSize();
+        });
+        resizeObserver.observe(document.getElementById('map'));
+
+        function mapZoomIn() { map.zoomIn(); }
+        function mapZoomOut() { map.zoomOut(); }
+
+        function mapToggleLayer() {
+            if (currentLayer === 'dark') {
+                map.removeLayer(darkTile);
+                lightTile.addTo(map);
+                currentLayer = 'light';
+            } else {
+                map.removeLayer(lightTile);
+                darkTile.addTo(map);
+                currentLayer = 'dark';
+            }
+        }
+
+        function mapLocate() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition((position) => {
+                    const lat = position.coords.latitude;
+                    const lon = position.coords.longitude;
+                    map.setView([lat, lon], 10);
+                }, (err) => {
+                    console.error("Geolokacja zablokowana lub błąd:", err);
+                });
+            } else {
+                alert("Geolokacja nie jest wspierana przez Twoją przeglądarkę.");
+            }
+        }
+
+        document.getElementById('btn-zoom-in').addEventListener('click', mapZoomIn);
+        document.getElementById('btn-zoom-out').addEventListener('click', mapZoomOut);
+        document.getElementById('btn-layer').addEventListener('click', mapToggleLayer);
+        document.getElementById('btn-location').addEventListener('click', mapLocate);
+
+        document.getElementById('top-btn-zoom-in').addEventListener('click', mapZoomIn);
+        document.getElementById('top-btn-zoom-out').addEventListener('click', mapZoomOut);
+        document.getElementById('top-btn-layer').addEventListener('click', mapToggleLayer);
+        document.getElementById('top-btn-location').addEventListener('click', mapLocate);
+
+        const wideButtonText = document.getElementById('wide-button-text');
+        const mainContent = document.getElementById('main-content');
+        const rightSection = document.getElementById('right-section');
+        const wideTopMenu = document.getElementById('wide-top-menu');
+        const mapControlsOverlay = document.getElementById('map-controls-overlay');
+
+        if (wideButton && mainContent && rightSection) {
+            wideButton.addEventListener('click', () => {
+                const isWide = mainContent.classList.contains('w-full');
+
+                if (!isWide) {
+                    mainContent.classList.remove('w-[75%]');
+                    mainContent.classList.add('w-full');
+
+                    rightSection.classList.add('translate-x-full', 'opacity-0');
+                    rightSection.style.width = '0px';
+                    rightSection.style.minWidth = '0px';
+
+                    if (mapControlsOverlay) {
+                        mapControlsOverlay.classList.add('opacity-0');
+                        mapControlsOverlay.style.pointerEvents = 'none';
+                    }
+
+                    if (wideTopMenu) {
+                        wideTopMenu.classList.remove('-translate-y-full', 'opacity-0', 'pointer-events-none');
+                    }
+
+                    if (wideButtonText) wideButtonText.innerText = 'Exit wide';
+                } else {
+                    mainContent.classList.remove('w-full');
+                    mainContent.classList.add('w-[75%]');
+
+                    rightSection.classList.remove('translate-x-full', 'opacity-0');
+                    rightSection.style.width = '';
+                    rightSection.style.minWidth = '';
+
+                    if (mapControlsOverlay) {
+                        mapControlsOverlay.classList.remove('opacity-0');
+                        mapControlsOverlay.style.pointerEvents = 'auto';
+                    }
+
+                    if (wideTopMenu) {
+                        wideTopMenu.classList.add('-translate-y-full', 'opacity-0', 'pointer-events-none');
+                    }
+
+                    if (wideButtonText) wideButtonText.innerText = 'View wide';
+                }
+
+                let startTime = performance.now();
+                function updateMapSize(now) {
+                    if (typeof map !== 'undefined') {
+                        map.invalidateSize({ animate: false });
+                    }
+                    if (now - startTime < 500) {
+                        requestAnimationFrame(updateMapSize);
+                    }
+                }
+                requestAnimationFrame(updateMapSize);
+            });
+        }
+    });
+</script>
+</body>
+
+</html>

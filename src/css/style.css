@@ -1,0 +1,466 @@
+@import url(https://fonts.googleapis.com/css?family=Outfit:100,200,300,regular,500,600,700,800,900);
+
+@font-face {
+    font-family: 'KardustCustom';
+    src: url('../assets/fonts/Kardust\ Bold.otf') format('opentype');
+    font-display: swap;
+    font-weight: bold;
+    font-style: normal;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+:root {
+    --toggle-bg: #1e1e20;
+    --active-blue: #bde0fe;
+    --text-dark: #000000;
+    --text-light: #9ca3af;
+    --icon-size: 20px;
+    --gap-size: 2px;
+    --win-top: #00adef;
+    --win-bottom: #0078d4;
+}
+
+html,
+body {
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+}
+
+body {
+    font-family: "Outfit";
+    font-size: clamp(1rem, 1.5vw, 2.5rem);
+    background-color: #0d1117;
+    overflow: auto;
+    height: 100vh;
+}
+
+.days-weather {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: stretch;
+    padding: 1rem;
+    gap: 12px;
+    width: 100%;
+}
+
+.seven-days-block {
+    flex: 1;
+    min-width: 80px;
+    height: 220px;
+    background-color: #1e1e20;
+    border-radius: 30px;
+    cursor: pointer;
+    overflow: hidden;
+
+    transition: flex 0.6s cubic-bezier(0.4, 0, 0.2, 1),
+        background-color 0.4s ease;
+}
+
+.active-block {
+    flex: 3;
+    background-color: #b8d8e6;
+    font-family: 'KardustCustom', sans-serif;
+    display: flex;
+    flex-direction: column;
+}
+
+.active-content {
+    display: none;
+    opacity: 0;
+}
+
+
+.active-block .active-content {
+    display: flex;
+    opacity: 1;
+    animation: contentFadeIn 0.5s ease forwards;
+}
+
+
+.active-block .inactive-content {
+    display: none;
+}
+
+
+.inactive-content {
+    display: flex;
+    opacity: 1;
+}
+
+
+@keyframes contentFadeIn {
+    from {
+        opacity: 0;
+        transform: scale(0.95);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.degress-close-day-weather {
+    font-family: 'KardustCustom', sans-serif;
+}
+
+#map {
+    width: 100%;
+    height: 100%;
+    background-color: #0f0f0f;
+}
+
+.leaflet-container {
+    outline: 0;
+    background: #0f0f0f !important;
+}
+
+.custom-tooltip {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: #e5e5e5 !important;
+    font-size: 0.875rem;
+    font-weight: 500;
+    padding: 0;
+    margin-right: 12px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+.leaflet-tooltip-left.custom-tooltip::before {
+    display: none !important;
+}
+
+.weather-marker {
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
+    animation: fadeIn 0.4s ease-out;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: scale(0.5);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.weather-marker:hover {
+    transform: scale(1.15);
+    cursor: pointer;
+    z-index: 1001 !important;
+}
+
+.item-hide {
+    opacity: 0 !important;
+    transform: scale(0.7) translateY(-20px) !important;
+    transition: all 0.5s ease-in-out;
+}
+
+.item-focus {
+    opacity: 1 !important;
+    transform: scale(1) translateY(0) !important;
+    transition: all 0.5s ease-in-out;
+}
+
+.item-next {
+    opacity: 0.4 !important;
+    transform: scale(0.85) translateY(10px) !important;
+    transition: all 0.5s ease-in-out;
+}
+
+.scrollbar-track {
+    background: transparent !important;
+    border-left: none !important;
+}
+
+.scrollbar-thumb {
+    background: #777 !important;
+    width: 5px !important;
+    border-radius: 10px !important;
+}
+
+/* Ukrywamy checkbox, ale zostawiamy go dostępnym dla logiki */
+#menu-toggle {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+    z-index: 2000;
+}
+
+.win-hamburger {
+    width: var(--icon-size);
+    height: var(--icon-size);
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: var(--gap-size);
+    transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    /* Kluczowe: ikona nie przechwytuje kliknięć, robi to label */
+    pointer-events: none;
+}
+
+.pane {
+    background: linear-gradient(135deg, var(--win-top) 0%, var(--win-bottom) 100%);
+    border-radius: 1px;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2),
+        0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* Efekt hover przekazywany z rodzica (label) */
+.aside-opening-button:hover .win-hamburger .pane {
+    filter: brightness(1.2);
+    box-shadow: 0 0 15px rgba(0, 173, 239, 0.4);
+}
+
+/* Stan po kliknięciu (Checked) */
+#menu-toggle:checked+.win-hamburger {
+    gap: 0;
+    transform: rotate(180deg);
+}
+
+#menu-toggle:checked+.win-hamburger .pane {
+    background: #ffffff;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+/* Górna linia krzyżyka */
+#menu-toggle:checked+.win-hamburger .pane:nth-child(1) {
+    grid-column: span 2;
+    height: 2px;
+    /* Centrowanie paska i obrót */
+    transform: translateY(9px) rotate(45deg) scaleX(1.2);
+    border-radius: 10px;
+}
+
+/* Środkowe kwadraty znikają */
+#menu-toggle:checked+.win-hamburger .pane:nth-child(2),
+#menu-toggle:checked+.win-hamburger .pane:nth-child(3) {
+    opacity: 0;
+    transform: scale(0);
+}
+
+/* Dolna linia krzyżyka */
+#menu-toggle:checked+.win-hamburger .pane:nth-child(4) {
+    grid-column: span 2;
+    height: 2px;
+    /* Centrowanie paska i obrót w drugą stronę */
+    transform: translateY(-9px) rotate(-45deg) scaleX(1.2);
+    border-radius: 10px;
+}
+
+.bell-container {
+    cursor: pointer;
+    transition: transform 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+}
+
+.bell-container:hover {
+    transform: scale(1.05);
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.animate-fade-in {
+    animation: fadeIn 0.5s ease forwards;
+}
+
+/* Pokazywanie sidebara, gdy checkbox jest zaznaczony */
+body:has(#menu-toggle:checked) #main-sidebar {
+    transform: translateX(0);
+}
+
+/* Pokazywanie nakładki (overlay), gdy sidebar jest otwarty */
+body:has(#menu-toggle:checked) #sidebar-overlay {
+    display: block;
+    opacity: 1;
+}
+
+/* Kontener scrolla - wysokość ustawiona tak, by mieściły się ok. 3 kafelki */
+.js-scroll-list-v2 {
+    height: 200px !important;
+    outline: none;
+}
+
+.js-scroll-list-item.city {
+    transition: transform 400ms cubic-bezier(0.25, 1, 0.5, 1),
+        opacity 400ms cubic-bezier(0.25, 1, 0.5, 1) !important;
+    will-change: transform, opacity;
+}
+
+/* Styl kafelka identyczny jak na zdjęciu */
+.city-card-compact {
+    background-color: #1a1a1c !important;
+    border: none !important;
+    border-radius: 2rem !important;
+    padding: 1.25rem 1.5rem !important;
+    margin-bottom: 0.75rem !important;
+    min-height: 85px;
+}
+
+/* Animacje scrolla */
+.item-hide {
+    opacity: 0 !important;
+    transform: scale(0.9) translateY(-20px) !important;
+}
+
+.item-focus {
+    opacity: 1 !important;
+    transform: scale(1) translateY(0) !important;
+}
+
+.item-next {
+    opacity: 0.4 !important;
+    transform: scale(0.95) translateY(10px) !important;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+#search-results {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+    animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.hourly-wrapper {
+    cursor: grab;
+    user-select: none;
+}
+
+.hourly-wrapper:active {
+    cursor: grabbing;
+}
+
+
+.show-days {
+    transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Animacja kontenera z dużymi kafelkami pogodowymi */
+.days-weather {
+    transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    max-height: 300px;
+    /* Maksymalna domyślna wysokość */
+    opacity: 1;
+    overflow: hidden;
+}
+
+/* Kiedy na głównym kontenerze pojawi się .w-full, chowamy górne elementy */
+#main-content.w-full .days-weather {
+    max-height: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    margin: 0 !important;
+    opacity: 0;
+    pointer-events: none;
+}
+
+#main-content.w-full .show-days {
+    max-height: 0 !important;
+    margin: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Płynne przejście marginesów i dopełnień dla samej mapy */
+.gloabal-map {
+    transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* --- FIX POPUP ANIMATION (LEAFLET COMPATIBLE) --- */
+.leaflet-popup {
+    position: absolute;
+    text-align: center;
+    pointer-events: auto;
+}
+
+.leaflet-popup-content-wrapper {
+    background: transparent !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+}
+
+/* Ukrywamy domyślny biały dzióbek Leafleta */
+.leaflet-popup-tip-container {
+    display: none !important;
+}
+
+/* Zamiast animować całą klasę .custom-weather-popup (co psuło transform Leafleta),
+   animujemy nasz wewnętrzny div z Tailwindem, który znajduje się w środku popup-content.
+*/
+.leaflet-popup-content>div {
+    animation: popupFadeIn 0.22s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    transform-origin: bottom center;
+    /* Sprawi, że dymek będzie ładnie rósł od dołu (od szpilki) */
+}
+
+@keyframes popupFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.96);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
