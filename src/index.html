@@ -103,10 +103,10 @@
             </div>
         </aside>
 
-        <header class="flex items-center w-full p-4 flex-shrink-0 z-50">
+        <header class="flex items-center w-full p-4 flex-shrink-0 z-[9999]">
             <div class="flex items-center gap-3 w-[35%] h-10 flex-shrink-0">
                 <label for="menu-toggle"
-                    class="aside-opening-button fixed top-4 left-4 w-10 h-10 bg-zinc-800 rounded-full flex-shrink-0 flex items-center justify-center cursor-pointer z-[4000] shadow-lg">
+                    class="aside-opening-button fixed top-4 left-4 w-10 h-10 bg-zinc-800 rounded-full flex-shrink-0 flex items-center justify-center cursor-pointer z-[9999] shadow-lg">
 
                     <input type="checkbox" id="menu-toggle" class="hidden">
 
@@ -224,10 +224,10 @@
                         </label>
                     </div>
                 </section>
-                <section class="days-weather flex-shrink-0">
-                    <section id="forecast-view" class="days-weather"></section>
-
-                    <section id="air-quality-view" class="days-weather hidden opacity-0 transition-all duration-500">
+                <section class="days-weather w-full flex gap-4 overflow-x-auto lg:overflow-x-visible xl:overflow-x-auto">
+                    <section id="forecast-view" class="flex-1 flex-grow min-w-[360px] max-w-full"></section>
+                    <section id="air-quality-view"
+                        class="flex-1 flex-grow min-w-[360px] max-w-full hidden opacity-0 transition-all duration-500">
                     </section>
                 </section>
 
@@ -952,7 +952,7 @@
 
                     if (mapControlsOverlay) {
                         mapControlsOverlay.classList.remove('opacity-0');
-                        mapControlsOverlay.style.pointerEvents = 'auto';
+                        mapControlsOverlay.style.pointerEvents = 'none';
                     }
 
                     if (wideTopMenu) {

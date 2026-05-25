@@ -78,8 +78,6 @@ async function loadFromFirebase() {
         console.error("Błąd podczas wczytywania z Firebase:", e);
     }
 }
-
-const OWM_API_KEY = 'c967a1de1158ac87e1500d703444efab';
 let currentUnit = 'C';
 const convertTemp = (tempC) => {
     return currentUnit === 'F' ? Math.round((tempC * 9 / 5) + 32) : Math.round(tempC);
@@ -328,15 +326,19 @@ async function fetchHybridWeatherData() {
 async function fetchHourlyData() {
     if (window.weatherCache) return window.weatherCache;
     try {
-        // Dodano: &daily=sunrise,sunset
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&hourly=temperature_2m,relative_humidity_2m,weather_code,is_day&daily=sunrise,sunset&timezone=auto&forecast_days=2`;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&hourly=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m&current_weather=true&timezone=auto&daily=sunrise,sunset`;
+
         const res = await fetch(url);
+        if (!res.ok) throw new Error('Błąd serwera Open-Meteo');
+
         const data = await res.json();
 
-        // Zwracamy cały obiekt data, a nie tylko .hourly
         window.weatherCache = data;
         return data;
-    } catch (e) { return null; }
+    } catch (e) {
+        console.error("Błąd pobierania danych godzinowych z Open-Meteo:", e);
+        return null;
+    }
 }
 
 function initSearch() {
@@ -368,42 +370,37 @@ function initSearch() {
     }
 }
 
-// WYWOŁAJ TĘ FUNKCJĘ NA KOŃCU PLIKU LUB W DOMCONTENTLOADED
-document.addEventListener('DOMContentLoaded', initSearch);
-
 async function renderHourlyView(isTomorrow = false) {
-    const container = document.querySelector('.days-weather');
-    const data = await fetchHourlyData();
+    const container = document.getElementById('forecast-view');
+    if (!container) return;
 
+    // POPRAWKA NA SKAKANIE: Zanim pobierzemy dane, rezerwujemy wysokość w układzie flex
+    container.classList.add('h-[220px]', 'w-full', 'block');
+
+    // Sprawdzamy czy mamy już pobrane dane w pamięci (prosty cache globalny, jeśli istnieje w Twoim projekcie)
+    // Jeśli nie, pobieramy standardowo
+    const data = await fetchHourlyData();
     if (!data || !data.hourly) return;
 
     const hourlyData = data.hourly;
     const dailyData = data.daily;
 
-    // 1. USTALANIE INDEXU STARTOWEGO (Z uwzględnieniem strefy czasowej)
+    // 1. USTALANIE INDEXU STARTOWEGO
     let startIndex = 0;
-
     if (!isTomorrow) {
-        // Pobieramy aktualną godzinę w strefie czasowej miasta z API
         const cityTimeStr = new Date().toLocaleString("en-US", { timeZone: data.timezone });
         const cityHour = new Date(cityTimeStr).getHours();
-
-        // Szukamy najbliższej godziny w danych z API, która pasuje do godziny w mieście
-        startIndex = hourlyData.time.findIndex(t => {
-            return new Date(t).getHours() === cityHour;
-        });
+        startIndex = hourlyData.time.findIndex(t => new Date(t).getHours() === cityHour);
     } else {
         const todayInCity = new Date(new Date().toLocaleString("en-US", { timeZone: data.timezone }));
         const tomorrowDate = new Date(todayInCity);
         tomorrowDate.setDate(todayInCity.getDate() + 1);
         const targetDay = tomorrowDate.getDate();
-
         startIndex = hourlyData.time.findIndex(t => {
             const d = new Date(t);
             return d.getDate() === targetDay && d.getHours() === 0;
         });
     }
-
     if (startIndex === -1) startIndex = 0;
 
     const subset = {
@@ -424,7 +421,9 @@ async function renderHourlyView(isTomorrow = false) {
     const maxTemp = Math.max(...subset.temp);
     const range = (maxTemp - minTemp) || 1;
     const svgHeight = 35;
-    const columnWidth = 60;
+
+    // ZBALANSOWANA SZEROKOŚĆ: Zmniejszono z 85px na 72px dla optymalnego wyglądu
+    const columnWidth = 72;
 
     const points = subset.temp.map((t, i) => {
         const x = i * columnWidth + columnWidth / 2;
@@ -439,15 +438,19 @@ async function renderHourlyView(isTomorrow = false) {
     }
     pathD += ` T ${points[points.length - 1].x} ${points[points.length - 1].y}`;
 
+    // NOWY CLAMP: Szerokość od 68px do 110px. Zapobiega ściskaniu, ale nie rozpycha nadmiernie układu.
+    const columnFlexStyle = `style="width: clamp(68px, 4.8vw, 110px);"`;
+
     container.innerHTML = `
         <div class="today-ui-container w-full bg-[#1e1e20] rounded-[2.5rem] p-4 shadow-2xl border border-white/5 overflow-hidden flex flex-col justify-between" style="height: 220px;">
             <h3 class="text-gray-400 text-[10px] font-bold tracking-[0.15em] opacity-50 uppercase mb-1 ml-2">
                 ${isTomorrow ? 'Prognoza Jutro' : 'Prognoza Godzinowa'}
             </h3>
             
-            <div class="hourly-wrapper overflow-x-auto overflow-y-hidden" style="scrollbar-width: none; -ms-overflow-style: none;">
+            <div class="hourly-wrapper overflow-x-auto overflow-y-hidden w-full" style="scrollbar-width: none; -ms-overflow-style: none;">
                 <div class="hourly-track relative flex flex-col min-w-max">
-                    <div class="flex items-end mb-1">
+                    
+                    <div class="flex items-end mb-1 justify-between w-full">
                         ${subset.time.map((time, i) => {
         const date = new Date(time);
         const h = date.getHours();
@@ -463,7 +466,7 @@ async function renderHourlyView(isTomorrow = false) {
         }
 
         return `
-                                <div class="hour-column flex flex-col items-center w-[60px] shrink-0">
+                                <div class="hour-column flex flex-col items-center flex-1 shrink-0" ${columnFlexStyle}>
                                     <span class="text-[9px] mb-1.5 uppercase font-bold tracking-tighter ${labelStyle}">
                                         ${timeLabel}
                                     </span>
@@ -477,15 +480,15 @@ async function renderHourlyView(isTomorrow = false) {
                     </div>
 
                     <div class="relative w-full h-[45px]">
-                        <svg class="absolute top-0 left-0 overflow-visible" width="${subset.time.length * columnWidth}" height="${svgHeight + 5}">
+                        <svg class="absolute top-0 left-0 overflow-visible w-full" height="${svgHeight + 5}" viewBox="0 0 ${subset.time.length * columnWidth} ${svgHeight + 5}" preserveAspectRatio="none">
                             <path d="${pathD}" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="2.5" stroke-linecap="round" />
                             ${points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="3" fill="#ffffff" />`).join('')}
                         </svg>
                     </div>
 
-                    <div class="flex items-start">
+                    <div class="flex items-start justify-between w-full">
                         ${subset.humidity.map((h) => `
-                            <div class="w-[60px] flex flex-col items-center shrink-0">
+                            <div class="flex flex-col items-center flex-1 shrink-0" ${columnFlexStyle}>
                                 <div class="w-3.5 h-3.5 mb-1 flex items-center justify-center">
                                     <svg viewBox="0 0 24 24" fill="none" class="w-full h-full stroke-blue-400 opacity-60" stroke-width="3">
                                         <path d="M12 21.5c-3.5 0-6.5-2.5-6.5-6.1 0-2.3 1.8-4.9 3.8-7.3 1.2-1.4 2.7-3.1 2.7-3.1s1.5 1.7 2.7 3.1c2 2.4 3.8 5 3.8 7.3 0 3.6-3 6.1-6.5 6.1z" />
@@ -574,7 +577,8 @@ async function updateActiveView() {
     if (!container) return;
 
     navItems.forEach(i => {
-        if (i.innerText.toLowerCase() === currentView) {
+        const tabText = i.innerText.trim().toLowerCase();
+        if (tabText === currentView) {
             i.classList.remove('text-gray-500');
             i.classList.add('text-white');
         } else {
@@ -584,11 +588,25 @@ async function updateActiveView() {
     });
 
     container.style.opacity = '0';
+
+    // NATYCHMIAST: Rezerwujemy przestrzeń 220px, aby mapa nie skakała w górę
+    if (currentView === 'today' || currentView === 'tomorrow') {
+        container.innerHTML = `
+            <section id="forecast-view" class="flex-1 flex-grow min-w-[360px] max-w-full h-[220px] flex items-center justify-center bg-[#1e1e20]/30 rounded-[2.5rem] border border-white/5">
+                <span class="text-xs text-gray-500 animate-pulse font-medium tracking-wider uppercase">Ładowanie prognozy...</span>
+            </section>
+            <section id="air-quality-view" class="flex-1 flex-grow min-w-[360px] max-w-full h-[220px] hidden opacity-0 transition-all duration-500"></section>
+        `;
+    }
+
     setTimeout(async () => {
-        if (currentView === 'today') {
-            await renderHourlyView(false);
-        } else if (currentView === 'tomorrow') {
-            await renderHourlyView(true);
+        if (currentView === 'today' || currentView === 'tomorrow') {
+            // Ponieważ kontenery już istnieją i trzymają wysokość, po prostu wstrzykujemy dane
+            if (currentView === 'today') {
+                await renderHourlyView(false);
+            } else {
+                await renderHourlyView(true);
+            }
         } else {
             await initWeather();
         }
@@ -662,7 +680,7 @@ async function initWeather() {
                     <div class="flex justify-between items-center w-full">
                         <div class="text-[64px] font-bold leading-none">${convertTemp(data.temp)}<span class="text-[32px] vertical-align-top">°</span></div>
                         
-                        <div style="width: clamp(25%, 50%, 100%); max-width: 140px; max-height: 80px; aspect-ratio: 1 / 1; flex-shrink: 0; margin-left: auto; display: flex; justify-content: flex-end; align-items: center;">
+                        <div style="width: clamp(25%, 55%, 100%); max-width: 150px; max-height: 80px; aspect-ratio: 1 / 1; flex-shrink: 0; margin-left: auto; display: flex; justify-content: flex-end; align-items: center;">
                             <dotlottie-wc src="${iconUrl}" autoplay loop style="width: 100%; height: 100%; transform: scale(1.5); transform-origin: right center;"></dotlottie-wc>
                         </div>
                     </div>
@@ -1155,12 +1173,11 @@ async function preloadSidebarData() {
         }
 
         const weatherPromises = citiesToLoad.map(city =>
-            fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${city.lat}&lon=${city.lng}&units=metric&appid=${OWM_API_KEY}`)
+            fetch(`${FIREBASE_FUNCTION_URL}?lat=${city.lat}&lon=${city.lng}`)
                 .then(res => res.json())
         );
 
         const results = await Promise.all(weatherPromises);
-
         savedLocationsCache = results.filter(data => data && data.main && data.name);
 
         console.log("Załadowano cache sidebaru:", savedLocationsCache);
@@ -1353,12 +1370,22 @@ async function toggleSaveCity(city) {
 }
 
 async function refreshSavedLocationsWeather() {
-    const weatherPromises = savedLocations.map(city =>
-        fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${city.lat}&lon=${city.lng}&units=metric&appid=${OWM_API_KEY}`)
-            .then(res => res.json())
-    );
-    savedLocationsCache = await Promise.all(weatherPromises);
-    renderSidebarFromCache();
+    try {
+        if (!savedLocations || savedLocations.length === 0) return;
+
+        const weatherPromises = savedLocations.map(city =>
+            fetch(`${FIREBASE_FUNCTION_URL}?lat=${city.lat}&lon=${city.lng}`)
+                .then(res => {
+                    if (!res.ok) throw new Error('Błąd sieci podczas odpytywania Cloud Functions');
+                    return res.json();
+                })
+        );
+
+        savedLocationsCache = await Promise.all(weatherPromises);
+        renderSidebarFromCache();
+    } catch (error) {
+        console.error("Błąd odświeżania pogody w sidebarze:", error);
+    }
 }
 document.addEventListener('click', (e) => {
     if (!e.target.closest('.relative')) resultsContainer.classList.add('hidden');
