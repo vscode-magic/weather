@@ -458,7 +458,6 @@
 
         logApiStats();
 
-        // 1. ROZBUDOWANE POBIERANIE DANYCH (Dodany wiatr i wilgotność)
         async function fetchWeatherForMultiple(cities) {
             const now = Date.now();
             const CACHE_DURATION = 30 * 60 * 1000;
@@ -527,7 +526,6 @@
             }
         }
 
-        // 2. NOWY POPUP UI (Naprawiona pozycja, bogatsze detale)
         async function refreshMarkers() {
             if (regions.length === 0) return;
 
@@ -564,7 +562,6 @@
                     const humidity = cachedData ? cachedData.humidity : '--';
                     const windSpeed = cachedData ? cachedData.windSpeed : '--';
 
-                    // [PUNKT 2] Dopasowanie klucza ikony pod obiekt z main.js z uwzględnieniem dnia i nocy
                     let iconKey = mapWMOToIcon[code] || "sunny";
 
                     if (isDay === 0) {
@@ -573,14 +570,11 @@
                         else if (iconKey === "rainy" || iconKey === "sunRain") iconKey = "rainNight";
                     }
 
-                    // Bezpieczne pobranie adresu URL z globalnego obiektu udostępnionego przez main.js
                     const globalIcons = window.weatherIcons || {};
                     const lottieUrl = globalIcons[iconKey] || "";
 
                     const safeCityName = region.name.replace(/'/g, "\\'");
                     const safeCountryName = (region.country || "Polska").replace(/'/g, "\\'");
-
-                    // [PUNKT 3] Szablon z podmienionym źródłem src="${lottieUrl}" dla dotlottie-wc
                     const popupContent = `
                                 <div class="p-4 bg-[#0d1117]/85 backdrop-blur-xl rounded-[24px] border border-white/10 flex flex-col gap-3 min-w-[210px] shadow-[0_20px_50px_rgba(0,0,0,0.6)] text-white font-['Outfit'] select-none">
                                     <div class="flex items-center justify-between gap-4">
@@ -664,7 +658,6 @@
             }
         }
 
-        // Wstrzyknięcie stylów pomocniczych (zmienione ze zmiennej na bezpośrednie wywołanie)
         const tooltipStyleElement = document.createElement('style');
         tooltipStyleElement.innerHTML = `
                     .custom-tooltip {
@@ -695,9 +688,12 @@
         map.on('moveend', debounce(refreshMarkers, 500));
         loadCities();
 
-        async function updateWeatherChart() {
+        window.updateWeatherChart = async function () {
             const barsContainer = document.getElementById('chart-bars');
             const hoursContainer = document.getElementById('chart-hours');
+            if (!barsContainer || !hoursContainer) return;
+            const currentLat = typeof LAT !== 'undefined' ? LAT : (window.LAT || 52.2297);
+            const currentLon = typeof LON !== 'undefined' ? LON : (window.LON || 21.0122);
 
             try {
                 sessionRequests++;
@@ -705,18 +701,22 @@
                 localStorage.setItem('weather_api_total', totalRequests);
                 logApiStats();
 
-                const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=52.2297&longitude=21.0122&hourly=precipitation_probability&forecast_days=2');
+                console.log(`%c[SkyCast Wykres] Próba pobrania danych opadów dla: [${currentLat}, ${currentLon}]`, "color: #3b82f6;");
+                const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&hourly=precipitation_probability&forecast_days=2`);
 
-                if (res.status === 429) {
-                    console.error("%c STOP! %c Limit API na wykresie.", "background: red; color: white;", "");
-                    return;
+                if (!res.ok) {
+                    throw new Error(`Serwer Open-Meteo zwrócił status: ${res.status} (Prawdopodobna awaria API)`);
                 }
 
                 const data = await res.json();
+                if (!data || !data.hourly || !data.hourly.precipitation_probability) {
+                    throw new Error("Otrzymano niekompletne dane z API");
+                }
+
                 const currentHour = new Date().getHours();
                 const next6HoursData = data.hourly.precipitation_probability.slice(currentHour, currentHour + 6);
                 const next6HoursTime = data.hourly.time.slice(currentHour, currentHour + 6);
-
+                console.log("✓ Dane wykresu zaktualizowane pomyślnie:", next6HoursData);
                 barsContainer.innerHTML = '';
                 hoursContainer.innerHTML = '';
 
@@ -731,16 +731,13 @@
                     const fill = document.createElement('div');
                     fill.className = "absolute bottom-0 w-full bg-[#b5d9fb] rounded-full transition-all duration-[1200ms] ease-in-out z-10";
                     fill.style.height = '0%';
-
                     barWrapper.appendChild(glow);
                     barWrapper.appendChild(fill);
                     barsContainer.appendChild(barWrapper);
-
                     const time = new Date(next6HoursTime[i]);
                     const hour = time.getHours();
                     const ampm = hour >= 12 ? 'PM' : 'AM';
                     const displayHour = (hour % 12 || 12).toString().padStart(2, '0');
-
                     const hourLabel = document.createElement('span');
                     hourLabel.className = "text-center";
                     hourLabel.innerText = `${displayHour}${ampm}`;
@@ -757,11 +754,24 @@
                 });
 
             } catch (err) {
-                console.error("Błąd ładowania danych:", err);
+                console.warn("%c[SkyCast Wykres] Nie udało się wyświetlić wykresu opadów:", "color: #ef4444; font-weight: bold;", err.message);
+                barsContainer.innerHTML = '<span class="text-[9px] text-gray-500 absolute w-full text-center left-0 layout-error">Brak danych</span>';
             }
-        }
+        };
 
-        updateWeatherChart();
+        document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => {
+                window.updateWeatherChart();
+            }, 200);
+        });
+
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                if (typeof window.updateWeatherChart === 'function') {
+                    window.updateWeatherChart();
+                }
+            }, 500);
+        });
 
         $(document).ready(function () {
             var Scrollbar = window.Scrollbar;

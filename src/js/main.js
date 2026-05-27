@@ -150,7 +150,7 @@ window.handleCredentialResponse = handleCredentialResponse;
 
 window.initGoogleServices = function () {
     console.log("Google API dotarło do przeglądarki!");
-    autocompleteService = new google.maps.places.AutocompleteSuggestion();
+    autocompleteService = new google.maps.places.AutocompleteService();
 
     geocoder = new google.maps.Geocoder();
     console.log("Usługi Google załadowane poprawnie.");
@@ -290,9 +290,18 @@ function mapWMOToIcon(code, isDay = 1) {
 async function fetchHybridWeatherData() {
     try {
         const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&daily=weather_code,temperature_2m_max,apparent_temperature_max,wind_speed_10m_max,sunrise,sunset,surface_pressure_max,relative_humidity_2m_max&current_weather=true&timezone=auto&forecast_days=7`;
+
         const response = await fetch(meteoUrl);
+
+        // POPRAWKA 1: Zabezpieczenie przed awarią serwera (np. status 502, 429 itp.)
+        if (!response.ok) {
+            throw new Error(`Serwer Open-Meteo zwrócił status: ${response.status}`);
+        }
+
         const data = await response.json();
-        if (!data.daily) return [];
+
+        // Zabezpieczenie na wypadek, gdyby JSON był pusty lub niekompletny
+        if (!data || !data.daily) return [];
 
         const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
         const shortDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -318,21 +327,26 @@ async function fetchHybridWeatherData() {
             };
         });
     } catch (error) {
-        console.error("Błąd pobierania prognozy 7-dniowej:", error);
+        console.warn("%c[SkyCast API] Nie udało się pobrać prognozy 7-dniowej:", "color: #ef4444; font-weight: bold;", error.message);
         return [];
     }
 }
 
 async function fetchHourlyData() {
-    if (window.weatherCache) return window.weatherCache;
-    try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&hourly=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m&current_weather=true&timezone=auto&daily=sunrise,sunset`;
+    if (window.weatherCache &&
+        Math.abs(window.weatherCache.latitude - LAT) < 0.01 &&
+        Math.abs(window.weatherCache.longitude - LON) < 0.01) {
+        return window.weatherCache;
+    }
 
+    try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&hourly=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m,precipitation_probability&current_weather=true&timezone=auto&daily=sunrise,sunset`;
+
+        console.log(`%c[SkyCast API] Pobieranie nowych danych godzinowych dla LAT: ${LAT}, LON: ${LON}`, "color: #eab308; font-weight: bold;");
         const res = await fetch(url);
         if (!res.ok) throw new Error('Błąd serwera Open-Meteo');
 
         const data = await res.json();
-
         window.weatherCache = data;
         return data;
     } catch (e) {
@@ -350,7 +364,6 @@ function initSearch() {
         searchInput.addEventListener('focus', showInitialResults);
         searchInput.addEventListener('input', handleSearch);
 
-        // Obsługa Entera
         searchInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 const firstResult = resultsContainer.querySelector('.js-clickable-area');
@@ -358,7 +371,6 @@ function initSearch() {
             }
         });
 
-        // NOWOŚĆ: Zamknięcie listy wyników przy kliknięciu gdziekolwiek poza wyszukiwarką
         document.addEventListener('click', (e) => {
             if (!searchInput.contains(e.target) && !resultsContainer.contains(e.target)) {
                 resultsContainer.classList.add('hidden');
@@ -374,18 +386,14 @@ async function renderHourlyView(isTomorrow = false) {
     const container = document.getElementById('forecast-view');
     if (!container) return;
 
-    // POPRAWKA NA SKAKANIE: Zanim pobierzemy dane, rezerwujemy wysokość w układzie flex
     container.classList.add('h-[220px]', 'w-full', 'block');
 
-    // Sprawdzamy czy mamy już pobrane dane w pamięci (prosty cache globalny, jeśli istnieje w Twoim projekcie)
-    // Jeśli nie, pobieramy standardowo
     const data = await fetchHourlyData();
     if (!data || !data.hourly) return;
 
     const hourlyData = data.hourly;
     const dailyData = data.daily;
 
-    // 1. USTALANIE INDEXU STARTOWEGO
     let startIndex = 0;
     if (!isTomorrow) {
         const cityTimeStr = new Date().toLocaleString("en-US", { timeZone: data.timezone });
@@ -408,9 +416,18 @@ async function renderHourlyView(isTomorrow = false) {
         temp: hourlyData.temperature_2m.slice(startIndex, startIndex + 24),
         humidity: hourlyData.relative_humidity_2m.slice(startIndex, startIndex + 24),
         code: hourlyData.weather_code.slice(startIndex, startIndex + 24),
-        isDay: hourlyData.is_day.slice(startIndex, startIndex + 24)
+        isDay: hourlyData.is_day.slice(startIndex, startIndex + 24),
+        rainChance: hourlyData.precipitation_probability ? hourlyData.precipitation_probability.slice(startIndex, startIndex + 24) : new Array(24).fill(0)
     };
 
+    console.group(`[SkyCast Test] Kontener Szansy Opadów dla współrzędnych: ${LAT}, ${LON}`);
+    if (hourlyData.precipitation_probability) {
+        console.log("✓ Sukces: Kontener 'precipitation_probability' został prawidłowo pobrany z Open-Meteo.");
+        console.log("Dane opadów na najbliższe 24h (subset.rainChance):", subset.rainChance);
+    } else {
+        console.warn("⚠️ Brak kontenera 'precipitation_probability' w hourlyData! Sprawdź parametry w url w fetchHourlyData.");
+    }
+    console.groupEnd();
     const dayIndex = isTomorrow ? 1 : 0;
     const sunEvents = [
         { hour: new Date(dailyData.sunrise[dayIndex]).getHours(), type: 'Sunrise' },
@@ -421,8 +438,6 @@ async function renderHourlyView(isTomorrow = false) {
     const maxTemp = Math.max(...subset.temp);
     const range = (maxTemp - minTemp) || 1;
     const svgHeight = 35;
-
-    // ZBALANSOWANA SZEROKOŚĆ: Zmniejszono z 85px na 72px dla optymalnego wyglądu
     const columnWidth = 72;
 
     const points = subset.temp.map((t, i) => {
@@ -438,7 +453,6 @@ async function renderHourlyView(isTomorrow = false) {
     }
     pathD += ` T ${points[points.length - 1].x} ${points[points.length - 1].y}`;
 
-    // NOWY CLAMP: Szerokość od 68px do 110px. Zapobiega ściskaniu, ale nie rozpycha nadmiernie układu.
     const columnFlexStyle = `style="width: clamp(68px, 4.8vw, 110px);"`;
 
     container.innerHTML = `
@@ -456,6 +470,7 @@ async function renderHourlyView(isTomorrow = false) {
         const h = date.getHours();
         const iconKey = mapWMOToIcon(subset.code[i], subset.isDay[i]);
         const event = sunEvents.find(e => e.hour === h);
+        const currentRainChance = subset.rainChance[i];
 
         let timeLabel = (i === 0 && !isTomorrow) ? 'Teraz' : `${h}:00`;
         let labelStyle = "text-gray-500";
@@ -474,6 +489,10 @@ async function renderHourlyView(isTomorrow = false) {
                                         <dotlottie-wc src="${weatherIcons[iconKey]}" autoplay loop style="width:100%; height:100%"></dotlottie-wc>
                                     </div>
                                     <span class="text-[15px] font-bold text-white tracking-tight">${convertTemp(subset.temp[i])}°</span>
+                                    
+                                    <span class="text-[9px] font-medium text-blue-400 opacity-80 tracking-tighter mt-0.5 flex items-center gap-0.5">
+                                        <i class="ph ph-drop text-[10px]"></i>${subset.humidity[i]}%
+                                    </span>
                                 </div>
                             `;
     }).join('')}
@@ -589,7 +608,6 @@ async function updateActiveView() {
 
     container.style.opacity = '0';
 
-    // NATYCHMIAST: Rezerwujemy przestrzeń 220px, aby mapa nie skakała w górę
     if (currentView === 'today' || currentView === 'tomorrow') {
         container.innerHTML = `
             <section id="forecast-view" class="flex-1 flex-grow min-w-[360px] max-w-full h-[220px] flex items-center justify-center bg-[#1e1e20]/30 rounded-[2.5rem] border border-white/5">
@@ -601,7 +619,6 @@ async function updateActiveView() {
 
     setTimeout(async () => {
         if (currentView === 'today' || currentView === 'tomorrow') {
-            // Ponieważ kontenery już istnieją i trzymają wysokość, po prostu wstrzykujemy dane
             if (currentView === 'today') {
                 await renderHourlyView(false);
             } else {
@@ -615,8 +632,8 @@ async function updateActiveView() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-    const searchInput = document.getElementById('city-input');
-    const resultsContainer = document.getElementById('search-results');
+    searchInput = document.getElementById('city-input');
+    resultsContainer = document.getElementById('search-results');
 
     if (searchInput) {
         searchInput.addEventListener('input', handleSearch);
@@ -755,7 +772,7 @@ async function renderAirQuality() {
         if (aqiCache) {
             dailyData = aqiCache;
         } else {
-            const airRes = await fetch(`https://api.openweathermap.org/data/2.5/air_pollution/forecast?lat=${LAT}&lon=${LON}&appid=${OWM_API_KEY}`);
+            const airRes = await fetch(`${FIREBASE_FUNCTION_URL}?lat=${LAT}&lon=${LON}&type=aqi`);
             if (!airRes.ok) throw new Error('Błąd pobierania danych');
             const airData = await airRes.json();
 
@@ -802,7 +819,6 @@ async function renderAirQuality() {
             aqiCache = dailyData;
         }
 
-        // --- 4. CONFIG UI ---
         const aqiConfig = {
             desc: ["Good", "Moderate", "Unhealthy SG", "Unhealthy", "Hazardous"],
             short: ["Good", "Fair", "Sensitive", "Poor", "Danger"],
@@ -1203,12 +1219,24 @@ async function loadCities() {
 }
 loadCities();
 
-async function handleSearch() {
-    const query = searchInput.value.trim();
+async function handleSearch(e) {
+    const inputElement = e?.target || searchInput;
+    if (!inputElement) return;
+
+    const query = inputElement.value.trim();
 
     if (query.length < 2) {
-        showInitialResults();
+        showInitialResults(e);
         return;
+    }
+
+    if (!autocompleteService) {
+        if (typeof google !== 'undefined' && google.maps && google.maps.places) {
+            autocompleteService = new google.maps.places.AutocompleteService();
+        } else {
+            console.error("Google Maps API nie zostało jeszcze załadowane.");
+            return;
+        }
     }
 
     autocompleteService.getPlacePredictions({
@@ -1220,7 +1248,7 @@ async function handleSearch() {
         console.log("Znalezione miejsca:", predictions);
 
         if (status !== google.maps.places.PlacesServiceStatus.OK || !predictions) {
-            resultsContainer.classList.add('hidden');
+            if (resultsContainer) resultsContainer.classList.add('hidden');
             return;
         }
         renderGoogleResults(predictions);
@@ -1334,6 +1362,10 @@ async function selectCity(lat, lng, name, id) {
     aqiCache = null;
 
     await updateActiveView();
+
+    if (typeof window.updateWeatherChart === 'function') {
+        await window.updateWeatherChart();
+    }
 }
 
 async function toggleSaveCity(city) {
@@ -1388,14 +1420,21 @@ async function refreshSavedLocationsWeather() {
     }
 }
 document.addEventListener('click', (e) => {
-    if (!e.target.closest('.relative')) resultsContainer.classList.add('hidden');
+
+    if (!resultsContainer) return;
+    if (!e.target.closest('.relative') && !e.target.closest('.ph-trash') && !e.target.closest('button[onclick*="removeCity"]')) {
+        resultsContainer.classList.add('hidden');
+    }
 });
 
-function showInitialResults() {
-    if (searchInput.value.length === 0 && lastSearches.length > 0) {
+function showInitialResults(e) {
+    const inputElement = e?.target || searchInput;
+    if (!inputElement) return;
+
+    if (inputElement.value.length === 0 && lastSearches.length > 0) {
         renderGoogleResults(lastSearches, true);
-    } else if (searchInput.value.length === 0) {
-        resultsContainer.classList.add('hidden');
+    } else if (inputElement.value.length === 0) {
+        if (resultsContainer) resultsContainer.classList.add('hidden');
     }
 }
 
@@ -1444,7 +1483,6 @@ window.forceGPS = async function () {
     }
 };
 
-// Lista miast z koordynatami, które będą odpytywać Twoje API z Google Cloud
 const GLOBAL_METROPOLISES = [
     { name: "Tokio", countryCode: "JP", lat: 35.6895, lon: 139.6917, desc: "Japonia" },
     { name: "Delhi", countryCode: "IN", lat: 28.6139, lon: 77.2090, desc: "Indie" },
@@ -1473,33 +1511,30 @@ function mapGcpWeatherToLottie(condition, isDay = 1) {
 
     const cond = String(condition).toLowerCase().trim();
 
-    // 1. Czyste niebo
+    // Clear n Sunny
     if (cond.includes('clear') || cond.includes('sunny')) {
         return isDay ? 'sunny' : 'clearNight';
     }
 
-    // 2. Chmury
+    // 2. Clouds
     if (cond.includes('clouds') || cond.includes('cloudy') || cond.includes('overcast')) {
-        // Jeśli struktura OpenWeather wskazuje na częściowe zachmurzenie, można tu rozbudować logicznie,
-        // ale najbezpieczniejszy podział noc/dzień dla chmur:
         return isDay ? 'partlyCloudyDay' : 'cloudyNight';
     }
 
-    // 3. Deszcz i mżawka
+    // 3.Rain
     if (cond.includes('rain') || cond.includes('drizzle')) {
-        // Słoneczny deszcz w dzień, deszczowa noc lub zwykły deszcz
         if (isDay && (cond.includes('light') || cond.includes('patchy'))) {
             return 'sunRain';
         }
         return isDay ? 'rainy' : 'rainNight';
     }
 
-    // 4. Burza
+    // 4. Thunderstorm
     if (cond.includes('thunderstorm') || cond.includes('storm')) {
         return 'storm';
     }
 
-    // 5. Śnieg
+    // 5. Snow
     if (cond.includes('snow')) {
         return 'snow';
     }
@@ -1536,14 +1571,9 @@ async function initGlobalCitiesWeather() {
             if (!data) return;
 
             const cityConfig = GLOBAL_METROPOLISES[index];
-
             const rawTemp = data.temperature !== undefined ? data.temperature : 22;
             const conditionText = data.conditionCode || "Clear";
-
-            // Pobieramy wartość isDay z odpowiedzi serwera (jeśli nie ma, domyślnie dzień)
             const isDayValue = data.isDay !== undefined ? data.isDay : 1;
-
-            // WYWOŁANIE: Przekazujemy tekst stanu oraz porę doby (0 lub 1)
             const iconKey = mapGcpWeatherToLottie(conditionText, isDayValue);
 
             let lottieSrc = weatherIcons[iconKey] || weatherIcons['sunny'];
@@ -1588,6 +1618,8 @@ async function initGlobalCitiesWeather() {
 }
 
 window.handleGlobalCityClick = async function (lat, lon, cityName, countryName) {
+    window.LAT = lat;
+    window.LON = lon;
     LAT = lat;
     LON = lon;
 
@@ -1604,10 +1636,13 @@ window.handleGlobalCityClick = async function (lat, lon, cityName, countryName) 
         await updateActiveView();
     }
 
+    if (typeof window.updateWeatherChart === 'function') {
+        await window.updateWeatherChart();
+    }
+
     if (window.dzwon) window.dzwon();
 };
 
-// 4. Inicjalizacja po załadowaniu drzewa DOM
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initGlobalCitiesWeather);
 } else {
@@ -1622,8 +1657,6 @@ document.addEventListener('DOMContentLoaded', () => {
         searchInput.addEventListener('input', handleSearch);
         searchInput.addEventListener('focus', showInitialResults);
     }
-
-    // Odpalamy startowe funkcje
     preloadSidebarData();
     initWeather();
 });
