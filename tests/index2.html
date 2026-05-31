@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <style>
+        body,
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050510;
+            /* Najgłębsza czerń */
+        }
+
+        #space-sky {
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+
+            /* Warstwy: 1. Gwiazdy, 2. Mgławica fioletowo-niebieska */
+            background-image:
+                radial-gradient(white, rgba(255, 255, 255, .2) 2px, transparent 40px),
+                /* Gwiazdy małe */
+                radial-gradient(white, rgba(255, 255, 255, .1) 1px, transparent 30px),
+                /* Gwiazdy średnie */
+                radial-gradient(circle at 50% 50%, #4b0082 0%, #00008b 30%, transparent 60%);
+            /* Mgławica */
+
+            background-size: 500px 500px, 300px 300px, 100% 100%;
+            background-position: 0 0, 40px 60px, 50% 50%;
+
+            /* Mieszanie kolorów dla efektu głębi */
+            background-blend-mode: screen, screen, screen;
+            opacity: 0.8;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="space-sky"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script>
+        // Powolny obrót i dryfowanie galaktyki dla efektu żywego kosmosu
+        gsap.to("#space-sky", {
+            duration: 60,
+            rotation: 360,
+            ease: "none",
+            repeat: -1
+        });
+
+        gsap.to("#space-sky", {
+            duration: 20,
+            backgroundPosition: "500px 500px, 340px 460px, 50% 50%",
+            repeat: -1,
+            yoyo: true,
+            ease: "power1.inOut"
+        });
+    </script>
+</body>
+
+</html>
