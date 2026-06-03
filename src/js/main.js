@@ -117,13 +117,6 @@ function getUserLocation() {
     });
 }
 
-window.onload = function () {
-    google.accounts.id.initialize({
-        client_id: "929093156634-0gesi2lqdep8a2mfnomndtkg9cmoq78d.apps.googleusercontent.com",
-        callback: handleCredentialResponse
-    });
-    google.accounts.id.prompt();
-};
 
 function debounce(func, delay) {
     let timeoutId;
@@ -206,10 +199,31 @@ onAuthStateChanged(auth, async (user) => {
         savedLocations = [];
         localStorage.removeItem('savedLocations');
         refreshSavedLocationsWeather();
-    }
-});
 
-// Funkcja logowania (możesz ją podpiąć pod kliknięcie w ikonę usera)
+        // ================= KOD GOOGLE ONE TAP DO DODANIA =================
+        if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
+            google.accounts.id.initialize({
+                client_id: "929093156634-0gesi2lqdep8a2mfnomndtkg9cmoq78d.apps.googleusercontent.com",
+                callback: handleCredentialResponse
+            });
+
+            // Wywołujemy prompt i sprawdzamy stan w konsoli
+            google.accounts.id.prompt((notification) => {
+                if (notification.isNotDisplayed()) {
+                    console.log("One Tap nie wyświetlił się. Powód:", notification.getNotDisplayedReason());
+                } else if (notification.isSkippedMoment()) {
+                    console.log("One Tap pominięty. Powód:", notification.getSkippedReason());
+                } else {
+                    console.log("Monit Google One Tap został wyświetlony poprawnie.");
+                }
+            });
+        } else {
+            console.error("Biblioteka Google Identity Services nie została załadowana w HTML!");
+        }
+    }
+}); 
+
+// Funkcja logowania
 async function login() {
     try {
         await signInWithPopup(auth, provider);
@@ -228,7 +242,6 @@ async function logout() {
     }
 }
 
-
 document.addEventListener('DOMContentLoaded', () => {
     const logoutBtn = document.querySelector('aside .ph-sign-out')?.parentElement;
     if (logoutBtn) {
@@ -237,7 +250,6 @@ document.addEventListener('DOMContentLoaded', () => {
             logout();
         });
     }
-
 
     document.querySelector('.user-icon')?.addEventListener('click', () => {
         if (!auth.currentUser) login();
@@ -293,14 +305,12 @@ async function fetchHybridWeatherData() {
 
         const response = await fetch(meteoUrl);
 
-        // POPRAWKA 1: Zabezpieczenie przed awarią serwera (np. status 502, 429 itp.)
         if (!response.ok) {
             throw new Error(`Serwer Open-Meteo zwrócił status: ${response.status}`);
         }
 
         const data = await response.json();
 
-        // Zabezpieczenie na wypadek, gdyby JSON był pusty lub niekompletny
         if (!data || !data.daily) return [];
 
         const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -422,6 +432,7 @@ async function renderHourlyView(isTomorrow = false) {
         console.warn("⚠️ Brak kontenera 'precipitation_probability' w hourlyData! Sprawdź parametry w url w fetchHourlyData.");
     }
     console.groupEnd();
+    
     const dayIndex = isTomorrow ? 1 : 0;
     const sunEvents = [
         { hour: new Date(dailyData.sunrise[dayIndex]).getHours(), type: 'Sunrise' },
@@ -432,7 +443,9 @@ async function renderHourlyView(isTomorrow = false) {
     const maxTemp = Math.max(...subset.temp);
     const range = (maxTemp - minTemp) || 1;
     const svgHeight = 35;
-    const columnWidth = 72;
+    
+    // Obliczamy dynamiczną szerokość kolumny dopasowaną do elastycznego layoutu clamp()
+    const columnWidth = 84; 
 
     const points = subset.temp.map((t, i) => {
         const x = i * columnWidth + columnWidth / 2;
@@ -447,11 +460,12 @@ async function renderHourlyView(isTomorrow = false) {
     }
     pathD += ` T ${points[points.length - 1].x} ${points[points.length - 1].y}`;
 
-    const columnFlexStyle = `style="width: clamp(68px, 4.8vw, 110px);"`;
+    const columnFlexStyle = `style="width: clamp(76px, 5vw, 110px); min-width: clamp(76px, 5vw, 110px);"`;
 
     container.innerHTML = `
-        <div class="today-ui-container w-full bg-[#1e1e20] rounded-[2.5rem] p-4 shadow-2xl border border-white/5 overflow-hidden flex flex-col justify-between" style="height: 220px;">
-            <h3 class="text-gray-400 text-[10px] font-bold tracking-[0.15em] opacity-50 uppercase mb-1 ml-2">
+        <div class="today-ui-container w-full rounded-[24px] p-4 flex flex-col justify-between transition-all duration-300 border" 
+             style="height: 220px; background-color: var(--bg-card); border-color: var(--glass-border); box-shadow: var(--mac-shadow);">
+            <h3 class="text-[10px] font-bold tracking-[0.15em] uppercase mb-1 ml-2 transition-colors duration-300" style="color: var(--text-muted);">
                 ${isTomorrow ? 'Prognoza Jutro' : 'Prognoza Godzinowa'}
             </h3>
             
@@ -460,42 +474,42 @@ async function renderHourlyView(isTomorrow = false) {
                     
                     <div class="flex items-end mb-1 justify-between w-full">
                         ${subset.time.map((time, i) => {
-        const date = new Date(time);
-        const h = date.getHours();
-        const iconKey = mapWMOToIcon(subset.code[i], subset.isDay[i]);
-        const event = sunEvents.find(e => e.hour === h);
-        const currentRainChance = subset.rainChance[i];
+                            const date = new Date(time);
+                            const h = date.getHours();
+                            const iconKey = mapWMOToIcon(subset.code[i], subset.isDay[i]);
+                            const event = sunEvents.find(e => e.hour === h);
 
-        let timeLabel = (i === 0 && !isTomorrow) ? 'Teraz' : `${h}:00`;
-        let labelStyle = "text-gray-500";
+                            let timeLabel = (i === 0 && !isTomorrow) ? 'Teraz' : `${h}:00`;
+                            let labelStyle = "transition-colors duration-300";
+                            let inlineColor = "color: var(--text-light);";
 
-        if (event) {
-            timeLabel = event.type === 'Sunrise' ? 'Wschód' : 'Zachód';
-            labelStyle = event.type === 'Sunrise' ? "text-orange-300 font-bold" : "text-indigo-400 font-bold";
-        }
+                            if (event) {
+                                timeLabel = event.type === 'Sunrise' ? 'Wschód' : 'Zachód';
+                                inlineColor = event.type === 'Sunrise' ? "color: #fdba74; font-weight: 700;" : "color: #818cf8; font-weight: 700;";
+                            }
 
-        return `
+                            return `
                                 <div class="hour-column flex flex-col items-center flex-1 shrink-0" ${columnFlexStyle}>
-                                    <span class="text-[9px] mb-1.5 uppercase font-bold tracking-tighter ${labelStyle}">
+                                    <span class="text-[9px] mb-1.5 uppercase font-bold tracking-tighter ${labelStyle}" style="${inlineColor}">
                                         ${timeLabel}
                                     </span>
                                     <div class="w-9 h-9 mb-1.5">
                                         <dotlottie-wc src="${weatherIcons[iconKey]}" autoplay loop style="width:100%; height:100%"></dotlottie-wc>
                                     </div>
-                                    <span class="text-[15px] font-bold text-white tracking-tight">${convertTemp(subset.temp[i])}°</span>
+                                    <span class="text-[15px] font-bold tracking-tight transition-colors duration-300" style="color: var(--text-primary);">${convertTemp(subset.temp[i])}°</span>
                                     
-                                    <span class="text-[9px] font-medium text-blue-400 opacity-80 tracking-tighter mt-0.5 flex items-center gap-0.5">
+                                    <span class="text-[9px] font-medium tracking-tighter mt-0.5 flex items-center gap-0.5 transition-colors duration-300" style="color: #60a5fa;">
                                         <i class="ph ph-drop text-[10px]"></i>${subset.humidity[i]}%
                                     </span>
                                 </div>
                             `;
-    }).join('')}
+                        }).join('')}
                     </div>
 
-                    <div class="relative w-full h-[45px]">
+                    <div class="relative w-full h-[45px] my-1">
                         <svg class="absolute top-0 left-0 overflow-visible w-full" height="${svgHeight + 5}" viewBox="0 0 ${subset.time.length * columnWidth} ${svgHeight + 5}" preserveAspectRatio="none">
-                            <path d="${pathD}" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="2.5" stroke-linecap="round" />
-                            ${points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="3" fill="#ffffff" />`).join('')}
+                            <path d="${pathD}" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" class="opacity-30 transition-all duration-300" />
+                            ${points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="3" fill="var(--text-primary)" class="transition-all duration-300" />`).join('')}
                         </svg>
                     </div>
 
@@ -507,7 +521,7 @@ async function renderHourlyView(isTomorrow = false) {
                                         <path d="M12 21.5c-3.5 0-6.5-2.5-6.5-6.1 0-2.3 1.8-4.9 3.8-7.3 1.2-1.4 2.7-3.1 2.7-3.1s1.5 1.7 2.7 3.1c2 2.4 3.8 5 3.8 7.3 0 3.6-3 6.1-6.5 6.1z" />
                                     </svg>
                                 </div>
-                                <span class="text-[10px] font-black text-blue-400/90 tracking-tighter">${h}%</span>
+                                <span class="text-[10px] font-bold tracking-tighter" style="color: #60a5fa;">${h}%</span>
                             </div>
                         `).join('')}
                     </div>
@@ -558,11 +572,11 @@ function setupNavigation() {
             if (aqiCheckbox) aqiCheckbox.checked = false;
 
             navItems.forEach(i => {
-                i.classList.remove('text-white');
-                i.classList.add('text-gray-500');
+                i.classList.remove('text-white', 'text-[var(--text-primary)]');
+                i.classList.add('text-gray-500', 'text-[var(--text-light)]');
             });
-            this.classList.remove('text-gray-500');
-            this.classList.add('text-white');
+            this.classList.remove('text-gray-500', 'text-[var(--text-light)]');
+            this.classList.add('text-white', 'text-[var(--text-primary)]');
 
             const viewType = this.innerText.toLowerCase();
             const container = document.querySelector('.days-weather');
@@ -592,11 +606,11 @@ async function updateActiveView() {
     navItems.forEach(i => {
         const tabText = i.innerText.trim().toLowerCase();
         if (tabText === currentView) {
-            i.classList.remove('text-gray-500');
-            i.classList.add('text-white');
+            i.classList.remove('text-gray-500', 'text-[var(--text-light)]');
+            i.classList.add('text-white', 'text-[var(--text-primary)]');
         } else {
-            i.classList.remove('text-white');
-            i.classList.add('text-gray-500');
+            i.classList.remove('text-white', 'text-[var(--text-primary)]');
+            i.classList.add('text-gray-500', 'text-[var(--text-light)]');
         }
     });
 
@@ -605,7 +619,7 @@ async function updateActiveView() {
     if (currentView === 'today' || currentView === 'tomorrow') {
         container.innerHTML = `
             <section id="forecast-view" class="flex-1 flex-grow min-w-[360px] max-w-full h-[220px] flex items-center justify-center bg-[#1e1e20]/30 rounded-[2.5rem] border border-white/5">
-                <span class="text-xs text-gray-500 animate-pulse font-medium tracking-wider uppercase">Ładowanie prognozy...</span>
+                <span class="text-xs text-gray-500 text-[var(--text-light)] animate-pulse font-medium tracking-wider uppercase">Ładowanie prognozy...</span>
             </section>
             <section id="air-quality-view" class="flex-1 flex-grow min-w-[360px] max-w-full h-[220px] hidden opacity-0 transition-all duration-500"></section>
         `;
@@ -669,7 +683,7 @@ async function initWeather() {
 
     const weatherData = await fetchHybridWeatherData();
     if (!weatherData || weatherData.length === 0) {
-        container.innerHTML = '<p style="color:white; text-align:center; width:100%;">Problem z połączeniem API.</p>';
+        container.innerHTML = '<p style="color:var(--text-primary); text-align:center; width:100%;">Problem z połączeniem API.</p>';
         return;
     }
 
@@ -712,12 +726,12 @@ async function initWeather() {
                 </div>
             </div>
             <div class="inactive-content flex-col items-center justify-between w-full h-full py-4">
-                <div class="text-[20px] text-white font-medium capitalize">${data.shortDay}</div>
+                <div class="text-[20px] text-[var(--text-primary)] font-medium capitalize">${data.shortDay}</div>
                 <span class="line block w-10 h-[2px] bg-[#444] rounded"></span>
                 <div style="height: 50px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
                     <dotlottie-wc src="${iconUrl}" autoplay loop style="width: 100%; height: 100%; transform: scale(1.4);"></dotlottie-wc>
                 </div>
-                <div class="text-[38px] text-white font-bold leading-none">${convertTemp(data.temp)}°</div>
+                <div class="text-[38px] text-[var(--text-primary)] font-bold leading-none">${convertTemp(data.temp)}°</div>
             </div>
         `;
 
@@ -775,17 +789,18 @@ const SkyCastDatabase = {
     },
     priorities: { CRITICAL: 0, HIGH_ALERT: 1, WARNING: 2, INFO: 3, NEWS: 4 },
 
+    // DOSTOSOWANE POD MOTYWY: Wykorzystanie zmiennych CSS oraz dynamicznych półprzezroczystych teł z blurami
     styles: {
         toastPopup: {
             position: "relative",
             width: "420px",
-            background: "rgba(26, 26, 30, 0.35)",
-            backdropFilter: "blur(50px) saturate(210%)",
-            webkitBackdropFilter: "blur(50px) saturate(210%)",
-            border: "1px solid rgba(255, 255, 255, 0.065)",
+            background: "var(--toast-bg, rgba(26, 26, 30, 0.4))",
+            backdropFilter: "blur(40px) saturate(210%)",
+            webkitBackdropFilter: "blur(40px) saturate(210%)",
+            border: "1px solid var(--toast-border, rgba(255, 255, 255, 0.08))",
             borderRadius: "24px",
             padding: "16px 20px",
-            boxShadow: "0 30px 60px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.2)",
+            boxShadow: "0 30px 60px rgba(0, 0, 0, 0.25), 0 1px 3px rgba(0, 0, 0, 0.1)",
             fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif",
             display: "flex",
             gap: "16px",
@@ -800,12 +815,12 @@ const SkyCastDatabase = {
             right: "24px",
             width: "440px",
             height: "560px",
-            background: "rgba(22, 22, 26, 0.48)",
-            backdropFilter: "blur(55px) saturate(220%)",
-            webkitBackdropFilter: "blur(55px) saturate(220%)",
-            border: "1px solid rgba(255, 255, 255, 0.075)",
+            background: "var(--panel-bg, rgba(22, 22, 26, 0.55))",
+            backdropFilter: "blur(50px) saturate(220%)",
+            webkitBackdropFilter: "blur(50px) saturate(220%)",
+            border: "1px solid var(--panel-border, rgba(255, 255, 255, 0.09))",
             borderRadius: "28px",
-            boxShadow: "0 50px 100px rgba(0, 0, 0, 0.5), 0 0 1px rgba(255,255,255,0.1)",
+            boxShadow: "0 50px 100px rgba(0, 0, 0, 0.3), 0 0 1px rgba(255, 255, 255, 0.1)",
             zIndex: "99999",
             display: "flex",
             flexDirection: "column",
@@ -832,21 +847,15 @@ const SkyCastDatabase = {
         }
     },
 
-    // ROZBUDOWANY SILNIK ANALIZY METRYK POGODOWYCH (DANE Z GENERYCZNEGO API LUB APPLICTION STATE)
     analyzeWeatherMetrics(today, tomorrow) {
         const alerts = [];
-
-        // Bezpieczne parsowanie domyślnych danych testowych lub obiektów struktury pogody
         const tTemp = today?.temp ?? today?.temperature ?? 24;
         const tWind = today?.windSpeed ?? today?.wind ?? 12;
         const tUv = today?.uvIndex ?? today?.uv ?? 7;
         const tPress = today?.pressure ?? 1004;
         const tSnow = today?.snowDepth ?? today?.snow ?? 0;
-
-        const tomTemp = tomorrow?.temp ?? tomorrow?.temperature ?? 14;
         const tomPress = tomorrow?.pressure ?? 991;
 
-        // 1. Analiza temperatury (Skrajne upały lub przymrozki)
         if (tTemp > 33) {
             alerts.push({
                 title: "Extreme Heat Warning",
@@ -865,7 +874,6 @@ const SkyCastDatabase = {
             });
         }
 
-        // 2. Analiza ciśnienia (Nagłe skoki wywołujące fronty burzowe/migreny)
         const pressureDrop = tPress - tomPress;
         if (pressureDrop > 12) {
             alerts.push({
@@ -877,7 +885,6 @@ const SkyCastDatabase = {
             });
         }
 
-        // 3. Analiza Indeksu UV
         if (tUv >= 6) {
             alerts.push({
                 title: "High UV Radiation",
@@ -888,7 +895,6 @@ const SkyCastDatabase = {
             });
         }
 
-        // 4. Analiza Wiatru / Gale force winds
         if (tWind > 25) {
             alerts.push({
                 title: "Severe Gale Warning",
@@ -899,7 +905,6 @@ const SkyCastDatabase = {
             });
         }
 
-        // 5. Analiza opadów śniegu
         if (tSnow > 5) {
             alerts.push({
                 title: "Heavy Snow Accumulation",
@@ -910,7 +915,6 @@ const SkyCastDatabase = {
             });
         }
 
-        // Zawsze dorzucamy ogólny, elegancki komunikat synoptyczny dla rozbudowania listy
         alerts.push({
             title: "Forecast Synchronized",
             desc: "Next 24-hour meteorological models successfully updated via Open-Meteo hyper-local cluster.",
@@ -947,7 +951,6 @@ const NotificationFactory = {
     create(raw) {
         const cleanTitle = (raw.title || "Notification").trim();
         const cleanDesc = (raw.desc || "").trim();
-
         const inputString = cleanTitle + cleanDesc;
         let contentHash = 0;
         for (let i = 0; i < inputString.length; i++) {
@@ -963,7 +966,6 @@ const NotificationFactory = {
             priority: raw.priority !== undefined ? raw.priority : SkyCastDatabase.priorities.INFO,
             duration: raw.duration || window.skycastManager.config.defaultDuration,
             timestamp: raw.timestamp || Date.now(),
-            // ZMIANA: Format en-GB gwarantuje czyste, 24-godzinne wyświetlanie czasu w systemie Apple
             formattedTime: raw.formattedTime || new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
             unread: raw.unread !== undefined ? raw.unread : true
         };
@@ -986,7 +988,6 @@ window.skycastManager = {
 };
 
 const EventDispatcher = {
-
     init() {
         const manager = window.skycastManager;
         manager.history = JSON.parse(localStorage.getItem('skycast_notif_history')) || [];
@@ -995,6 +996,11 @@ const EventDispatcher = {
         this.initScrollObserver();
         this.buildBellUI();
         this.buildPanelUI();
+
+        // Podpięcie pod globalne eventy zmiany motywu w aplikacji w celu synchronizacji stylów inline GSAP
+        document.getElementById('theme-checkbox')?.addEventListener('change', () => {
+            setTimeout(() => this.syncThemeStyles(), 50);
+        });
 
         const bellWrapper = document.getElementById('bellWrapper');
         const panel = document.getElementById('notification-center-panel');
@@ -1018,11 +1024,21 @@ const EventDispatcher = {
         this.updateBadgeCount(false);
     },
 
+    // Dynamiczna synchronizacja obiektów zarządzanych przez JS w przypadku otwartego panelu podczas zmiany motywu
+    syncThemeStyles() {
+        const panel = document.getElementById('notification-center-panel');
+        if (panel) {
+            gsap.set(panel, {
+                background: document.body.classList.contains('light-theme') ? "rgba(245, 245, 247, 0.6)" : "rgba(22, 22, 26, 0.55)",
+                borderColor: document.body.classList.contains('light-theme') ? "rgba(0, 0, 0, 0.08)" : "rgba(255, 255, 255, 0.09)"
+            });
+        }
+    },
+
     initScrollObserver() {
         window.skycastManager.scrollObserver = new IntersectionObserver((entries) => {
             entries.forEach(entry => {
                 const element = entry.target;
-
                 if (entry.isIntersecting) {
                     const isComingFromTop = entry.boundingClientRect.top < 0;
                     const initialY = isComingFromTop ? -20 : 20;
@@ -1064,13 +1080,20 @@ const EventDispatcher = {
         const container = document.getElementById('skycast-bell-container');
         if (!container) return;
 
+        // Definiujemy kolor dzwonka: text-zinc-700 dla jasnego motywu, text-white dla ciemnego (dark:)
         container.innerHTML = `
-            <div id="bellWrapper" class="relative w-10 h-10 flex-shrink-0 flex items-center justify-center cursor-pointer">
-                <div id="bellBg" class="absolute inset-0 bg-white/[0.02] border border-white/[0.04] rounded-full transition-all duration-300 hover:bg-white/[0.06] hover:scale-105"></div>
-                <dotlottie-wc id="notificationBell" src="https://lottie.host/b9d7d449-cba6-4346-bed8-57de2c03d3cf/uRomS5g2xe.lottie" style="width: 100%; height: 100%; display: flex; z-index: 2;"></dotlottie-wc>
-                <div id="notif-badge" class="absolute -top-1 -right-1 bg-[#0a84ff] text-white text-[10px] font-bold min-w-[18px] min-h-[18px] px-1 rounded-full flex items-center justify-center border-2 border-neutral-900 z-10 opacity-0 scale-0 box-border transition-all duration-150">0</div>
-            </div>
-        `;
+        <div id="bellWrapper" class="relative w-10 h-10 flex-shrink-0 flex items-center justify-center cursor-pointer">
+            <div id="bellBg" class="absolute inset-0 bg-neutral-800/10 dark:bg-white/[0.02] border border-neutral-800/10 dark:border-white/[0.04] rounded-full transition-all duration-300 hover:bg-neutral-800/20 dark:hover:bg-white/[0.06] hover:scale-105"></div>
+
+            <dotlottie-wc id="notificationBell"
+                src="https://lottie.host/b9d7d449-cba6-4346-bed8-57de2c03d3cf/uRomS5g2xe.lottie"
+                class="text-zinc-700 [.light-theme_&]:brightness-0 [.light-theme_&]:contrast-[0.10] transition-all duration-300"
+                style="width: 100%; height: 100%; display: flex; z-index: 2;">
+            </dotlottie-wc>
+
+            <div id="notif-badge" class="absolute -top-1 -right-1 bg-[#0a84ff] text-white text-[10px] font-bold min-w-[18px] min-h-[18px] px-1 rounded-full flex items-center justify-center border-2 border-white dark:border-neutral-900 z-10 opacity-0 scale-0 box-border transition-all duration-150">0</div>
+        </div>
+                `;
     },
 
     buildPanelUI() {
@@ -1081,11 +1104,46 @@ const EventDispatcher = {
             const styleTag = document.createElement('style');
             styleTag.id = 'skycast-panel-styles';
             styleTag.innerHTML = `
+                /* Definicja natywnych tokenów motywów dla powiadomień */
+                :root {
+                    --toast-bg: rgba(26, 26, 30, 0.4);
+                    --toast-border: rgba(255, 255, 255, 0.08);
+                    --panel-bg: rgba(22, 22, 26, 0.55);
+                    --panel-border: rgba(255, 255, 255, 0.09);
+                    --notif-text-primary: #f5f5f7;
+                    --notif-text-secondary: #9a9a9e;
+                    --notif-text-expanded: #ccccd0;
+                    --notif-item-hover: rgba(255, 255, 255, 0.03);
+                    --notif-item-expanded-bg: rgba(45, 45, 52, 0.45);
+                    --panel-header-line: rgba(255, 255, 255, 0.06);
+                    --panel-header-bg: rgba(0, 0, 0, 0.15);
+                }
+
+                body.light-theme {
+                    --toast-bg: rgba(255, 255, 255, 0.55);
+                    --toast-border: rgba(0, 0, 0, 0.06);
+                    --panel-bg: rgba(245, 245, 247, 0.65);
+                    --panel-border: rgba(0, 0, 0, 0.08);
+                    --notif-text-primary: #1d1d1f;
+                    --notif-text-secondary: #6e6e73;
+                    --notif-text-expanded: #333336;
+                    --notif-item-hover: rgba(0, 0, 0, 0.02);
+                    --notif-item-expanded-bg: rgba(0, 0, 0, 0.04);
+                    --panel-header-line: rgba(0, 0, 0, 0.05);
+                    --panel-header-bg: rgba(0, 0, 0, 0.03);
+                }
+
                 .center-notif-item {
                     height: 64px; 
                     box-sizing: border-box;
                     will-change: transform, opacity, filter;
                     perspective: 1000px;
+                    background-color: transparent;
+                    border-bottom: 1px solid var(--panel-header-line);
+                    transition: background-color 0.2s ease;
+                }
+                .center-notif-item:hover {
+                    background-color: var(--notif-item-hover);
                 }
                 .center-notif-item .notif-desc-text {
                     display: -webkit-box;
@@ -1095,14 +1153,14 @@ const EventDispatcher = {
                     white-space: normal;
                 }
                 .center-notif-item.expanded {
-                    background-color: rgba(45, 45, 52, 0.45) !important;
-                    border-color: rgba(255, 255, 255, 0.1) !important;
+                    background-color: var(--notif-item-expanded-bg) !important;
+                    border-color: var(--panel-border) !important;
                 }
                 .center-notif-item.expanded .notif-desc-text {
                     display: block !important;
                     -webkit-line-clamp: unset !important;
                     overflow: visible !important;
-                    color: #ccccd0 !important;
+                    color: var(--notif-text-expanded) !important;
                 }
                 .center-notif-item .dismiss-single-btn {
                     opacity: 0;
@@ -1127,21 +1185,22 @@ const EventDispatcher = {
 
         const panel = document.createElement('div');
         panel.id = "notification-center-panel";
+
+        // Dynamiczne przypisanie bazowego zestawu stylów strukturalnych z bazy danych
         gsap.set(panel, SkyCastDatabase.styles.panel);
 
-        // ZMIANA: Interfejs w pełni zmapowany na język angielski (Apple style guidelines)
         panel.innerHTML = `
-            <div class="p-5 flex items-center justify-between w-full box-border flex-shrink-0" style="border-bottom: 1px solid rgba(255,255,255,0.05); background: rgba(0,0,0,0.12);">
+            <div class="p-5 flex items-center justify-between w-full box-border flex-shrink-0" style="border-bottom: 1px solid var(--panel-header-line); background: var(--panel-header-bg);">
                 <div class="flex items-center gap-2">
-                    <span style="color: #f5f5f7; font-weight: 600; font-size: 16px; letter-spacing: -0.3px;">Notification Center</span>
+                    <span style="color: var(--notif-text-primary); Hong-kong: sans-serif;确定; font-weight: 600; font-size: 16px; letter-spacing: -0.3px;">Notification Center</span>
                 </div>
                 <button id="clear-all-notifs" class="text-[12px] font-medium text-[#0a84ff] hover:opacity-80 bg-transparent border-none px-2 py-1 cursor-pointer transition-all">
                     Clear All
                 </button>
             </div>
             <div id="notification-center-list" class="flex-1 overflow-y-auto p-4 space-y-2 w-full box-border" style="scrollbar-width: none; -ms-overflow-style: none;">
-                <div id="notif-empty-state" class="text-center py-28 text-zinc-500 flex flex-col items-center gap-1">
-                    <p style="font-size: 13px; font-weight: 400; color: #86868b;">No Notifications</p>
+                <div id="notif-empty-state" class="text-center py-28 flex flex-col items-center gap-1">
+                    <p style="font-size: 13px; font-weight: 400; color: var(--notif-text-secondary);">No Notifications</p>
                 </div>
             </div>
         `;
@@ -1160,6 +1219,7 @@ const EventDispatcher = {
 
         if (shouldOpen) {
             this.markAllAsRead();
+            this.syncThemeStyles(); // upewnij się, że kolory są zaktualizowane przed animacją wejścia
             gsap.killTweensOf(panel);
             gsap.set(panel, { visibility: "visible" });
 
@@ -1232,7 +1292,11 @@ const EventDispatcher = {
 
         const toast = document.createElement('div');
         toast.style.marginBottom = "14px";
+
+        // Zapewnienie aktualnych zmiennych motywu dla wstrzykiwanego popupu toastu
         gsap.set(toast, SkyCastDatabase.styles.toastPopup);
+        toast.style.background = "var(--toast-bg)";
+        toast.style.borderColor = "var(--toast-border)";
 
         const iconBox = document.createElement('div');
         iconBox.style.width = "40px";
@@ -1244,7 +1308,7 @@ const EventDispatcher = {
         iconBox.style.flexShrink = 0;
         iconBox.style.color = "#ffffff";
         iconBox.style.fontSize = "22px";
-        iconBox.style.boxShadow = "inset 0 -2px 4px rgba(0,0,0,0.15), 0 4px 12px rgba(0,0,0,0.3)";
+        iconBox.style.boxShadow = "inset 0 -2px 4px rgba(0,0,0,0.15), 0 4px 12px rgba(0,0,0,0.2)";
         iconBox.style.background = SkyCastDatabase.getAppleColor(activeItem.type, activeItem.priority);
         iconBox.innerHTML = SkyCastDatabase.icons[activeItem.type] || SkyCastDatabase.icons.info;
 
@@ -1253,18 +1317,18 @@ const EventDispatcher = {
 
         textWrapper.innerHTML = `
             <div style="display: flex; align-items: baseline; justify-content: space-between;">
-                <h4 class="apple-title" style="color: #f5f5f7; font-size: 14px; font-weight: 600; margin: 0; letter-spacing: -0.2px;">${activeItem.title}</h4>
-                <span style="font-size: 11px; color: #9a9a9e; font-weight: 400; margin-left: 8px; flex-shrink: 0; letter-spacing: -0.1px;">${activeItem.tag}</span>
+                <h4 class="apple-title" style="color: var(--notif-text-primary); font-size: 14px; font-weight: 600; margin: 0; letter-spacing: -0.2px;">${activeItem.title}</h4>
+                <span style="font-size: 11px; color: var(--notif-text-secondary); font-weight: 400; margin-left: 8px; flex-shrink: 0; letter-spacing: -0.1px;">${activeItem.tag}</span>
             </div>
-            <p class="apple-desc" style="color: #ccccd0; font-size: 13px; font-weight: 400; line-height: 1.4; margin: 2px 0 0 0; word-wrap: break-word; white-space: normal; letter-spacing: -0.1px;">${activeItem.desc}</p>
+            <p class="apple-desc" style="color: var(--notif-text-secondary); font-size: 13px; font-weight: 400; line-height: 1.4; margin: 2px 0 0 0; word-wrap: break-word; white-space: normal; letter-spacing: -0.1px;">${activeItem.desc}</p>
         `;
 
         toast.appendChild(iconBox);
         toast.appendChild(textWrapper);
         container.appendChild(toast);
 
-        toast.addEventListener('mouseenter', () => gsap.to(toast, { background: "rgba(45, 45, 52, 0.45)", border: "1px solid rgba(255, 255, 255, 0.12)", duration: 0.2 }));
-        toast.addEventListener('mouseleave', () => gsap.to(toast, { background: "rgba(26, 26, 30, 0.35)", border: "1px solid rgba(255, 255, 255, 0.065)", duration: 0.2 }));
+        toast.addEventListener('mouseenter', () => gsap.to(toast, { background: "var(--notif-item-expanded-bg)", border: "1px solid var(--panel-border)", duration: 0.2 }));
+        toast.addEventListener('mouseleave', () => gsap.to(toast, { background: "var(--toast-bg)", border: "1px solid var(--toast-border)", duration: 0.2 }));
 
         SkyCastSignalizer.executeStart();
 
@@ -1307,7 +1371,7 @@ const EventDispatcher = {
 
         manager.history.forEach(item => {
             const row = document.createElement('div');
-            row.className = "center-notif-item flex items-center gap-3.5 p-3 bg-white/[0.01] border border-white/[0.02] w-full box-border cursor-pointer";
+            row.className = "center-notif-item flex items-center gap-3.5 p-3 w-full box-border cursor-pointer";
             row.style.borderRadius = "16px";
             row.style.overflow = "hidden";
             row.style.opacity = "0";
@@ -1320,19 +1384,19 @@ const EventDispatcher = {
             }
 
             row.innerHTML = `
-                <div style="width: 36px; height: 36px; background: ${itemColor}; border-radius: 10px; display: flex; items-center; justify-content: center; align-items: center; color: #fff; flex-shrink: 0; font-size: 18px; box-shadow: inset 0 -1px 2px rgba(0,0,0,0.2), 0 2px 4px rgba(0,0,0,0.15)">
+                <div style="width: 36px; height: 36px; background: ${itemColor}; border-radius: 10px; display: flex; items-center; justify-content: center; align-items: center; color: #fff; flex-shrink: 0; font-size: 18px; box-shadow: inset 0 -1px 2px rgba(0,0,0,0.2), 0 2px 4px rgba(0,0,0,0.12)">
                     ${SkyCastDatabase.icons[item.type] || SkyCastDatabase.icons.info}
                 </div>
                 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center;">
                     <div style="display: flex; align-items: baseline; justify-content: space-between;">
-                        <h5 style="color: #f5f5f7; font-size: 13.5px; font-weight: 500; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.1px;">${item.title}</h5>
-                        <span style="color: #9a9a9e; font-size: 11px; font-weight: 400; flex-shrink: 0; margin-left: 6px;">${item.formattedTime}</span>
+                        <h5 style="color: var(--notif-text-primary); font-size: 13.5px; font-weight: 500; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.1px;">${item.title}</h5>
+                        <span style="color: var(--notif-text-secondary); font-size: 11px; font-weight: 400; flex-shrink: 0; margin-left: 6px;">${item.formattedTime}</span>
                     </div>
-                    <p class="notif-desc-text" style="color: #9a9a9e; font-size: 12px; margin: 2px 0 0 0; line-height: 1.4; letter-spacing: -0.1px;">${item.desc}</p>
+                    <p class="notif-desc-text" style="color: var(--notif-text-secondary); font-size: 12px; margin: 2px 0 0 0; line-height: 1.4; letter-spacing: -0.1px;">${item.desc}</p>
                 </div>
                 <div class="flex items-center justify-end" style="width: 24px; flex-shrink: 0; text-align: right;">
                     ${actionAreaHtml}
-                    <button class="dismiss-single-btn text-zinc-400 hover:text-white bg-transparent border-none cursor-pointer p-1" data-id="${item.id}" style="font-size: 16px; display: flex; align-items: center; justify-content: center;">
+                    <button class="dismiss-single-btn text-neutral-400 hover:text-[#ff453a] dark:hover:text-white bg-transparent border-none cursor-pointer p-1" data-id="${item.id}" style="font-size: 16px; display: flex; align-items: center; justify-content: center;">
                         <i class="ph ph-x" style="font-weight: bold;"></i>
                     </button>
                 </div>
@@ -1434,6 +1498,7 @@ const EventDispatcher = {
                 gsap.set(badge, { scale: 1, opacity: 1 });
             }
         } else {
+            badge.innerText = "0";
             gsap.killTweensOf(badge);
             gsap.to(badge, { scale: 0, opacity: 0, duration: 0.2, ease: "power1.in" });
         }
@@ -1615,11 +1680,11 @@ async function renderAirQuality() {
             const aqiPM10 = calculateUSAQI(day.components.pm10, 'pm10');
             const aqi = Math.max(aqiPM25, aqiPM10);
             const getAqiLevel = (val) => {
-                if (val <= 50) return 0;  // Good
-                if (val <= 100) return 1; // Moderate
-                if (val <= 150) return 2; // Unhealthy for sensitive groups
-                if (val <= 200) return 3; // Unhealthy
-                return 4;                 // Very Unhealthy/Hazardous
+                if (val <= 50) return 0;
+                if (val <= 100) return 1;
+                if (val <= 150) return 2;
+                if (val <= 200) return 3;
+                return 4;
             };
 
             const level = getAqiLevel(aqi);
@@ -1630,13 +1695,15 @@ async function renderAirQuality() {
             const block = document.createElement('div');
             block.className = `day-weather seven-days-block ${index === 0 ? 'active-block' : 'flex items-center flex-col justify-around'}`;
 
+            // Dostosowanie klas: zamiana bg-[#9dd1e2]/60 na zmienne CSS lub klasy zależne od motywu, 
+            // a text-black / text-white na elastyczne klasy kontrolowane przez główny widok.
             block.innerHTML = `
                 <div class="active-content flex-col w-full h-full">
-                    <div class="flex items-center justify-between w-full bg-[#9dd1e2]/60 py-2 px-5 text-[16px] font-semibold text-black">
+                    <div class="flex items-center justify-between w-full bg-[var(--active-blue-alpha,#9dd1e2/60)] py-2 px-5 text-[16px] font-semibold text-[var(--text-dark)]">
                         <span class="capitalize">${dayName}</span>
                         <span>${dateStr}</span>
                     </div>
-                    <div class="flex-1 px-5 py-4 flex flex-col justify-between text-black">
+                    <div class="flex-1 px-5 py-4 flex flex-col justify-between text-[var(--text-dark)]">
                         <div class="flex justify-between items-center">
                             <div class="text-[64px] font-bold leading-none">
                                 ${aqi}<span class="text-[24px] ml-1 opacity-50 font-normal">AQI</span>
@@ -1660,12 +1727,12 @@ async function renderAirQuality() {
                     </div>
                 </div>
                 <div class="inactive-content flex-col items-center justify-between w-full h-full py-4">
-                    <div class="text-[20px] text-white font-medium capitalize">${date.toLocaleDateString('en-US', { weekday: 'short' })}</div>
-                    <span class="line block w-10 h-[2px] bg-[#444] rounded"></span>
+                    <div class="text-[20px] text-[var(--text-primary)] font-medium capitalize">${date.toLocaleDateString('en-US', { weekday: 'short' })}</div>
+                    <span class="line block w-10 h-[2px] bg-[var(--text-light)] opacity-30 rounded"></span>
                     <div style="height: 50px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
-                         <p class="text-lg font-bold uppercase text-white">${aqiConfig.short[level]}</p>
+                         <p class="text-lg font-bold uppercase text-[var(--text-primary)]">${aqiConfig.short[level]}</p>
                     </div>
-                    <div class="text-[38px] text-white font-bold leading-none">${aqi}</div>
+                    <div class="text-[38px] text-[var(--text-primary)] font-bold leading-none">${aqi}</div>
                 </div>
             `;
 
@@ -1685,14 +1752,14 @@ async function renderAirQuality() {
 
     } catch (error) {
         console.error("Błąd AQI:", error);
-        container.innerHTML = `<p style="color:white; text-align:center; width:100%;">Nie udało się załadować danych AQI.</p>`;
+        container.innerHTML = `<p style="color:var(--text-primary); text-align:center; width:100%;">Nie udało się załadować danych AQI.</p>`;
     }
 }
 
 const bellElement = document.querySelector('#notificationBell');
 
 function getLottie() {
-    return bellElement.dotLottie;
+    return bellElement ? bellElement.dotLottie : null;
 }
 
 // ==========================================================================
@@ -1707,19 +1774,25 @@ window.dzwon = async function () {
         return;
     }
 
-    // Zabezpieczenie: jeśli popup jest już otwarty, nie przerywamy mu
     if (popup.classList.contains('show')) return;
 
-    // 1. URUCHOMIENIE ANIMACJI DZWONKA (Zabezpieczenie przed asynchronicznym ładowaniem Shadow DOM)
+    // Sprawdzenie, czy aktywny jest jasny motyw
+    const isLightTheme = document.body.classList.contains('light-theme');
+
     try {
         if (bellComponent) {
-            // Sprawdzamy stan gotowości Web Componentu dotLottie
+            // Jeśli tryb jasny: konwertujemy biały dzwonek na ciemnoszary (zinc-700) przy użyciu filtra CSS
+            if (isLightTheme) {
+                bellComponent.style.filter = "invert(24%) sepia(13%) saturate(378%) hue-rotate(202deg) brightness(95%) contrast(89%)";
+            } else {
+                bellComponent.style.filter = "none";
+            }
+
             if (typeof bellComponent.play === 'function') {
                 bellComponent.play();
             } else if (bellComponent.dotLottie && typeof bellComponent.dotLottie.play === 'function') {
                 bellComponent.dotLottie.play();
             } else {
-                // Wymuszenie odtworzenia przez natywny atrybut komponentu
                 bellComponent.setAttribute('playing', 'true');
             }
         }
@@ -1727,17 +1800,13 @@ window.dzwon = async function () {
         console.warn("Wystąpił problem z odtworzeniem animacji dzwonka Lottie:", error);
     }
 
-    // 2. EMISJA POPUPU (Wyrasta z kropki do prostokąta macOS)
     popup.classList.remove('hide-active');
     popup.classList.add('show');
 
-    // 3. AUTOMATYCZNE ZAMKNIĘCIE I STOP POWIADOMIENIA PO 4 SEKUNDACH
     setTimeout(() => {
-        // Płynny powrót struktury do punktu zerowego (CSS Morphing)
         popup.classList.remove('show');
         popup.classList.add('hide-active');
 
-        // WYMUSZENIE ZATRZYMANIA I RESETU DZWONKA
         try {
             if (bellComponent) {
                 if (bellComponent.dotLottie && typeof bellComponent.dotLottie.stop === 'function') {
@@ -1749,6 +1818,13 @@ window.dzwon = async function () {
                 } else {
                     bellComponent.removeAttribute('playing');
                 }
+
+                // Opcjonalnie: reset filtra po zakończeniu animacji (lub zachowanie spójności)
+                if (isLightTheme) {
+                    bellComponent.style.filter = "invert(24%) sepia(13%) saturate(378%) hue-rotate(202deg) brightness(95%) contrast(89%)";
+                } else {
+                    bellComponent.style.filter = "none";
+                }
             }
         } catch (e) {
             console.warn("Nie udało się zatrzymać odtwarzacza Lottie:", e);
@@ -1756,14 +1832,16 @@ window.dzwon = async function () {
     }, 4000);
 };
 
-bellElement.addEventListener('ready', () => {
-    const lottie = getLottie();
-    if (lottie) {
-        lottie.pause();
-        lottie.frame = 0;
-        console.log("System gotowy. Wpisz 'dzwon()' w konsoli, aby odtworzyć.");
-    }
-});
+if (bellElement) {
+    bellElement.addEventListener('ready', () => {
+        const lottie = getLottie();
+        if (lottie) {
+            lottie.pause();
+            lottie.frame = 0;
+            console.log("System gotowy. Wpisz 'dzwon()' w konsoli, aby odtworzyć.");
+        }
+    });
+}
 
 window.resetDzwonka = function () {
     const lottie = getLottie();
@@ -1782,7 +1860,7 @@ document.querySelector('#toggle-input').addEventListener('change', function (e) 
         if (e.target.checked) {
             await renderAirQuality();
         } else {
-            const activeNavItem = document.querySelector('.days-nav span.text-white');
+            const activeNavItem = document.querySelector('.days-nav span.text-white, .days-nav span.font-bold');
             const activeView = activeNavItem ? activeNavItem.innerText.toLowerCase() : '7 days';
 
             if (activeView === 'today') {
@@ -1821,16 +1899,13 @@ function toggleSidebar() {
     }
 }
 
-menuToggle.addEventListener('change', toggleSidebar);
-
-overlay.addEventListener('click', () => {
+if (menuToggle) menuToggle.addEventListener('change', toggleSidebar);
+if (overlay) overlay.addEventListener('click', () => {
     menuToggle.checked = false;
     toggleSidebar();
 });
 
 const SAVED_CITIES = ['Warsaw', 'London', 'New York', 'Tokyo'];
-
-
 
 function renderSidebarFromCache() {
     const container = document.querySelector('.js-scroll-content-v2');
@@ -1840,7 +1915,6 @@ function renderSidebarFromCache() {
     container.innerHTML = '';
 
     savedLocationsCache.forEach((data) => {
-
         if (!data || !data.main || !data.weather) return;
 
         const originalCity = savedLocations.find(s =>
@@ -1855,19 +1929,20 @@ function renderSidebarFromCache() {
         const lat = data.coord.lat;
         const lon = data.coord.lon;
 
+        // Użycie klas uniwersalnych i zmiennych CSS dla kart miast w sidebarze (np. bg-white/5 zamienione na dynamiczną klasę border/tła)
         htmlContent += `
-            <div class="js-scroll-list-item-v2 city-card-compact flex items-center justify-between text-white transition-all duration-500 ease-out group cursor-pointer hover:bg-white/5 p-2 rounded-xl"
+            <div class="js-scroll-list-item-v2 city-card-compact flex items-center justify-between text-[var(--text-primary)] transition-all duration-500 ease-out group cursor-pointer hover:bg-white/5 dark:hover:bg-white/5 light:hover:bg-black/5 p-2 rounded-xl"
                  onclick="selectCity(${lat}, ${lon}, '${cityName.replace(/'/g, "\\'")}', '${cityId}')"
                  style="opacity: 1; transform: scale(1);">
                 
                 <div class="flex items-center gap-4">
-                    <div class="w-10 h-10 rounded-full bg-[#242426] flex items-center justify-center shadow-inner">
-                        <i class="ph ph-map-pin text-[#bde0fe] text-lg"></i>
+                    <div class="w-10 h-10 rounded-full bg-[var(--toggle-bg)] flex items-center justify-center shadow-inner">
+                        <i class="ph ph-map-pin text-[var(--active-blue,#bde0fe)] text-lg"></i>
                     </div>
                     
                     <div class="flex flex-col">
                         <span class="text-[17px] font-bold tracking-tight leading-tight">${cityName}</span>
-                        <span class="text-gray-500 text-[10px] font-black uppercase tracking-[0.1em] mt-0.5">${description}</span>
+                        <span class="text-[var(--text-light)] opacity-70 text-[10px] font-black uppercase tracking-[0.1em] mt-0.5">${description}</span>
                     </div>
                 </div>
 
@@ -1891,7 +1966,6 @@ function renderSidebarFromCache() {
 }
 
 function removeCity(cityName) {
-
     let saved = JSON.parse(localStorage.getItem('savedLocations')) || [];
     saved = saved.filter(city => city.name !== cityName);
     localStorage.setItem('savedLocations', JSON.stringify(saved));
@@ -1983,14 +2057,22 @@ function setUnit(unit) {
     const config = unitConfigs[unit];
     elements.slider.style.transform = config.transform;
 
-    config.activeBtn.classList.replace('text-gray-500', 'text-white');
-    config.inactiveBtn.classList.replace('text-white', 'text-gray-500');
+    // Zamiast podmieniać text-gray-500 na text-white na sztywno,
+    // operujemy na klasach semantycznych przypisanych do motywów (odpowiedzialność w CSS)
+    if (config.activeBtn && config.inactiveBtn) {
+        config.activeBtn.classList.add('active-unit');
+        config.activeBtn.classList.remove('inactive-unit');
+        config.inactiveBtn.classList.add('inactive-unit');
+        config.inactiveBtn.classList.remove('active-unit');
+    }
 
     refreshWeatherDisplay();
 }
+
 async function refreshWeatherDisplay() {
     const container = document.querySelector('.days-weather');
-    const activeNavItem = document.querySelector('.days-nav .text-white');
+    // Wsparcie selektora dla obu wariantów klas aktywnych w menu dni
+    const activeNavItem = document.querySelector('.days-nav .text-white, .days-nav .font-bold, .days-nav .active-nav-item');
     const activeNav = activeNavItem ? activeNavItem.innerText.toLowerCase() : '7 days';
 
     if (activeNav === 'today') {
@@ -2096,7 +2178,8 @@ function renderGoogleResults(predictions, isHistory = false) {
 
     if (isHistory) {
         const header = document.createElement('div');
-        header.className = "px-6 py-2 text-[10px] font-bold text-zinc-500 uppercase tracking-widest border-b border-white/5";
+        // Dostosowanie nagłówka: dynamiczne kolory obramowania i tekstu (var)
+        header.className = "px-6 py-2 text-[10px] font-bold text-[var(--text-light)] opacity-70 uppercase tracking-widest border-b border-[var(--text-light)]/10";
         header.innerText = "Ostatnio wyszukiwane";
         resultsContainer.appendChild(header);
     }
@@ -2109,15 +2192,16 @@ function renderGoogleResults(predictions, isHistory = false) {
         const isSaved = isCitySaved(placeId);
 
         const div = document.createElement('div');
-        div.className = "flex items-center justify-between px-6 py-3 hover:bg-white/5 cursor-pointer transition-colors group/item";
+        // Elastyczny hover dopasowany do jasnego i ciemnego tła list wyszukiwania
+        div.className = "flex items-center justify-between px-6 py-3 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors group/item dark:border-[var(--text-light)]/5 text-[var(--text-primary)]";
 
         div.innerHTML = `
             <div class="flex flex-col select-none flex-grow js-clickable-area">
-                <span class="text-white font-medium">${cityName}</span>
-                <span class="text-zinc-500 text-xs">${description}</span>
+                <span class="font-medium text-[var(--text-primary)]">${cityName}</span>
+                <span class="text-[var(--text-light)] opacity-80 text-xs">${description}</span>
             </div>
             <button class="star-btn p-2">
-                <svg class="w-5 h-5 ${isSaved ? 'fill-yellow-400 text-yellow-400' : 'text-zinc-500 hover:text-white'} transition-colors" viewBox="0 0 24 24">
+                <svg class="w-5 h-5 ${isSaved ? 'fill-yellow-400 text-yellow-400' : 'text-[var(--text-light)] hover:text-[var(--text-primary)]'} transition-colors" viewBox="0 0 24 24">
                     <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
                 </svg>
             </button>
@@ -2289,7 +2373,6 @@ window.forceGPS = async function () {
         await updateLocationName(LAT, LON);
         await updateActiveView();
 
-
         if (window.dzwon) window.dzwon();
 
         console.log("Lokalizacja zaktualizowana pomyślnie.");
@@ -2339,7 +2422,7 @@ function mapGcpWeatherToLottie(condition, isDay = 1) {
         return isDay ? 'partlyCloudyDay' : 'cloudyNight';
     }
 
-    // 3.Rain
+    // 3. Rain
     if (cond.includes('rain') || cond.includes('drizzle')) {
         if (isDay && (cond.includes('light') || cond.includes('patchy'))) {
             return 'sunRain';
@@ -2398,14 +2481,15 @@ async function initGlobalCitiesWeather() {
 
             const temperature = typeof convertTemp === 'function' ? convertTemp(rawTemp) : Math.round(rawTemp);
 
+            // Zmiana klas na elastyczne zmienne CSS – pełna spójność z light-theme
             const cityCardHTML = `
-                <div class="js-scroll-list-item city bg-[#1e1e20] w-full p-6 rounded-[2rem] flex justify-between items-center text-white cursor-pointer hover:bg-[#252528]"
+                <div class="js-scroll-list-item city bg-[var(--card-bg)] w-full p-6 rounded-[2rem] flex justify-between items-center text-[var(--text-primary)] cursor-pointer hover:bg-[var(--card-hover)] transition-colors"
                     onclick="handleGlobalCityClick(${cityConfig.lat}, ${cityConfig.lon}, '${cityConfig.name}', '${cityConfig.desc}')">
 
                     <div class="city-data flex flex-col gap-1">
-                        <span class="text-gray-500 text-sm font-medium uppercase tracking-wider">${cityConfig.countryCode}</span>
+                        <span class="text-[var(--text-light)] opacity-70 text-sm font-medium uppercase tracking-wider">${cityConfig.countryCode}</span>
                         <span class="text-2xl font-bold tracking-tight">${cityConfig.name}</span>
-                        <span class="text-gray-400 text-sm mt-2 capitalize">${conditionText}</span>
+                        <span class="text-[var(--text-light)] text-sm mt-2 capitalize">${conditionText}</span>
                     </div>
 
                     <div class="weather-info flex flex-col items-end">
@@ -2467,19 +2551,10 @@ if (document.readyState === 'loading') {
     initGlobalCitiesWeather();
 }
 
-// 1. Sprawdzanie motywu od razu (zapobiega białemu/ciemnemu błyskowi przy przeładowaniu)
-const savedTheme = localStorage.getItem('theme');
-if (savedTheme === 'light') {
-    document.body.classList.add('light-theme');
-} else {
-    document.body.classList.remove('light-theme');
-}
-
 // --- POWIADOMIENIA W KONSOLI (DANE Z API + CIEKAWOSTKA) ---
 async function displaySkyCastNotifications(today, tomorrow) {
     let randomTrivia = "Nie udało się załadować ciekawostki z API.";
 
-    // Pobieranie ciekawostki z zewnętrznego API
     try {
         const triviaResponse = await fetch("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en");
         if (triviaResponse.ok) {
@@ -2490,7 +2565,10 @@ async function displaySkyCastNotifications(today, tomorrow) {
         randomTrivia = "Czy wiesz, że kropla deszczu spada z prędkością około 22-30 km/h?";
     }
 
-    // Wyświetlanie sformatowanego powiadomienia w konsoli
+    // Dynamiczny dobór koloru tekstu w konsoli (żeby ciekawostka nie zniknęła na białym tle DevTools)
+    const isLightTheme = document.body.classList.contains('light-theme');
+    const consoleTextPrimary = isLightTheme ? "color: #1f2937;" : "color: #ffffff;";
+
     console.group("%c🔔 [SkyCast] Bieżące Powiadomienia z API", "color: #bde0fe; font-size: 14px; font-weight: bold; padding: 4px;");
 
     console.log(
@@ -2514,85 +2592,57 @@ async function displaySkyCastNotifications(today, tomorrow) {
     console.log(
         `%c💡 CIEKAWOSTKA ZE ŚWIATA (Z API):\n%c${randomTrivia}`,
         "color: #eab308; font-weight: bold;",
-        "color: #ffffff; font-style: italic;"
+        `${consoleTextPrimary} font-style: italic;`
     );
 
     console.groupEnd();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    const searchInput = document.getElementById('city-input');
-    const resultsContainer = document.getElementById('search-results');
-    const themeCheckbox = document.getElementById('theme-checkbox');
-    const body = document.body;
+    const themeToggle = document.getElementById('theme-switch-input');
+    const bodyElement = document.body;
+    const notificationBell = document.getElementById('notificationBell'); // Pobieramy dzwonek
+    const savedTheme = localStorage.getItem('app-theme');
 
-    if (searchInput) {
-        searchInput.addEventListener('input', handleSearch);
-        searchInput.addEventListener('focus', showInitialResults);
+    // Funkcja pomocnicza aktualizująca kolor wewnątrz Shadow DOM dzwonka
+    const updateBellColor = (isLight) => {
+        if (!notificationBell) return;
+
+        if (isLight) {
+            // Tutaj definiujesz ten delikatniejszy czarny (np. #262626 to neutral-800)
+            notificationBell.style.setProperty('--bell-color', '#262626');
+        } else {
+            // W trybie ciemnym usuwamy styl inline, aby wrócił do domyślnego zinc-700
+            notificationBell.style.removeProperty('--bell-color');
+        }
+    };
+
+    // Inicjalizacja motywu przy ładowaniu strony
+    if (savedTheme === 'light') {
+        bodyElement.classList.add('light-theme');
+        if (themeToggle) themeToggle.checked = false;
+        updateBellColor(true);
+    } else {
+        bodyElement.classList.remove('light-theme');
+        if (themeToggle) themeToggle.checked = true;
+        updateBellColor(false);
     }
 
-    // 2. Synchronizacja stanu fizycznego checkboxa z zapisanym motywem
-    if (themeCheckbox) {
-        // Jeśli motyw to 'light', zaznacz checkbox. W przeciwnym wypadku odznacz.
-        themeCheckbox.checked = (savedTheme === 'light');
-
-        themeCheckbox.addEventListener('change', () => {
-            if (themeCheckbox.checked) {
-                body.classList.add('light-theme');
-                localStorage.setItem('theme', 'light');
+    // Obsługa kliknięcia w przełącznik
+    if (themeToggle) {
+        themeToggle.addEventListener('change', () => {
+            if (!themeToggle.checked) {
+                bodyElement.classList.add('light-theme');
+                localStorage.setItem('app-theme', 'light');
+                updateBellColor(true);
             } else {
-                body.classList.remove('light-theme');
-                localStorage.setItem('theme', 'dark');
-            }
-
-            if (typeof map !== 'undefined' && map.invalidateSize) {
-                map.invalidateSize();
+                bodyElement.classList.remove('light-theme');
+                localStorage.setItem('app-theme', 'dark');
+                updateBellColor(false);
             }
         });
     }
-
-    preloadSidebarData();
-    initWeather();
 });
-
-(function () {
-    function initTheme() {
-        const themeCheckbox = document.getElementById('theme-switch');
-        const body = document.body;
-
-        if (!body) return;
-        const savedTheme = localStorage.getItem('theme') || 'dark';
-
-        if (savedTheme === 'light') {
-            body.classList.add('light-theme');
-            if (themeCheckbox) themeCheckbox.checked = false; // Light = unchecked
-        } else {
-            body.classList.remove('light-theme');
-            if (themeCheckbox) themeCheckbox.checked = true;  // Dark = checked
-        }
-
-        if (themeCheckbox) {
-            themeCheckbox.addEventListener('change', () => {
-                if (themeCheckbox.checked) {
-                    body.classList.remove('light-theme');
-                    localStorage.setItem('theme', 'dark');
-                } else {
-                    body.classList.add('light-theme');
-                    localStorage.setItem('theme', 'light');
-                }
-                if (typeof map !== 'undefined' && map && typeof map.invalidateSize === 'function') {
-                    map.invalidateSize();
-                }
-            });
-        }
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initTheme);
-    } else {
-        initTheme();
-    }
-})();
 
 document.addEventListener('click', (e) => {
     const inputEl = document.getElementById('city-input');
