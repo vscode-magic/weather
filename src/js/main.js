@@ -21,11 +21,31 @@ const firebaseConfig = {
     measurementId: "G-185MQ9PWNE"
 };
 
-const FIREBASE_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app";
+let FIREBASE_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app";
+
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
 const GCP_WEATHER_API_URL = "https://weather.googleapis.com/v1/current";
+
+if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+    console.warn("🚀 Wykryto środowisko lokalne w VS Code. Przełączanie na Firebase Emulators...");
+
+    FIREBASE_FUNCTION_URL = "http://127.0.0.1:5001/weather-app-6874d/us-central1/getGoogleWeather";
+
+    Promise.all([
+        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js"),
+        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js")
+    ]).then(([{ connectFirestoreEmulator }, { connectAuthEmulator }]) => {
+
+        connectFirestoreEmulator(db, '127.0.0.1', 8080);
+        connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+
+        console.log("✅ Emulatory Firestore i Auth zostały poprawnie podłączone do aplikacji!");
+    }).catch(err => {
+        console.error("❌ Błąd podczas ładowania emulatorów Firebase:", err);
+    });
+}
 
 setPersistence(auth, browserSessionPersistence)
     .then(() => {
@@ -36,6 +56,13 @@ setPersistence(auth, browserSessionPersistence)
     });
 
 const provider = new GoogleAuthProvider();
+
+const localTheme = localStorage.getItem('theme') || 'dark';
+if (localTheme === 'light') {
+    document.body.classList.add('light-theme');
+} else {
+    document.body.classList.remove('light-theme');
+}
 
 async function syncWithFirebase() {
     const user = auth.currentUser;
@@ -72,12 +99,36 @@ async function loadFromFirebase() {
             lastSearches = data.lastSearches || [];
             localStorage.setItem('lastSearches', JSON.stringify(lastSearches));
 
-            console.log("Dane użytkownika wczytane z Firebase");
+            // ==================== TUTAJ DODAJEMY NOWY KOD ====================
+            // 1. Pobieramy motyw z Firebase (jeśli nie ma w bazie, domyślnie dajemy 'dark')
+            const firebaseTheme = data.theme || 'dark';
+
+            // 2. Zapisujemy pobrany motyw do lokalnej pamięci podręcznej
+            localStorage.setItem('theme', firebaseTheme);
+
+            // 3. Sprawdzamy nasz element przełącznika (checkboxa) na stronie
+            const themeCheckbox = document.getElementById('theme-checkbox');
+
+            // 4. Aplikujemy pobrany motyw na całą stronę i aktualizujemy przełącznik
+            if (firebaseTheme === 'light') {
+                document.body.classList.add('light-theme');
+                if (themeCheckbox) themeCheckbox.checked = true;
+            } else {
+                document.body.classList.remove('light-theme');
+                if (themeCheckbox) themeCheckbox.checked = false;
+            }
+
+            // 5. Odświeżamy kolory powiadomień (jeśli funkcja istnieje)
+            if (typeof updateBellColor === 'function') updateBellColor();
+            // =================================================================
+
+            console.log("Dane użytkownika oraz motyw wczytane z Firebase");
         }
     } catch (e) {
         console.error("Błąd podczas wczytywania z Firebase:", e);
     }
 }
+
 let currentUnit = 'C';
 const convertTemp = (tempC) => {
     return currentUnit === 'F' ? Math.round((tempC * 9 / 5) + 32) : Math.round(tempC);
@@ -164,7 +215,9 @@ const weatherIcons = {
     rainNight: "https://lottie.host/08393b06-4255-4348-a989-39c1aa862092/BnqSilbyTw.lottie",
     snow: "https://lottie.host/fb2bdfa3-0cc1-4e6f-ac36-6f995fc0eadf/yzH8lwtoGf.lottie",
     fog: "https://lottie.host/6986818c-8a88-4a47-891c-6d47a372aa52/I7HBQba3Lk.lottie",
-    fogSun: "https://lottie.host/3cec7945-b8e2-4cb4-8d6c-b62135acee44/GE1z3ecAcH.lottie"
+    fogSun: "https://lottie.host/3cec7945-b8e2-4cb4-8d6c-b62135acee44/GE1z3ecAcH.lottie",
+
+    news: "ph-newspaper",
 };
 
 window.weatherIcons = weatherIcons;
@@ -186,6 +239,31 @@ onAuthStateChanged(auth, async (user) => {
         if (rightSection) rightSection.style.display = 'flex';
         if (mapElement) mapElement.style.pointerEvents = 'auto';
 
+        // --- POBIERANIE MOTYWU Z FIREBASE ---
+        try {
+            // Zakładam, że masz już zainicjalizowaną zmienną 'db' (getFirestore())
+            const userDocRef = doc(db, "users", user.uid);
+            const userDoc = await getDoc(userDocRef);
+
+            if (userDoc.exists() && userDoc.data().theme) {
+                const savedTheme = userDoc.data().theme;
+                console.log("Pobrano motyw z Firebase:", savedTheme);
+
+                // Zapisujemy w localStorage dla błyskawicznego odczytu przy odświeżeniu
+                localStorage.setItem('theme', savedTheme);
+
+                // Aplikujemy odpowiednią klasę
+                if (savedTheme === 'light') {
+                    document.body.classList.add('light-theme');
+                } else {
+                    document.body.classList.remove('light-theme');
+                }
+            }
+        } catch (error) {
+            console.error("Błąd podczas pobierania motywu z Firebase:", error);
+        }
+        // ------------------------------------
+
         await loadFromFirebase();
         refreshSavedLocationsWeather();
     } else {
@@ -200,14 +278,12 @@ onAuthStateChanged(auth, async (user) => {
         localStorage.removeItem('savedLocations');
         refreshSavedLocationsWeather();
 
-        // ================= KOD GOOGLE ONE TAP DO DODANIA =================
         if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
             google.accounts.id.initialize({
                 client_id: "929093156634-0gesi2lqdep8a2mfnomndtkg9cmoq78d.apps.googleusercontent.com",
                 callback: handleCredentialResponse
             });
 
-            // Wywołujemy prompt i sprawdzamy stan w konsoli
             google.accounts.id.prompt((notification) => {
                 if (notification.isNotDisplayed()) {
                     console.log("One Tap nie wyświetlił się. Powód:", notification.getNotDisplayedReason());
@@ -221,9 +297,8 @@ onAuthStateChanged(auth, async (user) => {
             console.error("Biblioteka Google Identity Services nie została załadowana w HTML!");
         }
     }
-}); 
+});
 
-// Funkcja logowania
 async function login() {
     try {
         await signInWithPopup(auth, provider);
@@ -232,11 +307,10 @@ async function login() {
     }
 }
 
-// Funkcja wylogowania dla przycisku w aside
 async function logout() {
     try {
         await signOut(auth);
-        location.reload(); // Odśwież, aby zresetować stan aplikacji
+        location.reload();
     } catch (error) {
         console.error("Błąd wylogowania:", error);
     }
@@ -444,7 +518,6 @@ async function renderHourlyView(isTomorrow = false) {
     const range = (maxTemp - minTemp) || 1;
     const svgHeight = 35;
     
-    // Obliczamy dynamiczną szerokość kolumny dopasowaną do elastycznego layoutu clamp()
     const columnWidth = 84; 
 
     const points = subset.temp.map((t, i) => {
@@ -640,6 +713,20 @@ async function updateActiveView() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+
+    const savedTheme = localStorage.getItem('theme') || 'dark'; // Domyślnie 'dark', jeśli brak zapisu
+    const themeCheckbox = document.getElementById('theme-checkbox'); // Upewnij się, że masz takie ID w HTML
+
+    if (savedTheme === 'light') {
+        document.body.classList.add('light-theme');
+        if (themeCheckbox) themeCheckbox.checked = true;
+    } else {
+        document.body.classList.remove('light-theme');
+        if (themeCheckbox) themeCheckbox.checked = false;
+    }
+
+    if (typeof updateBellColor === 'function') updateBellColor();
+
     searchInput = document.getElementById('city-input');
     resultsContainer = document.getElementById('search-results');
 
@@ -672,10 +759,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     await updateLocationName(LAT, LON);
     if (typeof setupNavigation === 'function') setupNavigation();
 
-    // Najważniejsza sekwencja: czekamy na wyrenderowanie pogody i odpalamy powiadomienia
     await initWeather();
     preloadSidebarData();
 });
+
 
 async function initWeather() {
     const container = document.querySelector('.days-weather');
@@ -856,13 +943,13 @@ const SkyCastDatabase = {
         const tSnow = today?.snowDepth ?? today?.snow ?? 0;
         const tomPress = tomorrow?.pressure ?? 991;
 
-        if (tTemp > 33) {
+        if (tTemp > 15) {
             alerts.push({
-                title: "Extreme Heat Warning",
-                desc: `Ambient temperature reached ${tTemp}°C. Limit direct outdoor exposure and stay hydrated.`,
+                title: "Mild Weather Active",
+                desc: `Ambient temperature is ${tTemp}°C. It's a good day to go outside.`,
                 type: "temperature",
                 tag: "WEATHER",
-                priority: this.priorities.HIGH_ALERT
+                priority: this.priorities.INFO
             });
         } else if (tTemp < 0) {
             alerts.push({
@@ -885,10 +972,10 @@ const SkyCastDatabase = {
             });
         }
 
-        if (tUv >= 6) {
+        if (tUv >= 1) {
             alerts.push({
-                title: "High UV Radiation",
-                desc: `UV Index is currently at ${tUv}. High risk of harm from unprotected sun exposure. Apply SPF 30+.`,
+                title: "UV Radiation Detected",
+                desc: `UV Index is currently at ${tUv}.`,
                 type: "uv",
                 tag: "ENVIRONMENT",
                 priority: this.priorities.WARNING
@@ -924,7 +1011,70 @@ const SkyCastDatabase = {
         });
 
         return alerts;
-    }
+    },
+
+    async fetchExternalAlerts(lat, lon) {
+        const targetLat = lat || LAT;
+        const targetLon = lon || LON;
+
+        // --- ŹRÓDŁO 1: REGIONALNE MODELE POGODOWE (Twoje obecne API) ---
+        try {
+            const response = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${targetLat}&longitude=${targetLon}&models=gem_regional&current=temperature_2m&timezone=auto`);
+            if (response.ok) {
+                const data = await response.json();
+                if (data && data.current && typeof skycast !== 'undefined' && skycast.notify) {
+                    skycast.notify(
+                        "Global Forecast Sync",
+                        `Regional satellite models synchronized for coordinates [${targetLat.toFixed(2)}, ${targetLon.toFixed(2)}].`,
+                        "news",
+                        "WEATHER NETWORK"
+                    );
+                }
+            }
+        } catch (e) { console.error("Błąd Open-Meteo Forecast:", e); }
+
+        // --- ŹRÓDŁO 2: JAKOŚĆ POWIETRZA I SMOG (Nowe API Środowiskowe) ---
+        try {
+            const aqResponse = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${targetLat}&longitude=${targetLon}&current=pm10,pm2_5`);
+            if (aqResponse.ok) {
+                const aqData = await aqResponse.json();
+                if (aqData && aqData.current) {
+                    const pm25 = aqData.current.pm2_5;
+                    // Jeśli norma pyłów PM2.5 jest przekroczona (np. powyżej 25 µg/m³)
+                    if (pm25 > 25 && typeof skycast !== 'undefined' && skycast.notify) {
+                        skycast.notify(
+                            "Poor Air Quality Warning",
+                            `Elevated particulate matter (PM2.5: ${pm25} µg/m³) detected in the local atmosphere. Consider limiting outdoor activities.`,
+                            "storm",
+                            "ENVIRONMENT"
+                        );
+                    }
+                }
+            }
+        } catch (e) { console.error("Błąd Air Quality API:", e); }
+
+        // --- ŹRÓDŁO 3: ZEWNĘTRZNY PORTAL INFORMACYJNY (Wiadomości ze Świata) ---
+        try {
+            // Pobieramy 2 najnowsze artykuły z otwartego portalu informacyjnego
+            const newsResponse = await fetch('https://api.spaceflightnewsapi.net/v4/articles/?limit=2');
+            if (newsResponse.ok) {
+                const newsData = await newsResponse.json();
+                if (newsData && newsData.results) {
+                    newsData.results.forEach(article => {
+                        if (typeof skycast !== 'undefined' && skycast.notify) {
+                            // Tytuł artykułu i krótki wycinek treści (max 140 znaków)
+                            skycast.notify(
+                                article.title,
+                                article.summary.substring(0, 140) + "...",
+                                "news",
+                                "WORLD NEWS"
+                            );
+                        }
+                    });
+                }
+            }
+        } catch (e) { console.error("Błąd Portalu Informacyjnego:", e); }
+    },
 };
 
 const SkyCastSignalizer = {
@@ -946,6 +1096,8 @@ const SkyCastSignalizer = {
         } catch (err) { }
     }
 };
+
+
 
 const NotificationFactory = {
     create(raw) {
@@ -1087,7 +1239,7 @@ const EventDispatcher = {
 
             <dotlottie-wc id="notificationBell"
                 src="https://lottie.host/b9d7d449-cba6-4346-bed8-57de2c03d3cf/uRomS5g2xe.lottie"
-                class="text-zinc-700 [.light-theme_&]:brightness-0 [.light-theme_&]:contrast-[0.10] transition-all duration-300"
+                class="text-zinc-700 transition-all duration-300"
                 style="width: 100%; height: 100%; display: flex; z-index: 2;">
             </dotlottie-wc>
 
@@ -1541,17 +1693,36 @@ window.skycast = {
         else if (type === 'wind' || type === 'snow') calculatedPriority = SkyCastDatabase.priorities.WARNING;
 
         EventDispatcher.pushToQueue({ title, desc, type, tag, priority: calculatedPriority, duration: dur });
+
+        if (typeof triggerNewNotificationAnimation === 'function') {
+            triggerNewNotificationAnimation();
+        }
     },
-    pushAlert: (alertPayload) => { EventDispatcher.pushToQueue(alertPayload); },
+    pushAlert: (alertPayload) => {
+        EventDispatcher.pushToQueue(alertPayload);
+        if (typeof triggerNewNotificationAnimation === 'function') {
+            triggerNewNotificationAnimation();
+        }
+    },
     getHistory: () => window.skycastManager.history,
     getQueue: () => window.skycastManager.queue,
     getTelemetryReport: () => SkyCastTelemetry.getReport(),
     flushEngine: () => {
         window.skycastManager.queue = [];
+        window.skycastManager.history = [];
         window.skycastManager.isProcessing = false;
         SkyCastSignalizer.executeStop();
+
+        // Zdejmujemy flagę z dzwonka, żeby powrócił do czystej klatki 0
+        const bell = document.getElementById('notificationBell');
+        if (bell) bell.removeAttribute('data-has-notif');
+
         const container = document.getElementById('skycast-toast-container');
         if (container) container.innerHTML = '';
+
+        if (typeof updateBellColor === 'function') {
+            updateBellColor(); // wywołanie bez argumentu, funkcja sama wykryje motyw
+        }
     }
 };
 
@@ -1572,6 +1743,7 @@ function triggerConsoleNotifications(today, tomorrow) {
 
     // Przekazanie danych do zaawansowanego analizatora pogody w celu wygenerowania bogatej listy alertów
     const activeWeatherAlerts = SkyCastDatabase.analyzeWeatherMetrics(today, tomorrow);
+    SkyCastDatabase.fetchExternalAlerts(LAT, LON);
     activeWeatherAlerts.forEach(alert => EventDispatcher.pushToQueue(alert));
 }
 
@@ -2551,7 +2723,6 @@ if (document.readyState === 'loading') {
     initGlobalCitiesWeather();
 }
 
-// --- POWIADOMIENIA W KONSOLI (DANE Z API + CIEKAWOSTKA) ---
 async function displaySkyCastNotifications(today, tomorrow) {
     let randomTrivia = "Nie udało się załadować ciekawostki z API.";
 
@@ -2598,52 +2769,219 @@ async function displaySkyCastNotifications(today, tomorrow) {
     console.groupEnd();
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    const themeToggle = document.getElementById('theme-switch-input');
-    const bodyElement = document.body;
-    const notificationBell = document.getElementById('notificationBell'); // Pobieramy dzwonek
-    const savedTheme = localStorage.getItem('app-theme');
+// ==========================================
+// FUNKCJE POMOCNICZE DLA ANIMACJI DZWONKA
+// ==========================================
 
-    // Funkcja pomocnicza aktualizująca kolor wewnątrz Shadow DOM dzwonka
-    const updateBellColor = (isLight) => {
-        if (!notificationBell) return;
+function updateBellColor() {
+    const bell = document.getElementById('notificationBell');
+    if (!bell) return;
 
-        if (isLight) {
-            // Tutaj definiujesz ten delikatniejszy czarny (np. #262626 to neutral-800)
-            notificationBell.style.setProperty('--bell-color', '#262626');
+    // Automatycznie pobieramy aktualny stan motywu z klasy na body
+    const isLight = document.body.classList.contains('light-theme');
+    const darkThemeSrc = "https://lottie.host/b9d7d449-cba6-4346-bed8-57de2c03d3cf/uRomS5g2xe.lottie";
+    const lightThemeSrc = "https://lottie.host/b927217a-5a32-454b-aaef-55efbd64ac93/nEMRZ9yVRs.lottie";
+    const targetSrc = isLight ? lightThemeSrc : darkThemeSrc;
+
+    // Sprawdzamy czy są powiadomienia LUB czy dzwonek ma już zapisaną flagę
+    const hasNotifications = (
+        (window.skycastManager && (
+            (window.skycastManager.queue && window.skycastManager.queue.length > 0) ||
+            (window.skycastManager.history && window.skycastManager.history.length > 0)
+        )) ||
+        bell.getAttribute('data-has-notif') === 'true'
+    );
+
+    // Dynamiczna zmiana źródła animacji (zostaje zgodnie z Twoim życzeniem)
+    if (bell.getAttribute('src') !== targetSrc) {
+        // Usuwamy na chwilę autoplay, żeby nowy plik src nie wystartował sam od klatki 0
+        bell.removeAttribute('autoplay');
+        bell.setAttribute('src', targetSrc);
+    }
+
+    // Ta funkcja wywoła się automatycznie, gdy odtwarzacz w pełni sparsuje nowy plik SRC
+    // Usunęliśmy stąd niestabilne setTimeout!
+    const applyStateAfterLoad = () => {
+        const player = bell.dotLottie || bell;
+        if (!player) return;
+
+        if (hasNotifications) {
+            bell.setAttribute('data-has-notif', 'true');
+            bell.removeAttribute('loop');
+            bell.setAttribute('count', '1');
+
+            // Twardo wymuszamy ostatnią klatkę (100% czasu) natychmiast po załadowaniu src
+            if (typeof player.pause === 'function') player.pause();
+            if (typeof player.seek === 'function') player.seek(100);
         } else {
-            // W trybie ciemnym usuwamy styl inline, aby wrócił do domyślnego zinc-700
-            notificationBell.style.removeProperty('--bell-color');
+            bell.removeAttribute('data-has-notif');
+            bell.removeAttribute('loop');
+            bell.removeAttribute('count');
+
+            if (typeof player.pause === 'function') player.pause();
+            if (typeof player.setFrame === 'function') player.setFrame(0);
+            else if (typeof player.seek === 'function') player.seek(0);
         }
     };
 
-    // Inicjalizacja motywu przy ładowaniu strony
+    // Podpinamy nasłuchiwanie na pełne przeładowanie komponentu Lottie
+    bell.removeEventListener('ready', applyStateAfterLoad);
+    bell.addEventListener('ready', applyStateAfterLoad);
+
+    // Jeśli komponent był już gotowy w pamięci, aplikujemy stan od razu
+    if (bell.dotLottie || bell.currentState === 'ready') {
+        applyStateAfterLoad();
+    }
+}
+
+function triggerNewNotificationAnimation() {
+    const bell = document.getElementById('notificationBell');
+    if (!bell) return;
+    const player = bell.dotLottie || bell;
+
+    // Flaga powiadomień zapobiegająca resetom podczas klikania
+    bell.setAttribute('data-has-notif', 'true');
+
+    const isLight = document.body.classList.contains('light-theme');
+    const darkThemeSrc = "https://lottie.host/b9d7d449-cba6-4346-bed8-57de2c03d3cf/uRomS5g2xe.lottie";
+    const lightThemeSrc = "https://lottie.host/b927217a-5a32-454b-aaef-55efbd64ac93/nEMRZ9yVRs.lottie";
+    const targetSrc = isLight ? lightThemeSrc : darkThemeSrc;
+
+    // Jeśli src się zmienia, pozwalamy funkcji updateBellColor() i zdarzeniu 'ready' obsłużyć klatki
+    if (bell.getAttribute('src') !== targetSrc) {
+        bell.removeAttribute('autoplay');
+        bell.setAttribute('src', targetSrc);
+        return;
+    }
+
+    // Jeśli src jest już poprawne, wykonujemy standardowe odtworzenie animacji (czysty dzwonek)
+    bell.removeAttribute('loop');
+    bell.setAttribute('count', '1');
+
+    if (typeof player.play === 'function') {
+        if (typeof player.seek === 'function') player.seek(0);
+        player.play();
+
+        const lockLastFrame = () => {
+            if (typeof player.pause === 'function') player.pause();
+            if (typeof player.seek === 'function') player.seek(100);
+            bell.removeEventListener('complete', lockLastFrame);
+            bell.removeEventListener('stop', lockLastFrame);
+        };
+
+        bell.removeEventListener('complete', lockLastFrame);
+        bell.removeEventListener('stop', lockLastFrame);
+        bell.addEventListener('complete', lockLastFrame);
+        bell.addEventListener('stop', lockLastFrame);
+    }
+}
+
+// Funkcja pomocnicza do zapisu wybranego motywu w Firebase Firestore
+async function saveThemeToFirebase(themeName) {
+    const auth = getAuth();
+    if (auth.currentUser) {
+        try {
+            // Zakładam, że instancja bazy 'db' jest już zdefiniowana wyżej w pliku main.js
+            const userDocRef = doc(db, "users", auth.currentUser.uid);
+            await setDoc(userDocRef, { theme: themeName }, { merge: true });
+            console.log(`💾 Zsynchronizowano motyw [${themeName}] z Firebase.`);
+        } catch (error) {
+            console.error("Błąd zapisu motywu w Firebase:", error);
+        }
+    }
+}
+
+// ==========================================
+// INICJALIZACJA STRONY I MOTYWU
+// ==========================================
+
+document.addEventListener('DOMContentLoaded', async () => {
+    const bodyElement = document.body;
+
+    // Obsługuje oba ID z Twojego kodu HTML
+    const themeToggle = document.getElementById('theme-toggle') || document.getElementById('theme-switch-input');
+
+    // Klucz 'app-theme' z Twojego oryginalnego kodu
+    const savedTheme = localStorage.getItem('app-theme') || 'dark';
+
+    // 1. Natychmiastowe ładowanie motywu z localStorage (zapobiega resetom przy F5)
     if (savedTheme === 'light') {
         bodyElement.classList.add('light-theme');
         if (themeToggle) themeToggle.checked = false;
-        updateBellColor(true);
     } else {
         bodyElement.classList.remove('light-theme');
         if (themeToggle) themeToggle.checked = true;
-        updateBellColor(false);
     }
 
-    // Obsługa kliknięcia w przełącznik
+    // Czekamy na definicję komponentu i bezpiecznie aktualizujemy dzwonek (Naprawia F5)
+    if (window.customElements && customElements.whenDefined) {
+        customElements.whenDefined('dotlottie-wc').then(() => {
+            updateBellColor();
+        });
+    } else {
+        updateBellColor();
+    }
+
+    // 2. Obsługa zmiany motywu przy przełączniku z integracją Firebase i localStorage
     if (themeToggle) {
-        themeToggle.addEventListener('change', () => {
+        themeToggle.addEventListener('change', async () => {
+            let activeTheme = 'dark';
             if (!themeToggle.checked) {
                 bodyElement.classList.add('light-theme');
-                localStorage.setItem('app-theme', 'light');
-                updateBellColor(true);
+                activeTheme = 'light';
             } else {
                 bodyElement.classList.remove('light-theme');
-                localStorage.setItem('app-theme', 'dark');
-                updateBellColor(false);
+                activeTheme = 'dark';
             }
+
+            // Zapis lokalny
+            localStorage.setItem('app-theme', activeTheme);
+
+            // Zapis w Firebase Firestore
+            await saveThemeToFirebase(activeTheme);
+
+            // Bezpieczna zmiana SRC i klatki dzwonka
+            updateBellColor();
         });
     }
+
+    // 3. Pełny cykl startowy Twojej aplikacji (Wyszukiwarka, Firebase, GPS)
+    searchInput = document.getElementById('city-input');
+    resultsContainer = document.getElementById('search-results');
+
+    if (searchInput) {
+        searchInput.addEventListener('input', handleSearch);
+        searchInput.addEventListener('focus', showInitialResults);
+    }
+
+    await loadFromFirebase();
+
+    try {
+        console.log("Próba pobrania lokalizacji GPS...");
+        const coords = await getUserLocation();
+        LAT = coords.lat;
+        LON = coords.lon;
+        console.log("Pobrano dokładną lokalizację z urządzenia.");
+    } catch (error) {
+        console.warn("Błąd GPS, sprawdzam zapisane lokalizacje...");
+        if (savedLocations && savedLocations.length > 0) {
+            const home = savedLocations[0];
+            LAT = parseFloat(home.lat);
+            LON = parseFloat(home.lng);
+            console.log(`Załadowano miasto z Firebase: ${home.name}`);
+        } else {
+            console.log("Brak GPS i zapisanych miast, używam domyślnej Warszawy.");
+        }
+    }
+
+    await updateLocationName(LAT, LON);
+    if (typeof setupNavigation === 'function') setupNavigation();
+
+    await initWeather();
+    if (typeof preloadSidebarData === 'function') preloadSidebarData();
 });
 
+// Obsługa kliknięć poza wyszukiwarką miast
 document.addEventListener('click', (e) => {
     const inputEl = document.getElementById('city-input');
     const resultsEl = document.getElementById('search-results');
@@ -2657,6 +2995,41 @@ document.addEventListener('click', (e) => {
     }
 });
 
+// Wystawienie funkcji do zasięgu globalnego
 window.selectCity = selectCity;
 window.removeCity = removeCity;
 window.setUnit = setUnit;
+
+window.startBell = function () {
+    const bell = document.getElementById('notificationBell');
+    if (!bell) return;
+    const player = bell.dotLottie || bell;
+
+    bell.setAttribute('loop', 'true');
+    bell.setAttribute('autoplay', 'true');
+
+    if (typeof player.play === 'function') {
+        player.play();
+        console.log("🔔 Animacja dzwonka została uruchomiona!");
+    }
+};
+
+window.stopBell = function () {
+    const bell = document.getElementById('notificationBell');
+    if (!bell) return;
+    const player = bell.dotLottie || bell;
+
+    bell.removeAttribute('loop');
+    bell.removeAttribute('autoplay');
+
+    if (typeof player.pause === 'function') {
+        player.pause();
+    }
+
+    if (typeof player.setFrame === 'function') {
+        player.setFrame(0);
+    } else if (typeof player.seek === 'function') {
+        player.seek(0);
+    }
+    console.log("🔕 Animacja dzwonka zatrzymana na klatce 0.");
+};

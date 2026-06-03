@@ -473,7 +473,6 @@
             return '🌤️';
           }
 
-          // Zmodyfikowane tworzenie ikony z użyciem CSS Variables dla zachowania spójności motywów
           function createMarkerIcon(emoji) {
             return L.divIcon({
               html: `<div class="weather-marker w-10 h-10 rounded-full flex items-center justify-center transition-all hover:scale-110 duration-300 border backdrop-blur-md"
@@ -618,7 +617,6 @@
                 const safeCityName = region.name.replace(/'/g, "\\'");
                 const safeCountryName = (region.country || "Polska").replace(/'/g, "\\'");
 
-                // Całkowicie zrefaktoryzowana struktura pod zmienne CSS motywów (Glassmorphism & Apple-style)
                 const popupContent = `
                                 <div class="p-4 rounded-[24px] border flex flex-col gap-3 min-w-[210px] font-['Outfit'] select-none transition-all duration-300"
                                      style="background-color: var(--bg-card); border-color: var(--glass-border); box-shadow: var(--mac-shadow); color: var(--text-primary);">
@@ -635,11 +633,13 @@
                                             <i class="ph ph-navigation-arrow text-xs font-bold"></i>
                                         </button>
                                     </div>
-                                    
-                                    <div class="flex items-center justify-between rounded-2xl px-3 py-2 border transition-all duration-300"
+                                    <div class="flex items-center justify-between rounded-2xl px-3 py-2  transition-all duration-300"
+                                         style="background-color: var(--bg-overlay); border-color: var(--bg-overlay);">
+                                    <div class="flex items-center justify-between rounded-2xl px-3 py-2  transition-all duration-300" 
                                          style="background-color: var(--bg-lottle); border-color: var(--bg-lottle);">
                                         <div class="w-10 h-10 -ml-1">
-                                            <dotlottie-wc src="${lottieUrl}" autoplay loop style="width:100%; height:100%"></dotlottie-wc>
+                                            <dotlottie-wc src="${lottieUrl}"autoplay loop style="width:100%; height:100%;"></dotlottie-wc>
+                                        </div>
                                         </div>
                                         <div class="flex flex-col items-end">
                                             <span class="text-lg font-black tracking-tight leading-none" style="color: var(--text-primary);">${temp}°</span>
@@ -704,7 +704,6 @@
             }
           }
 
-          // Obserwator do dynamicznej aktualizacji ikon markerów na mapie przy przełączaniu motywu bez przeładowania strony
           const themeObserver = new MutationObserver((mutations) => {
             mutations.forEach((mutation) => {
               if (mutation.attributeName === 'class') {
@@ -713,15 +712,12 @@
                   const emoji = currentIcon.options.html.match(/<span class="text-xl">(.+?)<\/span>/)[1];
                   marker.setIcon(createMarkerIcon(emoji));
 
-                  // Jeśli popup jest otwarty, odświeżamy jego kontent pasujący do motywu
                   if (marker.isPopupOpen()) {
                     const popup = marker.getPopup();
-                    // Pobieramy ID regionu powiązanego z markerem
                     for (let [id, m] of activeMarkers.entries()) {
                       if (m === marker) {
                         const r = regions.find(reg => reg.id === id);
                         if (r) {
-                          // Kod regeneracji popupu można opcjonalnie wywołać tutaj lub pozwolić CSS Variables załatwić resztę
                         }
                       }
                     }

@@ -63,9 +63,9 @@
 
 body.light-theme {
     --bg-main: #f4f5f8;
-    --bg-lottle: rgb(177, 174, 174);
-    --bg-sidebar: rgba(255, 255, 255, 0.4);
-    --bg-card: rgba(255, 255, 255, 0.45);
+    --bg-lottle: rgb(154, 133, 133);
+    --bg-sidebar: rgba(152, 145, 145, 0.4);
+    --bg-card: rgba(255, 255, 255, 0.9);
     --bg-card-compact: rgba(255, 255, 255, 0.55);
     --text-primary: #1c1c1e;
     --text-light: #64748b;
