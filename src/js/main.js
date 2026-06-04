@@ -28,24 +28,24 @@ const db = getFirestore(app);
 const auth = getAuth(app);
 const GCP_WEATHER_API_URL = "https://weather.googleapis.com/v1/current";
 
-if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
-    console.warn("🚀 Wykryto środowisko lokalne w VS Code. Przełączanie na Firebase Emulators...");
+// if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+//     console.warn("🚀 Wykryto środowisko lokalne w VS Code. Przełączanie na Firebase Emulators...");
 
-    FIREBASE_FUNCTION_URL = "http://127.0.0.1:5001/weather-app-6874d/us-central1/getGoogleWeather";
+//     FIREBASE_FUNCTION_URL = "http://127.0.0.1:5001/weather-app-6874d/us-central1/getGoogleWeather";
 
-    Promise.all([
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js"),
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js")
-    ]).then(([{ connectFirestoreEmulator }, { connectAuthEmulator }]) => {
+//     Promise.all([
+//         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js"),
+//         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js")
+//     ]).then(([{ connectFirestoreEmulator }, { connectAuthEmulator }]) => {
 
-        connectFirestoreEmulator(db, '127.0.0.1', 8080);
-        connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+//         connectFirestoreEmulator(db, '127.0.0.1', 8081);
+//         connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
 
-        console.log("✅ Emulatory Firestore i Auth zostały poprawnie podłączone do aplikacji!");
-    }).catch(err => {
-        console.error("❌ Błąd podczas ładowania emulatorów Firebase:", err);
-    });
-}
+//         console.log("✅ Emulatory Firestore i Auth zostały poprawnie podłączone do aplikacji!");
+//     }).catch(err => {
+//         console.error("❌ Błąd podczas ładowania emulatorów Firebase:", err);
+//     });
+// }
 
 setPersistence(auth, browserSessionPersistence)
     .then(() => {
@@ -230,71 +230,54 @@ onAuthStateChanged(auth, async (user) => {
 
     if (user) {
         console.log("Użytkownik jest zalogowany:", user.uid);
-        if (loginModal) {
-            loginModal.style.display = 'none';
-        }
-        if (userIconDiv) {
-            userIconDiv.innerHTML = `<img src="${user.photoURL}" class="w-full h-full rounded-full object-cover">`;
-        }
+        if (loginModal) loginModal.style.display = 'none';
+        if (userIconDiv) userIconDiv.innerHTML = `<img src="${user.photoURL}" class="w-full h-full rounded-full object-cover">`;
         if (rightSection) rightSection.style.display = 'flex';
         if (mapElement) mapElement.style.pointerEvents = 'auto';
 
         // --- POBIERANIE MOTYWU Z FIREBASE ---
         try {
-            // Zakładam, że masz już zainicjalizowaną zmienną 'db' (getFirestore())
             const userDocRef = doc(db, "users", user.uid);
             const userDoc = await getDoc(userDocRef);
 
             if (userDoc.exists() && userDoc.data().theme) {
                 const savedTheme = userDoc.data().theme;
-                console.log("Pobrano motyw z Firebase:", savedTheme);
-
-                // Zapisujemy w localStorage dla błyskawicznego odczytu przy odświeżeniu
                 localStorage.setItem('theme', savedTheme);
-
-                // Aplikujemy odpowiednią klasę
-                if (savedTheme === 'light') {
-                    document.body.classList.add('light-theme');
-                } else {
-                    document.body.classList.remove('light-theme');
-                }
+                document.body.classList.toggle('light-theme', savedTheme === 'light');
             }
         } catch (error) {
-            console.error("Błąd podczas pobierania motywu z Firebase:", error);
+            console.error("Błąd podczas pobierania motywu:", error);
         }
-        // ------------------------------------
+
+        // --- POBIERANIE POWIADOMIEŃ Z FIREBASE ---
+        await loadNotificationsFromFirebase(user.uid);
 
         await loadFromFirebase();
         refreshSavedLocationsWeather();
     } else {
         console.log("Brak aktywnej sesji użytkownika.");
-        if (loginModal) {
-            loginModal.style.display = 'flex';
-        }
+        if (loginModal) loginModal.style.display = 'flex';
         if (userIconDiv) userIconDiv.innerHTML = '<i class="ph ph-user"></i>';
         if (rightSection) rightSection.style.display = 'none';
         if (mapElement) mapElement.style.pointerEvents = 'none';
+
+        // --- CZYSZCZENIE DANYCH PO WYLOGOWANIU ---
+        if (window.skycastManager) {
+            window.skycastManager.queue = [];
+            updateBellColor(); // Ikona wróci do stanu bez powiadomień
+        }
+
         savedLocations = [];
         localStorage.removeItem('savedLocations');
         refreshSavedLocationsWeather();
 
+        // Logika Google One Tap...
         if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
             google.accounts.id.initialize({
                 client_id: "929093156634-0gesi2lqdep8a2mfnomndtkg9cmoq78d.apps.googleusercontent.com",
                 callback: handleCredentialResponse
             });
-
-            google.accounts.id.prompt((notification) => {
-                if (notification.isNotDisplayed()) {
-                    console.log("One Tap nie wyświetlił się. Powód:", notification.getNotDisplayedReason());
-                } else if (notification.isSkippedMoment()) {
-                    console.log("One Tap pominięty. Powód:", notification.getSkippedReason());
-                } else {
-                    console.log("Monit Google One Tap został wyświetlony poprawnie.");
-                }
-            });
-        } else {
-            console.error("Biblioteka Google Identity Services nie została załadowana w HTML!");
+            google.accounts.id.prompt();
         }
     }
 });
@@ -506,7 +489,7 @@ async function renderHourlyView(isTomorrow = false) {
         console.warn("⚠️ Brak kontenera 'precipitation_probability' w hourlyData! Sprawdź parametry w url w fetchHourlyData.");
     }
     console.groupEnd();
-    
+
     const dayIndex = isTomorrow ? 1 : 0;
     const sunEvents = [
         { hour: new Date(dailyData.sunrise[dayIndex]).getHours(), type: 'Sunrise' },
@@ -517,8 +500,8 @@ async function renderHourlyView(isTomorrow = false) {
     const maxTemp = Math.max(...subset.temp);
     const range = (maxTemp - minTemp) || 1;
     const svgHeight = 35;
-    
-    const columnWidth = 84; 
+
+    const columnWidth = 84;
 
     const points = subset.temp.map((t, i) => {
         const x = i * columnWidth + columnWidth / 2;
@@ -547,21 +530,21 @@ async function renderHourlyView(isTomorrow = false) {
                     
                     <div class="flex items-end mb-1 justify-between w-full">
                         ${subset.time.map((time, i) => {
-                            const date = new Date(time);
-                            const h = date.getHours();
-                            const iconKey = mapWMOToIcon(subset.code[i], subset.isDay[i]);
-                            const event = sunEvents.find(e => e.hour === h);
+        const date = new Date(time);
+        const h = date.getHours();
+        const iconKey = mapWMOToIcon(subset.code[i], subset.isDay[i]);
+        const event = sunEvents.find(e => e.hour === h);
 
-                            let timeLabel = (i === 0 && !isTomorrow) ? 'Teraz' : `${h}:00`;
-                            let labelStyle = "transition-colors duration-300";
-                            let inlineColor = "color: var(--text-light);";
+        let timeLabel = (i === 0 && !isTomorrow) ? 'Teraz' : `${h}:00`;
+        let labelStyle = "transition-colors duration-300";
+        let inlineColor = "color: var(--text-light);";
 
-                            if (event) {
-                                timeLabel = event.type === 'Sunrise' ? 'Wschód' : 'Zachód';
-                                inlineColor = event.type === 'Sunrise' ? "color: #fdba74; font-weight: 700;" : "color: #818cf8; font-weight: 700;";
-                            }
+        if (event) {
+            timeLabel = event.type === 'Sunrise' ? 'Wschód' : 'Zachód';
+            inlineColor = event.type === 'Sunrise' ? "color: #fdba74; font-weight: 700;" : "color: #818cf8; font-weight: 700;";
+        }
 
-                            return `
+        return `
                                 <div class="hour-column flex flex-col items-center flex-1 shrink-0" ${columnFlexStyle}>
                                     <span class="text-[9px] mb-1.5 uppercase font-bold tracking-tighter ${labelStyle}" style="${inlineColor}">
                                         ${timeLabel}
@@ -576,7 +559,7 @@ async function renderHourlyView(isTomorrow = false) {
                                     </span>
                                 </div>
                             `;
-                        }).join('')}
+    }).join('')}
                     </div>
 
                     <div class="relative w-full h-[45px] my-1">
@@ -725,7 +708,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (themeCheckbox) themeCheckbox.checked = false;
     }
 
+    // Inicjalizacja dzwonka
     if (typeof updateBellColor === 'function') updateBellColor();
+
+    // --- NOWY KOD: Obsługa kliknięcia w dzwonek ---
+    const bell = document.getElementById('notificationBell');
+    if (bell) {
+        bell.addEventListener('click', () => {
+            // Tutaj wstaw wywołanie funkcji otwierającej Twój panel powiadomień
+            // np. toggleNotificationPanel(); 
+
+            // Resetuje dzwonek (zdejmuje 'data-has-notif' i zeruje animację)
+            if (typeof resetNotificationBell === 'function') {
+                resetNotificationBell();
+            }
+        });
+    }
+    // ---------------------------------------------
 
     searchInput = document.getElementById('city-input');
     resultsContainer = document.getElementById('search-results');
@@ -1238,7 +1237,7 @@ const EventDispatcher = {
             <div id="bellBg" class="absolute inset-0 bg-neutral-800/10 dark:bg-white/[0.02] border border-neutral-800/10 dark:border-white/[0.04] rounded-full transition-all duration-300 hover:bg-neutral-800/20 dark:hover:bg-white/[0.06] hover:scale-105"></div>
 
             <dotlottie-wc id="notificationBell"
-                src="https://lottie.host/b9d7d449-cba6-4346-bed8-57de2c03d3cf/uRomS5g2xe.lottie"
+                src="https://lottie.host/b927217a-5a32-454b-aaef-55efbd64ac93/nEMRZ9yVRs.lottie"
                 class="text-zinc-700 transition-all duration-300"
                 style="width: 100%; height: 100%; display: flex; z-index: 2;">
             </dotlottie-wc>
@@ -1681,7 +1680,13 @@ const EventDispatcher = {
     },
 
     saveToStorage() {
-        localStorage.setItem('skycast_notif_history', JSON.stringify(window.skycastManager.history));
+        const history = window.skycastManager.history;
+
+        localStorage.setItem('skycast_notif_history', JSON.stringify(history));
+
+        if (typeof saveNotificationsToFirebase === 'function') {
+            saveNotificationsToFirebase(history);
+        }
     }
 };
 
@@ -1694,26 +1699,44 @@ window.skycast = {
 
         EventDispatcher.pushToQueue({ title, desc, type, tag, priority: calculatedPriority, duration: dur });
 
+        // --- ZAPISUJEMY DO FIREBASE ---
+        if (typeof saveNotificationsToFirebase === 'function') {
+            saveNotificationsToFirebase(window.skycastManager.queue);
+        }
+
         if (typeof triggerNewNotificationAnimation === 'function') {
             triggerNewNotificationAnimation();
         }
     },
+
     pushAlert: (alertPayload) => {
         EventDispatcher.pushToQueue(alertPayload);
+
+        // --- ZAPISUJEMY DO FIREBASE ---
+        if (typeof saveNotificationsToFirebase === 'function') {
+            saveNotificationsToFirebase(window.skycastManager.queue);
+        }
+
         if (typeof triggerNewNotificationAnimation === 'function') {
             triggerNewNotificationAnimation();
         }
     },
+
     getHistory: () => window.skycastManager.history,
     getQueue: () => window.skycastManager.queue,
     getTelemetryReport: () => SkyCastTelemetry.getReport(),
+
     flushEngine: () => {
         window.skycastManager.queue = [];
         window.skycastManager.history = [];
         window.skycastManager.isProcessing = false;
         SkyCastSignalizer.executeStop();
 
-        // Zdejmujemy flagę z dzwonka, żeby powrócił do czystej klatki 0
+        // --- AKTUALIZUJEMY FIREBASE (czyścimy go) ---
+        if (typeof saveNotificationsToFirebase === 'function') {
+            saveNotificationsToFirebase([]); // Wysyłamy pustą tablicę do Firebase
+        }
+
         const bell = document.getElementById('notificationBell');
         if (bell) bell.removeAttribute('data-has-notif');
 
@@ -1721,7 +1744,7 @@ window.skycast = {
         if (container) container.innerHTML = '';
 
         if (typeof updateBellColor === 'function') {
-            updateBellColor(); // wywołanie bez argumentu, funkcja sama wykryje motyw
+            updateBellColor();
         }
     }
 };
@@ -2769,21 +2792,31 @@ async function displaySkyCastNotifications(today, tomorrow) {
     console.groupEnd();
 }
 
-// ==========================================
-// FUNKCJE POMOCNICZE DLA ANIMACJI DZWONKA
-// ==========================================
+function safeSetFrame(player, frame) {
+    if (!player) return;
+
+    // Najważniejsza metoda dla dotlottie-wc to setFrame
+    if (typeof player.setFrame === 'function') {
+        player.setFrame(frame);
+    }
+    // Jeśli nie ma setFrame, próbujemy goToAndStop (dla kompatybilności z lottie-web)
+    else if (typeof player.goToAndStop === 'function') {
+        player.goToAndStop(frame, true);
+    }
+    // Jeśli biblioteka nie pozwala na skakanie po klatkach, po prostu pauzujemy
+    else if (typeof player.pause === 'function') {
+        player.pause();
+    }
+}
 
 function updateBellColor() {
     const bell = document.getElementById('notificationBell');
     if (!bell) return;
 
-    // Automatycznie pobieramy aktualny stan motywu z klasy na body
-    const isLight = document.body.classList.contains('light-theme');
-    const darkThemeSrc = "https://lottie.host/b9d7d449-cba6-4346-bed8-57de2c03d3cf/uRomS5g2xe.lottie";
-    const lightThemeSrc = "https://lottie.host/b927217a-5a32-454b-aaef-55efbd64ac93/nEMRZ9yVRs.lottie";
-    const targetSrc = isLight ? lightThemeSrc : darkThemeSrc;
+    const targetSrc = "https://lottie.host/b927217a-5a32-454b-aaef-55efbd64ac93/nEMRZ9yVRs.lottie";
+    const player = bell.dotLottie || bell;
+    const isPlaying = player && !player.paused;
 
-    // Sprawdzamy czy są powiadomienia LUB czy dzwonek ma już zapisaną flagę
     const hasNotifications = (
         (window.skycastManager && (
             (window.skycastManager.queue && window.skycastManager.queue.length > 0) ||
@@ -2792,87 +2825,75 @@ function updateBellColor() {
         bell.getAttribute('data-has-notif') === 'true'
     );
 
-    // Dynamiczna zmiana źródła animacji (zostaje zgodnie z Twoim życzeniem)
     if (bell.getAttribute('src') !== targetSrc) {
-        // Usuwamy na chwilę autoplay, żeby nowy plik src nie wystartował sam od klatki 0
-        bell.removeAttribute('autoplay');
         bell.setAttribute('src', targetSrc);
     }
 
-    // Ta funkcja wywoła się automatycznie, gdy odtwarzacz w pełni sparsuje nowy plik SRC
-    // Usunęliśmy stąd niestabilne setTimeout!
     const applyStateAfterLoad = () => {
-        const player = bell.dotLottie || bell;
         if (!player) return;
 
         if (hasNotifications) {
             bell.setAttribute('data-has-notif', 'true');
-            bell.removeAttribute('loop');
-            bell.setAttribute('count', '1');
-
-            // Twardo wymuszamy ostatnią klatkę (100% czasu) natychmiast po załadowaniu src
             if (typeof player.pause === 'function') player.pause();
-            if (typeof player.seek === 'function') player.seek(100);
-        } else {
+
+            // ZAMIANA: Używamy pomocnika zamiast seek
+            safeSetFrame(player, 50);
+        }
+        else {
             bell.removeAttribute('data-has-notif');
-            bell.removeAttribute('loop');
-            bell.removeAttribute('count');
-
             if (typeof player.pause === 'function') player.pause();
-            if (typeof player.setFrame === 'function') player.setFrame(0);
-            else if (typeof player.seek === 'function') player.seek(0);
+
+            // ZAMIANA: Używamy pomocnika zamiast seek
+            safeSetFrame(player, 0);
         }
     };
 
-    // Podpinamy nasłuchiwanie na pełne przeładowanie komponentu Lottie
-    bell.removeEventListener('ready', applyStateAfterLoad);
-    bell.addEventListener('ready', applyStateAfterLoad);
-
-    // Jeśli komponent był już gotowy w pamięci, aplikujemy stan od razu
-    if (bell.dotLottie || bell.currentState === 'ready') {
+    if (bell.dotLottie || bell.currentState === 'ready' || bell.isLoaded) {
         applyStateAfterLoad();
+    } else {
+        bell.removeEventListener('ready', applyStateAfterLoad);
+        bell.addEventListener('ready', applyStateAfterLoad, { once: true });
     }
 }
 
 function triggerNewNotificationAnimation() {
     const bell = document.getElementById('notificationBell');
     if (!bell) return;
-    const player = bell.dotLottie || bell;
 
-    // Flaga powiadomień zapobiegająca resetom podczas klikania
     bell.setAttribute('data-has-notif', 'true');
+    const targetSrc = "https://lottie.host/b927217a-5a32-454b-aaef-55efbd64ac93/nEMRZ9yVRs.lottie";
 
-    const isLight = document.body.classList.contains('light-theme');
-    const darkThemeSrc = "https://lottie.host/b9d7d449-cba6-4346-bed8-57de2c03d3cf/uRomS5g2xe.lottie";
-    const lightThemeSrc = "https://lottie.host/b927217a-5a32-454b-aaef-55efbd64ac93/nEMRZ9yVRs.lottie";
-    const targetSrc = isLight ? lightThemeSrc : darkThemeSrc;
-
-    // Jeśli src się zmienia, pozwalamy funkcji updateBellColor() i zdarzeniu 'ready' obsłużyć klatki
     if (bell.getAttribute('src') !== targetSrc) {
-        bell.removeAttribute('autoplay');
         bell.setAttribute('src', targetSrc);
         return;
     }
 
-    // Jeśli src jest już poprawne, wykonujemy standardowe odtworzenie animacji (czysty dzwonek)
-    bell.removeAttribute('loop');
-    bell.setAttribute('count', '1');
+    const player = bell.dotLottie || bell;
+
+    if (typeof player.setLoop === 'function') player.setLoop(false);
+    else player.loop = false;
+
+    // ZAMIANA: Używamy pomocnika zamiast seek
+    safeSetFrame(player, 0);
 
     if (typeof player.play === 'function') {
-        if (typeof player.seek === 'function') player.seek(0);
         player.play();
 
-        const lockLastFrame = () => {
-            if (typeof player.pause === 'function') player.pause();
-            if (typeof player.seek === 'function') player.seek(100);
-            bell.removeEventListener('complete', lockLastFrame);
-            bell.removeEventListener('stop', lockLastFrame);
-        };
+        const LIMIT_FRAME = 50;
+        const monitor = setInterval(() => {
+            const currentFrame = player.currentFrame !== undefined ? player.currentFrame : (player.frame || 0);
 
-        bell.removeEventListener('complete', lockLastFrame);
-        bell.removeEventListener('stop', lockLastFrame);
-        bell.addEventListener('complete', lockLastFrame);
-        bell.addEventListener('stop', lockLastFrame);
+            if (currentFrame >= LIMIT_FRAME) {
+                if (typeof player.pause === 'function') player.pause();
+
+                // ZAMIANA: Używamy pomocnika zamiast seek
+                safeSetFrame(player, LIMIT_FRAME);
+
+                clearInterval(monitor);
+            }
+        }, 30);
+
+        setTimeout(() => clearInterval(monitor), 5000);
     }
 }
 
@@ -3003,14 +3024,24 @@ window.setUnit = setUnit;
 window.startBell = function () {
     const bell = document.getElementById('notificationBell');
     if (!bell) return;
+
+    // Pobieramy instancję playera
     const player = bell.dotLottie || bell;
 
-    bell.setAttribute('loop', 'true');
-    bell.setAttribute('autoplay', 'true');
+    // 1. Wymuszamy wyłączenie pętli
+    if (typeof player.setLoop === 'function') {
+        player.setLoop(false);
+    } else {
+        player.loop = false; // Alternatywny sposób dla niektórych wersji
+    }
 
+    // 2. Restartujemy animację
+    if (typeof player.seek === 'function') player.seek(0);
+
+    // 3. Uruchamiamy
     if (typeof player.play === 'function') {
         player.play();
-        console.log("🔔 Animacja dzwonka została uruchomiona!");
+        console.log("🔔 Animacja uruchomiona (tylko raz).");
     }
 };
 
@@ -3019,9 +3050,7 @@ window.stopBell = function () {
     if (!bell) return;
     const player = bell.dotLottie || bell;
 
-    bell.removeAttribute('loop');
-    bell.removeAttribute('autoplay');
-
+    // Tylko pauza, nie usuwamy ikony/atrybutów, które powodowały znikanie
     if (typeof player.pause === 'function') {
         player.pause();
     }
@@ -3031,5 +3060,72 @@ window.stopBell = function () {
     } else if (typeof player.seek === 'function') {
         player.seek(0);
     }
-    console.log("🔕 Animacja dzwonka zatrzymana na klatce 0.");
+    console.log("🔕 Animacja dzwonka zatrzymana, ikona pozostaje.");
 };
+
+async function resetNotificationBell() {
+    const bell = document.getElementById('notificationBell');
+    if (!bell) return;
+
+    // 1. Reset wizualny
+    bell.removeAttribute('data-has-notif');
+    const player = bell.dotLottie || bell;
+    safeSetFrame(player, 0);
+    if (typeof player.pause === 'function') player.pause();
+
+    // 2. CZYŚCIMY KOLEJKĘ (Oznaczamy jako przeczytane)
+    if (window.skycastManager) {
+        window.skycastManager.queue = []; // Czyścimy lokalnie
+    }
+
+    // 3. Zapisujemy pustą kolejkę do Firebase (tak, to kluczowe!)
+    await saveNotificationsToFirebase([]);
+
+    console.log("🔔 Powiadomienia przejrzane i zsynchronizowane jako przeczytane.");
+}
+
+async function saveNotificationsToFirebase(notifications) {
+    const auth = getAuth();
+    if (!auth.currentUser) {
+        console.warn("⚠️ Próba zapisu powiadomień, ale użytkownik nie jest zalogowany.");
+        return;
+    }
+
+    console.log("💾 Próba zapisu powiadomień do Firebase. Liczba:", notifications.length);
+
+    try {
+        const userRef = doc(db, "users", auth.currentUser.uid);
+        await setDoc(userRef, {
+            notifications: notifications,
+            updatedAt: new Date()
+        }, { merge: true });
+        console.log("✅ Powiadomienia pomyślnie zapisane w chmurze.");
+    } catch (error) {
+        console.error("❌ BŁĄD ZAPISU powiadomień w Firebase:", error);
+    }
+}
+
+// Pobieranie powiadomień z Firebase
+async function loadNotificationsFromFirebase() {
+    const auth = getAuth();
+    if (!auth.currentUser) return; // Tylko jeśli zalogowany
+
+    try {
+        const userRef = doc(db, "users", auth.currentUser.uid);
+        const docSnap = await getDoc(userRef);
+
+        if (docSnap.exists() && docSnap.data().notifications) {
+            const savedNotifs = docSnap.data().notifications;
+
+            // Aktualizujemy lokalny obiekt skycastManager
+            if (window.skycastManager) {
+                window.skycastManager.queue = savedNotifs;
+                // Opcjonalnie odśwież UI
+                updateBellColor();
+            }
+            console.log("📥 Powiadomienia załadowane z chmury.");
+        }
+    } catch (error) {
+        console.error("Błąd ładowania powiadomień:", error);
+    }
+}

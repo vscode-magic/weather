@@ -1064,14 +1064,32 @@
           });
         }
 
+        // Bezpieczny filtr zapobiegający ponownemu odpalaniu tych samych mutacji
+        let lastClassList = document.body.className;
+
         const chartThemeObserver = new MutationObserver((mutations) => {
           mutations.forEach((mutation) => {
-            if (mutation.attributeName === 'class' && typeof window.updateWeatherChart === 'function') {
-              window.updateWeatherChart();
+            if (mutation.attributeName === 'class') {
+              const currentClassList = document.body.className;
+              // Jeśli klasy na body fizycznie się nie zmieniły, ignorujemy sztuczny event z Lottie
+              if (currentClassList === lastClassList) return;
+
+              lastClassList = currentClassList; // Aktualizujemy stan referencyjny
+
+              console.log("🌓 [Observer] Wykryto REALNĄ zmianę motywu na body. Odświeżam komponenty wizualne.");
+              if (typeof window.updateWeatherChart === 'function') {
+                window.updateWeatherChart();
+              }
             }
           });
         });
-        chartThemeObserver.observe(document.body, { attributes: true });
+
+        // Ważne: dodajemy attributeOldValue, aby móc dokładnie śledzić zmiany
+        chartThemeObserver.observe(document.body, {
+          attributes: true,
+          attributeFilter: ['class'],
+          attributeOldValue: true
+        });
       });
         </script>
     </body>
