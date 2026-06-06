@@ -17,9 +17,7 @@
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
   <script type="module" src="js/main.js" defer></script>
-  <script
-    src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDJfAmnRHf7MsL8G0DMkNROziR2oSkBhV0&libraries=places&callback=initGoogleServices"
-    defer></script>
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDJfAmnRHf7MsL8G0DMkNROziR2oSkBhV0&libraries=places" async defer></script>
 </head>
 
 <body class="overflow-hidden bg-[#0d1117]">
@@ -217,11 +215,11 @@
 
     <section class="show-days air-quality-container p-4 flex items-center justify-between h-12 mt-4 flex-shrink-0">
       <div class="days-nav gap-8 flex">
-        <span class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300"
+        <span id="nav-today" class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300"
           style="color: var(--text-nav-inactive);">Today</span>
-        <span class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300"
+        <span id="nav-tomorrow" class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300"
           style="color: var(--text-nav-inactive);">Tomorrow</span>
-        <span class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300"
+        <span id="nav-next-days" class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300"
           style="color: var(--text-primary);">Next 7 days</span>
       </div>
       <div class="air-quality-days">
@@ -704,30 +702,6 @@
             }
           }
 
-          const themeObserver = new MutationObserver((mutations) => {
-            mutations.forEach((mutation) => {
-              if (mutation.attributeName === 'class') {
-                activeMarkers.forEach((marker) => {
-                  const currentIcon = marker.options.icon;
-                  const emoji = currentIcon.options.html.match(/<span class="text-xl">(.+?)<\/span>/)[1];
-                  marker.setIcon(createMarkerIcon(emoji));
-
-                  if (marker.isPopupOpen()) {
-                    const popup = marker.getPopup();
-                    for (let [id, m] of activeMarkers.entries()) {
-                      if (m === marker) {
-                        const r = regions.find(reg => reg.id === id);
-                        if (r) {
-                        }
-                      }
-                    }
-                  }
-                });
-              }
-            });
-          });
-          themeObserver.observe(document.body, { attributes: true });
-
         const tooltipStyleElement = document.createElement('style');
         tooltipStyleElement.innerHTML = `
                     .custom-tooltip {
@@ -1063,33 +1037,6 @@
             requestAnimationFrame(updateMapSize);
           });
         }
-
-        // Bezpieczny filtr zapobiegający ponownemu odpalaniu tych samych mutacji
-        let lastClassList = document.body.className;
-
-        const chartThemeObserver = new MutationObserver((mutations) => {
-          mutations.forEach((mutation) => {
-            if (mutation.attributeName === 'class') {
-              const currentClassList = document.body.className;
-              // Jeśli klasy na body fizycznie się nie zmieniły, ignorujemy sztuczny event z Lottie
-              if (currentClassList === lastClassList) return;
-
-              lastClassList = currentClassList; // Aktualizujemy stan referencyjny
-
-              console.log("🌓 [Observer] Wykryto REALNĄ zmianę motywu na body. Odświeżam komponenty wizualne.");
-              if (typeof window.updateWeatherChart === 'function') {
-                window.updateWeatherChart();
-              }
-            }
-          });
-        });
-
-        // Ważne: dodajemy attributeOldValue, aby móc dokładnie śledzić zmiany
-        chartThemeObserver.observe(document.body, {
-          attributes: true,
-          attributeFilter: ['class'],
-          attributeOldValue: true
-        });
       });
         </script>
     </body>

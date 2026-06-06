@@ -1,69 +1,20 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-import {
-    getAuth,
-    GoogleAuthProvider,
-    signInWithPopup,
-    signInWithCredential,
-    signOut,
-    onAuthStateChanged,
-    setPersistence,
-    browserSessionPersistence
-} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-
-const firebaseConfig = {
-    apiKey: "AIzaSyA1umqEJHBJGsxdmvweTPoAg2BJAoV6RwI",
-    authDomain: "weather-app-6874d.firebaseapp.com",
-    projectId: "weather-app-6874d",
-    storageBucket: "weather-app-6874d.firebasestorage.app",
-    messagingSenderId: "929093156634",
-    appId: "1:929093156634:web:4254f5bfc2619b451eb6a3",
-    measurementId: "G-185MQ9PWNE"
-};
-
-let FIREBASE_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app";
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-const auth = getAuth(app);
-const GCP_WEATHER_API_URL = "https://weather.googleapis.com/v1/current";
-
-// if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
-//     console.warn("🚀 Wykryto środowisko lokalne w VS Code. Przełączanie na Firebase Emulators...");
-
-//     FIREBASE_FUNCTION_URL = "http://127.0.0.1:5001/weather-app-6874d/us-central1/getGoogleWeather";
-
-//     Promise.all([
-//         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js"),
-//         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js")
-//     ]).then(([{ connectFirestoreEmulator }, { connectAuthEmulator }]) => {
-
-//         connectFirestoreEmulator(db, '127.0.0.1', 8081);
-//         connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
-
-//         console.log("✅ Emulatory Firestore i Auth zostały poprawnie podłączone do aplikacji!");
-//     }).catch(err => {
-//         console.error("❌ Błąd podczas ładowania emulatorów Firebase:", err);
-//     });
-// }
-
-setPersistence(auth, browserSessionPersistence)
-    .then(() => {
-        console.log("Persistence ustawione na browserSessionPersistence.");
-    })
-    .catch((error) => {
-        console.error("Błąd ustawiania persistence:", error);
-    });
-
-const provider = new GoogleAuthProvider();
+import {auth, db, googleProvider, FIREBASE_FUNCTION_URL, GCP_WEATHER_API_URL, onAuthStateChanged, signInWithPopup, signInWithCredential } from "./config/firebase.js";
+import { doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { initThemeObservers } from "./ui/theme.js";
+import { renderHourlyView } from "./ui/hourlyForecast.js";
+import { fetchHybridWeatherData, fetchHourlyData } from "./api/openMeteo.js";
+import { convertTemp, mapWMOToIcon } from "./utils/weatherUtils.js";
 
 const localTheme = localStorage.getItem('theme') || 'dark';
 if (localTheme === 'light') {
-    document.body.classList.add('light-theme');
-} else {
     document.body.classList.remove('light-theme');
+} else {
+    document.body.classList.add('light-theme');
 }
 
+/**
+ * Syncs user data (saved locations and search history) with Firestore.
+ */
 async function syncWithFirebase() {
     const user = auth.currentUser;
     if (!user) return;
@@ -82,6 +33,9 @@ async function syncWithFirebase() {
     }
 }
 
+/**
+ * Fetches user profile settings, application theme, and saved locations from Firestore.
+ */
 async function loadFromFirebase() {
     const user = auth.currentUser;
     if (!user) return;
@@ -92,24 +46,16 @@ async function loadFromFirebase() {
 
         if (docSnap.exists()) {
             const data = docSnap.data();
-
             savedLocations = data.savedLocations || [];
             localStorage.setItem('savedLocations', JSON.stringify(savedLocations));
 
             lastSearches = data.lastSearches || [];
             localStorage.setItem('lastSearches', JSON.stringify(lastSearches));
 
-            // ==================== TUTAJ DODAJEMY NOWY KOD ====================
-            // 1. Pobieramy motyw z Firebase (jeśli nie ma w bazie, domyślnie dajemy 'dark')
             const firebaseTheme = data.theme || 'dark';
-
-            // 2. Zapisujemy pobrany motyw do lokalnej pamięci podręcznej
             localStorage.setItem('theme', firebaseTheme);
 
-            // 3. Sprawdzamy nasz element przełącznika (checkboxa) na stronie
             const themeCheckbox = document.getElementById('theme-checkbox');
-
-            // 4. Aplikujemy pobrany motyw na całą stronę i aktualizujemy przełącznik
             if (firebaseTheme === 'light') {
                 document.body.classList.add('light-theme');
                 if (themeCheckbox) themeCheckbox.checked = true;
@@ -118,9 +64,7 @@ async function loadFromFirebase() {
                 if (themeCheckbox) themeCheckbox.checked = false;
             }
 
-            // 5. Odświeżamy kolory powiadomień (jeśli funkcja istnieje)
             if (typeof updateBellColor === 'function') updateBellColor();
-            // =================================================================
 
             console.log("Dane użytkownika oraz motyw wczytane z Firebase");
         }
@@ -130,9 +74,6 @@ async function loadFromFirebase() {
 }
 
 let currentUnit = 'C';
-const convertTemp = (tempC) => {
-    return currentUnit === 'F' ? Math.round((tempC * 9 / 5) + 32) : Math.round(tempC);
-};
 let autocompleteService;
 let geocoder
 let weatherCache = null;
@@ -191,14 +132,28 @@ async function handleCredentialResponse(response) {
     }
 }
 window.handleCredentialResponse = handleCredentialResponse;
+window.autocompleteService = null;
+window.geocoder = null;
 
-window.initGoogleServices = function () {
-    console.log("Google API dotarło do przeglądarki!");
-    autocompleteService = new google.maps.places.AutocompleteService();
+/**
+ * Funkcja sprawdzająca czy Google Maps zostało już załadowane przez przeglądarkę.
+ */
+function initGoogleServices() {
+    if (typeof google !== 'undefined' && google.maps && google.maps.places) {
+        window.autocompleteService = new google.maps.places.AutocompleteService();
+        window.geocoder = new google.maps.Geocoder();
+        console.log("✅ Usługi Google (Maps/Places) załadowane poprawnie.");
 
-    geocoder = new google.maps.Geocoder();
-    console.log("Usługi Google załadowane poprawnie.");
-};
+        // Jeśli masz jakieś funkcje, które muszą ruszyć po załadowaniu map:
+        // np. initMapUI(); 
+    } else {
+        console.log("⏳ Oczekiwanie na załadowanie Google Maps...");
+        setTimeout(initGoogleServices, 300); // Ponowne sprawdzenie za 300ms
+    }
+}
+
+// Uruchom sprawdzanie
+initGoogleServices();
 
 const weatherIcons = {
     // Day
@@ -222,6 +177,11 @@ const weatherIcons = {
 
 window.weatherIcons = weatherIcons;
 
+/**
+ * Auth State Observer
+ * Monitors authentication state and manages UI visibility, user settings, 
+ * network synchronization, and Google One Tap initialization.
+ */
 onAuthStateChanged(auth, async (user) => {
     const userIconDiv = document.querySelector('.user-icon');
     const rightSection = document.querySelector('.right-section');
@@ -229,49 +189,77 @@ onAuthStateChanged(auth, async (user) => {
     const loginModal = document.querySelector('.login-modal');
 
     if (user) {
-        console.log("Użytkownik jest zalogowany:", user.uid);
+        console.log("🔒 [Auth] User is authenticated:", user.uid);
+
+        // UI Reset using structural classes
         if (loginModal) loginModal.style.display = 'none';
         if (userIconDiv) userIconDiv.innerHTML = `<img src="${user.photoURL}" class="w-full h-full rounded-full object-cover">`;
         if (rightSection) rightSection.style.display = 'flex';
         if (mapElement) mapElement.style.pointerEvents = 'auto';
 
-        // --- POBIERANIE MOTYWU Z FIREBASE ---
         try {
+            // SINGLE FETCH: Fetch the entire user profile document at once to save operations
             const userDocRef = doc(db, "users", user.uid);
-            const userDoc = await getDoc(userDocRef);
+            const docSnap = await getDoc(userDocRef);
 
-            if (userDoc.exists() && userDoc.data().theme) {
-                const savedTheme = userDoc.data().theme;
-                localStorage.setItem('theme', savedTheme);
-                document.body.classList.toggle('light-theme', savedTheme === 'light');
+            if (docSnap.exists()) {
+                const data = docSnap.data();
+
+                // 1. Process Application Theme
+                const firebaseTheme = data.theme || 'dark';
+                localStorage.setItem('theme', firebaseTheme);
+                document.body.classList.toggle('light-theme', firebaseTheme === 'dark');
+
+                const themeCheckbox = document.getElementById('theme-checkbox');
+                if (themeCheckbox) {
+                    themeCheckbox.checked = (firebaseTheme === 'dark');
+                }
+
+                // 2. Process Sync Data (Saved locations & recent searches)
+                savedLocations = data.savedLocations || [];
+                localStorage.setItem('savedLocations', JSON.stringify(savedLocations));
+
+                lastSearches = data.lastSearches || [];
+                localStorage.setItem('lastSearches', JSON.stringify(lastSearches));
+
+                // 3. Process Cloud Notifications (Rozwiązanie 1)
+                // Ładujemy powiadomienia dedykowaną funkcją po upewnieniu się, że obiekt auth jest gotowy
+                await loadNotificationsFromFirebase();
+
+                console.log("✅ [Auth] Entire user configuration successfully synced from Firestore.");
+            } else {
+                console.log("ℹ️ [Auth] No cloud profile found for new user. Using defaults.");
             }
         } catch (error) {
-            console.error("Błąd podczas pobierania motywu:", error);
+            console.error("❌ [Auth] Error fetching synchronized user data:", error);
         }
 
-        // --- POBIERANIE POWIADOMIEŃ Z FIREBASE ---
-        await loadNotificationsFromFirebase(user.uid);
-
-        await loadFromFirebase();
+        // Refresh UI data for synchronized components
         refreshSavedLocationsWeather();
+
+        if (typeof activeMarkers !== 'undefined' && typeof createMarkerIcon === 'function') {
+            initThemeObservers(activeMarkers, createMarkerIcon);
+        }
+
     } else {
-        console.log("Brak aktywnej sesji użytkownika.");
+        console.log("🔓 [Auth] Active user session not found.");
+
         if (loginModal) loginModal.style.display = 'flex';
         if (userIconDiv) userIconDiv.innerHTML = '<i class="ph ph-user"></i>';
         if (rightSection) rightSection.style.display = 'none';
         if (mapElement) mapElement.style.pointerEvents = 'none';
 
-        // --- CZYSZCZENIE DANYCH PO WYLOGOWANIU ---
+        // --- SESSION TEARDOWN & CLEANUP ---
         if (window.skycastManager) {
             window.skycastManager.queue = [];
-            updateBellColor(); // Ikona wróci do stanu bez powiadomień
+            if (typeof updateBellColor === 'function') updateBellColor();
         }
 
         savedLocations = [];
         localStorage.removeItem('savedLocations');
         refreshSavedLocationsWeather();
 
-        // Logika Google One Tap...
+        // Initialize Google One Tap Identity service for guests
         if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
             google.accounts.id.initialize({
                 client_id: "929093156634-0gesi2lqdep8a2mfnomndtkg9cmoq78d.apps.googleusercontent.com",
@@ -284,21 +272,22 @@ onAuthStateChanged(auth, async (user) => {
 
 async function login() {
     try {
-        await signInWithPopup(auth, provider);
+        await signInWithPopup(auth, googleProvider);
+        console.log("✅ Zalogowano pomyślnie przez Popup");
     } catch (error) {
-        console.error("Błąd logowania:", error);
+        console.error("❌ Błąd logowania:", error);
     }
 }
 
 async function logout() {
     try {
         await signOut(auth);
+        console.log("✅ Wylogowano");
         location.reload();
     } catch (error) {
-        console.error("Błąd wylogowania:", error);
+        console.error("❌ Błąd wylogowania:", error);
     }
 }
-
 document.addEventListener('DOMContentLoaded', () => {
     const logoutBtn = document.querySelector('aside .ph-sign-out')?.parentElement;
     if (logoutBtn) {
@@ -312,115 +301,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!auth.currentUser) login();
     });
 });
-
-function mapWMOToIcon(code, isDay = 1) {
-    if (code === 0) {
-        return isDay ? "sunny" : "clearNight";
-    }
-
-    if (code >= 1 && code <= 3) {
-        if (!isDay) {
-            return "cloudyNight";
-        }
-        if (code === 1 || code === 2) {
-            return "partlyCloudyDay";
-        }
-        return "cloudy";
-    }
-
-    if (code === 45 || code === 48) {
-        return isDay ? "fogSun" : "fog";
-    }
-
-    if (code >= 51 && code <= 67) {
-        if (isDay && code <= 61) return "sunRain";
-        return isDay ? "rainy" : "rainNight";
-    }
-
-    if (code >= 71 && code <= 77) {
-        return "snow";
-    }
-
-    if (code >= 80 && code <= 82) {
-        return isDay ? "sunRain" : "rainNight";
-    }
-
-    if (code === 85 || code === 86) {
-        return "snow";
-    }
-
-    if (code >= 95) {
-        return "storm";
-    }
-
-    return isDay ? "sunny" : "clearNight";
-}
-
-async function fetchHybridWeatherData() {
-    try {
-        const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&daily=weather_code,temperature_2m_max,apparent_temperature_max,wind_speed_10m_max,sunrise,sunset,surface_pressure_max,relative_humidity_2m_max&current_weather=true&timezone=auto&forecast_days=7`;
-
-        const response = await fetch(meteoUrl);
-
-        if (!response.ok) {
-            throw new Error(`Serwer Open-Meteo zwrócił status: ${response.status}`);
-        }
-
-        const data = await response.json();
-
-        if (!data || !data.daily) return [];
-
-        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-        const shortDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-        return data.daily.time.map((time, index) => {
-            const date = new Date(time);
-            const displayTemp = index === 0
-                ? data.current_weather.temperature
-                : data.daily.temperature_2m_max[index];
-
-            return {
-                day: days[date.getDay()],
-                shortDay: shortDays[date.getDay()],
-                time: date.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit' }),
-                temp: displayTemp,
-                feel: data.daily.apparent_temperature_max[index],
-                wind: `${data.daily.wind_speed_10m_max[index]} km/h`,
-                pressure: `${data.daily.surface_pressure_max[index]} hPa`,
-                humidity: `${data.daily.relative_humidity_2m_max[index]}%`,
-                sunrise: data.daily.sunrise[index].split('T')[1],
-                sunset: data.daily.sunset[index].split('T')[1],
-                icon: mapWMOToIcon(data.daily.weather_code[index], index === 0 ? (new Date() < new Date(data.daily.sunset[0]) ? 1 : 0) : 1)
-            };
-        });
-    } catch (error) {
-        console.warn("%c[SkyCast API] Nie udało się pobrać prognozy 7-dniowej:", "color: #ef4444; font-weight: bold;", error.message);
-        return [];
-    }
-}
-
-async function fetchHourlyData() {
-    if (window.weatherCache &&
-        Math.abs(window.weatherCache.latitude - LAT) < 0.01 &&
-        Math.abs(window.weatherCache.longitude - LON) < 0.01) {
-        return window.weatherCache;
-    }
-
-    try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&hourly=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m,precipitation_probability&current_weather=true&timezone=auto&daily=sunrise,sunset`;
-
-        console.log(`%c[SkyCast API] Pobieranie nowych danych godzinowych dla LAT: ${LAT}, LON: ${LON}`, "color: #eab308; font-weight: bold;");
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('Błąd serwera Open-Meteo');
-
-        const data = await res.json();
-        window.weatherCache = data;
-        return data;
-    } catch (e) {
-        console.error("Błąd pobierania danych godzinowych z Open-Meteo:", e);
-        return null;
-    }
-}
 
 function initSearch() {
     searchInput = document.getElementById('city-input');
@@ -441,152 +321,6 @@ function initSearch() {
     } else {
         console.error("BŁĄD: Nie znaleziono elementu #city-input w HTML!");
     }
-}
-
-async function renderHourlyView(isTomorrow = false) {
-    const container = document.getElementById('forecast-view');
-    if (!container) return;
-
-    container.classList.add('h-[220px]', 'w-full', 'block');
-
-    const data = await fetchHourlyData();
-    if (!data || !data.hourly) return;
-
-    const hourlyData = data.hourly;
-    const dailyData = data.daily;
-
-    let startIndex = 0;
-    if (!isTomorrow) {
-        const cityTimeStr = new Date().toLocaleString("en-US", { timeZone: data.timezone });
-        const cityHour = new Date(cityTimeStr).getHours();
-        startIndex = hourlyData.time.findIndex(t => new Date(t).getHours() === cityHour);
-    } else {
-        const todayInCity = new Date(new Date().toLocaleString("en-US", { timeZone: data.timezone }));
-        const tomorrowDate = new Date(todayInCity);
-        tomorrowDate.setDate(todayInCity.getDate() + 1);
-        const targetDay = tomorrowDate.getDate();
-        startIndex = hourlyData.time.findIndex(t => {
-            const d = new Date(t);
-            return d.getDate() === targetDay && d.getHours() === 0;
-        });
-    }
-    if (startIndex === -1) startIndex = 0;
-
-    const subset = {
-        time: hourlyData.time.slice(startIndex, startIndex + 24),
-        temp: hourlyData.temperature_2m.slice(startIndex, startIndex + 24),
-        humidity: hourlyData.relative_humidity_2m.slice(startIndex, startIndex + 24),
-        code: hourlyData.weather_code.slice(startIndex, startIndex + 24),
-        isDay: hourlyData.is_day.slice(startIndex, startIndex + 24),
-        rainChance: hourlyData.precipitation_probability ? hourlyData.precipitation_probability.slice(startIndex, startIndex + 24) : new Array(24).fill(0)
-    };
-
-    console.group(`[SkyCast Test] Kontener Szansy Opadów dla współrzędnych: ${LAT}, ${LON}`);
-    if (hourlyData.precipitation_probability) {
-        console.log("✓ Sukces: Kontener 'precipitation_probability' został prawidłowo pobrany z Open-Meteo.");
-        console.log("Dane opadów na najbliższe 24h (subset.rainChance):", subset.rainChance);
-    } else {
-        console.warn("⚠️ Brak kontenera 'precipitation_probability' w hourlyData! Sprawdź parametry w url w fetchHourlyData.");
-    }
-    console.groupEnd();
-
-    const dayIndex = isTomorrow ? 1 : 0;
-    const sunEvents = [
-        { hour: new Date(dailyData.sunrise[dayIndex]).getHours(), type: 'Sunrise' },
-        { hour: new Date(dailyData.sunset[dayIndex]).getHours(), type: 'Sunset' }
-    ];
-
-    const minTemp = Math.min(...subset.temp);
-    const maxTemp = Math.max(...subset.temp);
-    const range = (maxTemp - minTemp) || 1;
-    const svgHeight = 35;
-
-    const columnWidth = 84;
-
-    const points = subset.temp.map((t, i) => {
-        const x = i * columnWidth + columnWidth / 2;
-        const y = svgHeight - ((t - minTemp) / range * (svgHeight - 10) + 5);
-        return { x, y };
-    });
-
-    let pathD = `M ${points[0].x} ${points[0].y}`;
-    for (let i = 0; i < points.length - 1; i++) {
-        const cx = (points[i].x + points[i + 1].x) / 2;
-        pathD += ` Q ${points[i].x} ${points[i].y}, ${cx} ${(points[i].y + points[i + 1].y) / 2}`;
-    }
-    pathD += ` T ${points[points.length - 1].x} ${points[points.length - 1].y}`;
-
-    const columnFlexStyle = `style="width: clamp(76px, 5vw, 110px); min-width: clamp(76px, 5vw, 110px);"`;
-
-    container.innerHTML = `
-        <div class="today-ui-container w-full rounded-[24px] p-4 flex flex-col justify-between transition-all duration-300 border" 
-             style="height: 220px; background-color: var(--bg-card); border-color: var(--glass-border); box-shadow: var(--mac-shadow);">
-            <h3 class="text-[10px] font-bold tracking-[0.15em] uppercase mb-1 ml-2 transition-colors duration-300" style="color: var(--text-muted);">
-                ${isTomorrow ? 'Prognoza Jutro' : 'Prognoza Godzinowa'}
-            </h3>
-            
-            <div class="hourly-wrapper overflow-x-auto overflow-y-hidden w-full" style="scrollbar-width: none; -ms-overflow-style: none;">
-                <div class="hourly-track relative flex flex-col min-w-max">
-                    
-                    <div class="flex items-end mb-1 justify-between w-full">
-                        ${subset.time.map((time, i) => {
-        const date = new Date(time);
-        const h = date.getHours();
-        const iconKey = mapWMOToIcon(subset.code[i], subset.isDay[i]);
-        const event = sunEvents.find(e => e.hour === h);
-
-        let timeLabel = (i === 0 && !isTomorrow) ? 'Teraz' : `${h}:00`;
-        let labelStyle = "transition-colors duration-300";
-        let inlineColor = "color: var(--text-light);";
-
-        if (event) {
-            timeLabel = event.type === 'Sunrise' ? 'Wschód' : 'Zachód';
-            inlineColor = event.type === 'Sunrise' ? "color: #fdba74; font-weight: 700;" : "color: #818cf8; font-weight: 700;";
-        }
-
-        return `
-                                <div class="hour-column flex flex-col items-center flex-1 shrink-0" ${columnFlexStyle}>
-                                    <span class="text-[9px] mb-1.5 uppercase font-bold tracking-tighter ${labelStyle}" style="${inlineColor}">
-                                        ${timeLabel}
-                                    </span>
-                                    <div class="w-9 h-9 mb-1.5">
-                                        <dotlottie-wc src="${weatherIcons[iconKey]}" autoplay loop style="width:100%; height:100%"></dotlottie-wc>
-                                    </div>
-                                    <span class="text-[15px] font-bold tracking-tight transition-colors duration-300" style="color: var(--text-primary);">${convertTemp(subset.temp[i])}°</span>
-                                    
-                                    <span class="text-[9px] font-medium tracking-tighter mt-0.5 flex items-center gap-0.5 transition-colors duration-300" style="color: #60a5fa;">
-                                        <i class="ph ph-drop text-[10px]"></i>${subset.humidity[i]}%
-                                    </span>
-                                </div>
-                            `;
-    }).join('')}
-                    </div>
-
-                    <div class="relative w-full h-[45px] my-1">
-                        <svg class="absolute top-0 left-0 overflow-visible w-full" height="${svgHeight + 5}" viewBox="0 0 ${subset.time.length * columnWidth} ${svgHeight + 5}" preserveAspectRatio="none">
-                            <path d="${pathD}" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" class="opacity-30 transition-all duration-300" />
-                            ${points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="3" fill="var(--text-primary)" class="transition-all duration-300" />`).join('')}
-                        </svg>
-                    </div>
-
-                    <div class="flex items-start justify-between w-full">
-                        ${subset.humidity.map((h) => `
-                            <div class="flex flex-col items-center flex-1 shrink-0" ${columnFlexStyle}>
-                                <div class="w-3.5 h-3.5 mb-1 flex items-center justify-center">
-                                    <svg viewBox="0 0 24 24" fill="none" class="w-full h-full stroke-blue-400 opacity-60" stroke-width="3">
-                                        <path d="M12 21.5c-3.5 0-6.5-2.5-6.5-6.1 0-2.3 1.8-4.9 3.8-7.3 1.2-1.4 2.7-3.1 2.7-3.1s1.5 1.7 2.7 3.1c2 2.4 3.8 5 3.8 7.3 0 3.6-3 6.1-6.5 6.1z" />
-                                    </svg>
-                                </div>
-                                <span class="text-[10px] font-bold tracking-tighter" style="color: #60a5fa;">${h}%</span>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-            </div>
-        </div>
-    `;
-
-    setupScrollLogic(container.querySelector('.hourly-wrapper'));
 }
 
 function setupScrollLogic(slider) {
@@ -697,15 +431,15 @@ async function updateActiveView() {
 
 document.addEventListener('DOMContentLoaded', async () => {
 
-    const savedTheme = localStorage.getItem('theme') || 'dark'; // Domyślnie 'dark', jeśli brak zapisu
-    const themeCheckbox = document.getElementById('theme-checkbox'); // Upewnij się, że masz takie ID w HTML
+    const savedTheme = localStorage.getItem('theme') || 'dark';
+    const themeCheckbox = document.getElementById('theme-switch-input');
 
     if (savedTheme === 'light') {
-        document.body.classList.add('light-theme');
-        if (themeCheckbox) themeCheckbox.checked = true;
-    } else {
-        document.body.classList.remove('light-theme');
+        document.body.classList.remove('light-theme'); // ZMIANA: usuń jasny, daj ciemny
         if (themeCheckbox) themeCheckbox.checked = false;
+    } else {
+        document.body.classList.add('light-theme');    // ZMIANA: dodaj jasny, usuń ciemny
+        if (themeCheckbox) themeCheckbox.checked = true;
     }
 
     // Inicjalizacja dzwonka
@@ -767,9 +501,10 @@ async function initWeather() {
     const container = document.querySelector('.days-weather');
     if (!container) return;
 
-    const weatherData = await fetchHybridWeatherData();
+    // Przekazujemy globalne zmienne lokalizacji jako argumenty do nowego modułu API
+    const weatherData = await fetchHybridWeatherData(LAT, LON);
     if (!weatherData || weatherData.length === 0) {
-        container.innerHTML = '<p style="color:var(--text-primary); text-align:center; width:100%;">Problem z połączeniem API.</p>';
+        container.innerHTML = '<p class="text-[var(--text-primary)] text-center w-full">Problem z połączeniem API.</p>';
         return;
     }
 
@@ -777,11 +512,14 @@ async function initWeather() {
     container.innerHTML = '';
 
     weatherData.forEach((data, index) => {
-        const iconUrl = weatherIcons[data.icon];
-        const block = document.createElement('div');
+        // MAPOWANIE IKONY W LOCIE
+        const iconKey = mapWMOToIcon(data.weatherCode, data.isDay);
+        const iconUrl = weatherIcons[iconKey];
 
+        const block = document.createElement('div');
         block.className = `day-weather seven-days-block ${index === 0 ? 'active-block' : 'flex items-center flex-col justify-around'}`;
 
+        // 🌟 POPRAWKA: Przekazujemy 'currentUnit' do każdego wywołania convertTemp
         block.innerHTML = `
             <div class="active-content flex-col w-full h-full overflow-hidden">
                 <div class="flex items-center justify-between w-full bg-[#9dd1e2]/60 py-2 px-5 text-[16px] font-semibold text-black">
@@ -790,16 +528,16 @@ async function initWeather() {
                 </div>
                 <div class="flex-1 px-5 py-4 flex flex-col justify-between text-black">
                     <div class="flex justify-between items-center w-full">
-                        <div class="text-[64px] font-bold leading-none">${convertTemp(data.temp)}<span class="text-[32px] vertical-align-top">°</span></div>
+                        <div class="text-[64px] font-bold leading-none">${convertTemp(data.temp, currentUnit)}<span class="text-[32px] vertical-align-top">°</span></div>
                         
-                        <div style="width: clamp(25%, 55%, 100%); max-width: 150px; max-height: 80px; aspect-ratio: 1 / 1; flex-shrink: 0; margin-left: auto; display: flex; justify-content: flex-end; align-items: center;">
-                            <dotlottie-wc src="${iconUrl}" autoplay loop style="width: 100%; height: 100%; transform: scale(1.5); transform-origin: right center;"></dotlottie-wc>
+                        <div class="w-[clamp(25%,55%,100%)] max-w-[150px] max-h-[80px] aspect-square shrink-0 ml-auto flex justify-end items-center">
+                            <dotlottie-wc src="${iconUrl}" autoplay loop class="w-full h-full scale-[1.5] origin-right-center"></dotlottie-wc>
                         </div>
                     </div>
                     
                     <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] leading-tight pb-2">
                         <div class="space-y-0.5">
-                            <p><span class="opacity-60">Odczuwalna:</span> <b>${convertTemp(data.feel)}°</b></p>
+                            <p><span class="opacity-60">Odczuwalna:</span> <b>${convertTemp(data.feel, currentUnit)}°</b></p>
                             <p><span class="opacity-60">Wiatr:</span> <b>${data.wind}</b></p>
                             <p><span class="opacity-60">Ciśnienie:</span> <b>${data.pressure}</b></p>
                         </div>
@@ -814,10 +552,10 @@ async function initWeather() {
             <div class="inactive-content flex-col items-center justify-between w-full h-full py-4">
                 <div class="text-[20px] text-[var(--text-primary)] font-medium capitalize">${data.shortDay}</div>
                 <span class="line block w-10 h-[2px] bg-[#444] rounded"></span>
-                <div style="height: 50px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
-                    <dotlottie-wc src="${iconUrl}" autoplay loop style="width: 100%; height: 100%; transform: scale(1.4);"></dotlottie-wc>
+                <div class="h-[50px] shrink-0 flex items-center justify-center">
+                    <dotlottie-wc src="${iconUrl}" autoplay loop class="w-full h-full scale-[1.4]"></dotlottie-wc>
                 </div>
-                <div class="text-[38px] text-[var(--text-primary)] font-bold leading-none">${convertTemp(data.temp)}°</div>
+                <div class="text-[38px] text-[var(--text-primary)] font-bold leading-none">${convertTemp(data.temp, currentUnit)}°</div>
             </div>
         `;
 
@@ -835,10 +573,54 @@ async function initWeather() {
 
     container.appendChild(fragment);
 
-    // --- TRIGGER ENGLISH NOTIFICATIONS ---
     if (weatherData.length >= 2) {
-        triggerConsoleNotifications(weatherData[0], weatherData[1]);
+        const legacyToday = { ...weatherData[0], icon: mapWMOToIcon(weatherData[0].weatherCode, weatherData[0].isDay) };
+        const legacyTomorrow = { ...weatherData[1], icon: mapWMOToIcon(weatherData[1].weatherCode, weatherData[1].isDay) };
+        triggerConsoleNotifications(legacyToday, legacyTomorrow);
     }
+
+    // Zbindowane funkcje przekazujące aktualne wartości stanowe
+    const boundFetchHourlyData = () => fetchHourlyData(LAT, LON);
+    const boundConvertTemp = (temp) => convertTemp(temp, currentUnit); // 🌟 POPRAWKA
+
+    await renderHourlyView(
+        false,
+        boundFetchHourlyData,
+        mapWMOToIcon,
+        weatherIcons,
+        boundConvertTemp, // 🌟 POPRAWKA: Przekazujemy funkcję pamiętającą o jednostce
+        setupScrollLogic,
+        LAT,
+        LON
+    );
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const todayBtn = document.getElementById('nav-today');
+    const tomorrowBtn = document.getElementById('nav-tomorrow');
+
+    const boundFetchHourlyData = () => fetchHourlyData(LAT, LON);
+    const boundConvertTemp = (temp) => convertTemp(temp, currentUnit); // 🌟 POPRAWKA
+
+    todayBtn?.addEventListener('click', async () => {
+        setActiveNavTab(todayBtn);
+        await renderHourlyView(false, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+    });
+
+    tomorrowBtn?.addEventListener('click', async () => {
+        setActiveNavTab(tomorrowBtn);
+        await renderHourlyView(true, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+    });
+});
+
+function setActiveNavTab(activeTarget) {
+    const tabs = ['nav-today', 'nav-tomorrow', 'nav-next-days'];
+    tabs.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.style.color = (el === activeTarget) ? 'var(--text-primary)' : 'var(--text-nav-inactive)';
+        }
+    });
 }
 
 // --- GLOBAL LOCK TO PREVENT DOUBLE LOGGING ---
@@ -2899,7 +2681,6 @@ function triggerNewNotificationAnimation() {
 
 // Funkcja pomocnicza do zapisu wybranego motywu w Firebase Firestore
 async function saveThemeToFirebase(themeName) {
-    const auth = getAuth();
     if (auth.currentUser) {
         try {
             // Zakładam, że instancja bazy 'db' jest już zdefiniowana wyżej w pliku main.js
@@ -3085,7 +2866,6 @@ async function resetNotificationBell() {
 }
 
 async function saveNotificationsToFirebase(notifications) {
-    const auth = getAuth();
     if (!auth.currentUser) {
         console.warn("⚠️ Próba zapisu powiadomień, ale użytkownik nie jest zalogowany.");
         return;
@@ -3107,7 +2887,6 @@ async function saveNotificationsToFirebase(notifications) {
 
 // Pobieranie powiadomień z Firebase
 async function loadNotificationsFromFirebase() {
-    const auth = getAuth();
     if (!auth.currentUser) return; // Tylko jeśli zalogowany
 
     try {
