@@ -11,7 +11,8 @@ import {
     browserLocalPersistence,
     onAuthStateChanged,
     signInWithPopup,
-    signInWithCredential
+    signInWithCredential,
+    signOut
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -33,7 +34,7 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
 // Eksportujemy też onAuthStateChanged, abyś mógł go używać w main.js
-export { onAuthStateChanged, signInWithPopup, signInWithCredential };
+export { onAuthStateChanged, signInWithPopup, signInWithCredential, signOut, GoogleAuthProvider };
 
 // Application Global Endpoints
 export const FIREBASE_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app";

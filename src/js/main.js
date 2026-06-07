@@ -1,16 +1,28 @@
-import {auth, db, googleProvider, FIREBASE_FUNCTION_URL, GCP_WEATHER_API_URL, onAuthStateChanged, signInWithPopup, signInWithCredential } from "./config/firebase.js";
+import { auth, db, googleProvider, FIREBASE_FUNCTION_URL, GCP_WEATHER_API_URL, onAuthStateChanged, signInWithPopup, signInWithCredential, signOut, GoogleAuthProvider } from "./config/firebase.js";
 import { doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { initThemeObservers } from "./ui/theme.js";
 import { renderHourlyView } from "./ui/hourlyForecast.js";
 import { fetchHybridWeatherData, fetchHourlyData } from "./api/openMeteo.js";
 import { convertTemp, mapWMOToIcon } from "./utils/weatherUtils.js";
+import { initMapAndChartLogic } from "./ui/layout.js";
 
+// 1. Pobieramy zapisany motyw (lub domyślny 'dark')
 const localTheme = localStorage.getItem('theme') || 'dark';
-if (localTheme === 'light') {
-    document.body.classList.remove('light-theme');
-} else {
-    document.body.classList.add('light-theme');
+
+function syncThemeToggle() {
+    const themeToggle = document.querySelector('.theme-switch input[type="checkbox"]') || document.getElementById('theme-switch-input');
+
+    if (localTheme === 'light') {
+        document.body.classList.remove('light-theme');
+        if (themeToggle) themeToggle.checked = false;
+    } else {
+        document.body.classList.add('light-theme');
+        if (themeToggle) themeToggle.checked = true;  // Jeśli dark-theme ma być checked
+    }
 }
+
+syncThemeToggle();
+document.addEventListener('DOMContentLoaded', syncThemeToggle);
 
 /**
  * Syncs user data (saved locations and search history) with Firestore.
@@ -18,19 +30,64 @@ if (localTheme === 'light') {
 async function syncWithFirebase() {
     const user = auth.currentUser;
     if (!user) return;
+    if ((!savedLocations || savedLocations.length === 0) && !isAppInitialized) {
+        const localSaved = JSON.parse(localStorage.getItem('savedLocations')) || [];
+        if (localSaved.length > 0) {
+            console.log("⏳ [Sync] Blokada nadpisania chmury. Przywracanie savedLocations z localStorage przed sync.");
+            savedLocations = localSaved;
+        } else {
+            // Jeśli w localStorage też jest pusto, a aplikacja dopiero startuje, 
+            // wstrzymujemy synchronizację – czekamy na loadFromFirebase
+            console.log("⏳ [Sync] Blokada synchronizacji pustego stanu podczas inicjalizacji.");
+            return;
+        }
+    }
 
     try {
         const citiesToSync = savedLocations || [];
         const searchesToSync = lastSearches || [];
         const userDoc = doc(db, "users", user.uid);
+
         await setDoc(userDoc, {
             savedLocations: citiesToSync,
             lastSearches: searchesToSync.slice(0, 10),
             lastUpdated: new Date()
         }, { merge: true });
+
+        console.log("💾 [Firebase] Dane pomyślnie zsynchronizowane z chmurą.");
     } catch (e) {
         console.error("Błąd synchronizacji z Firebase:", e);
     }
+}
+
+function setupScrollLogic(slider) {
+    if (!slider) return;
+    let isDown = false;
+    let startX;
+    let scrollLeft;
+
+    slider.addEventListener('wheel', (e) => {
+        if (e.deltaY !== 0) {
+            e.preventDefault();
+            slider.scrollLeft += e.deltaY;
+        }
+    });
+
+    slider.addEventListener('mousedown', (e) => {
+        isDown = true;
+        startX = e.pageX - slider.offsetLeft;
+        scrollLeft = slider.scrollLeft;
+    });
+
+    slider.addEventListener('mouseleave', () => isDown = false);
+    slider.addEventListener('mouseup', () => isDown = false);
+    slider.addEventListener('mousemove', (e) => {
+        if (!isDown) return;
+        e.preventDefault();
+        const x = e.pageX - slider.offsetLeft;
+        const walk = (x - startX) * 2;
+        slider.scrollLeft = scrollLeft - walk;
+    });
 }
 
 /**
@@ -46,27 +103,34 @@ async function loadFromFirebase() {
 
         if (docSnap.exists()) {
             const data = docSnap.data();
+
+            // Wczytujemy ulubione lokalizacje
             savedLocations = data.savedLocations || [];
             localStorage.setItem('savedLocations', JSON.stringify(savedLocations));
 
             lastSearches = data.lastSearches || [];
             localStorage.setItem('lastSearches', JSON.stringify(lastSearches));
 
-            const firebaseTheme = data.theme || 'dark';
+            const firebaseTheme = data.theme || 'light';
             localStorage.setItem('theme', firebaseTheme);
 
             const themeCheckbox = document.getElementById('theme-checkbox');
             if (firebaseTheme === 'light') {
                 document.body.classList.add('light-theme');
-                if (themeCheckbox) themeCheckbox.checked = true;
+                if (themeCheckbox) themeCheckbox.checked = false;
             } else {
                 document.body.classList.remove('light-theme');
-                if (themeCheckbox) themeCheckbox.checked = false;
+                if (themeCheckbox) themeCheckbox.checked = true;
             }
 
             if (typeof updateBellColor === 'function') updateBellColor();
 
-            console.log("Dane użytkownika oraz motyw wczytane z Firebase");
+            console.log("✅ Dane użytkownika oraz motyw wczytane z Firebase");
+
+            // WYMUSZENIE ODŚWIEŻENIA: Po wczytaniu z Firebase, upewniamy się, że pasek boczny wie o miastach
+            if (savedLocations.length > 0 && typeof refreshSavedLocationsWeather === 'function') {
+                refreshSavedLocationsWeather();
+            }
         }
     } catch (e) {
         console.error("Błąd podczas wczytywania z Firebase:", e);
@@ -124,36 +188,36 @@ function debounce(func, delay) {
 
 async function handleCredentialResponse(response) {
     try {
-        const credential = GoogleAuthProvider.credential(response.credential);
-        await signInWithCredential(auth, credential);
-        console.log("Zalogowano pomyślnie przez One Tap");
+        console.log("🎫 [One Tap] Otrzymano token uwierzytelniający od Google.");
+        const idToken = response.credential;
+        const credential = GoogleAuthProvider.credential(idToken);
+        console.log("🔄 [One Tap] Przekazywanie poświadczeń do Firebase Auth...");
+        const userCredential = await signInWithCredential(auth, credential);
+        console.log("🎉 [One Tap] Logowanie Firebase zakończone sukcesem:", userCredential.user.displayName);
+
     } catch (error) {
-        console.error("Błąd logowania One Tap:", error);
+        console.error("❌ [One Tap] Błąd podczas autoryzacji tokenu w Firebase:", error);
+        window.oneTapInitialized = false;
     }
 }
 window.handleCredentialResponse = handleCredentialResponse;
 window.autocompleteService = null;
 window.geocoder = null;
 
-/**
- * Funkcja sprawdzająca czy Google Maps zostało już załadowane przez przeglądarkę.
- */
 function initGoogleServices() {
     if (typeof google !== 'undefined' && google.maps && google.maps.places) {
         window.autocompleteService = new google.maps.places.AutocompleteService();
         window.geocoder = new google.maps.Geocoder();
         console.log("✅ Usługi Google (Maps/Places) załadowane poprawnie.");
-
-        // Jeśli masz jakieś funkcje, które muszą ruszyć po załadowaniu map:
-        // np. initMapUI(); 
     } else {
         console.log("⏳ Oczekiwanie na załadowanie Google Maps...");
-        setTimeout(initGoogleServices, 300); // Ponowne sprawdzenie za 300ms
+        setTimeout(initGoogleServices, 300);
     }
 }
 
-// Uruchom sprawdzanie
 initGoogleServices();
+
+initMapAndChartLogic();
 
 const weatherIcons = {
     // Day
@@ -176,12 +240,57 @@ const weatherIcons = {
 };
 
 window.weatherIcons = weatherIcons;
+let isAppInitialized = false;
 
 /**
  * Auth State Observer
  * Monitors authentication state and manages UI visibility, user settings, 
  * network synchronization, and Google One Tap initialization.
  */
+// --- GLOBALNE FLAGI KONTROLI GOOGLE ONE TAP ---
+let googleSdkLoaded = false;
+window.oneTapInitialized = false;
+
+window.triggerGoogleOneTap = function () {
+    console.log("🚀 [One Tap] Próba uruchomienia z poziomu Bridge...");
+    tryInitializeOneTap();
+};
+
+function tryInitializeOneTap() {
+    if (!window.googleSdkReady || auth.currentUser || window.oneTapInitialized) {
+        return;
+    }
+
+    if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
+        console.log("🎬 [One Tap] Inicjalizacja promptu Google One Tap...");
+        window.oneTapInitialized = true;
+
+        try {
+            google.accounts.id.initialize({
+                client_id: "929093156634-0gesi2lqdep8a2mfnomndtkg9cmoq78d.apps.googleusercontent.com",
+                callback: handleCredentialResponse,
+                auto_select: false,
+                itp_support: true,
+                use_fedcm: true
+            });
+
+            google.accounts.id.prompt((notification) => {
+                if (notification.isNotDisplayed()) {
+                    console.warn("⚠️ [One Tap] Prompt nie wyświetlił się:", notification.getNotDisplayedReason());
+                } else if (notification.isSkippedMoment()) {
+                    console.warn("⚠️ [One Tap] Pominięto wyświetlanie:", notification.getSkippedReason());
+                } else if (notification.isDismissedMoment()) {
+                    console.log("ℹ️ [One Tap] Użytkownik zamknął prompt One Tap.");
+                } else {
+                    console.log("🔔 [One Tap] Prompt wyświetlił się poprawnie.");
+                }
+            });
+        } catch (gError) {
+            console.error("❌ [One Tap] Błąd krytyczny Google Identity Services:", gError);
+            window.oneTapInitialized = false;
+        }
+    }
+}
 onAuthStateChanged(auth, async (user) => {
     const userIconDiv = document.querySelector('.user-icon');
     const rightSection = document.querySelector('.right-section');
@@ -189,67 +298,45 @@ onAuthStateChanged(auth, async (user) => {
     const loginModal = document.querySelector('.login-modal');
 
     if (user) {
-        console.log("🔒 [Auth] User is authenticated:", user.uid);
+        console.log("🔒 [Auth] Użytkownik zweryfikowany pomyślnie:", user.uid);
+        if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
+            google.accounts.id.cancel();
+        }
 
-        // UI Reset using structural classes
         if (loginModal) loginModal.style.display = 'none';
         if (userIconDiv) userIconDiv.innerHTML = `<img src="${user.photoURL}" class="w-full h-full rounded-full object-cover">`;
         if (rightSection) rightSection.style.display = 'flex';
         if (mapElement) mapElement.style.pointerEvents = 'auto';
 
         try {
-            // SINGLE FETCH: Fetch the entire user profile document at once to save operations
-            const userDocRef = doc(db, "users", user.uid);
-            const docSnap = await getDoc(userDocRef);
-
-            if (docSnap.exists()) {
-                const data = docSnap.data();
-
-                // 1. Process Application Theme
-                const firebaseTheme = data.theme || 'dark';
-                localStorage.setItem('theme', firebaseTheme);
-                document.body.classList.toggle('light-theme', firebaseTheme === 'dark');
-
-                const themeCheckbox = document.getElementById('theme-checkbox');
-                if (themeCheckbox) {
-                    themeCheckbox.checked = (firebaseTheme === 'dark');
-                }
-
-                // 2. Process Sync Data (Saved locations & recent searches)
-                savedLocations = data.savedLocations || [];
-                localStorage.setItem('savedLocations', JSON.stringify(savedLocations));
-
-                lastSearches = data.lastSearches || [];
-                localStorage.setItem('lastSearches', JSON.stringify(lastSearches));
-
-                // 3. Process Cloud Notifications (Rozwiązanie 1)
-                // Ładujemy powiadomienia dedykowaną funkcją po upewnieniu się, że obiekt auth jest gotowy
-                await loadNotificationsFromFirebase();
-
-                console.log("✅ [Auth] Entire user configuration successfully synced from Firestore.");
-            } else {
-                console.log("ℹ️ [Auth] No cloud profile found for new user. Using defaults.");
-            }
+            await loadFromFirebase();
+            console.log("✅ [Auth] Konfiguracja profilu zsynchronizowana z Firestore.");
         } catch (error) {
-            console.error("❌ [Auth] Error fetching synchronized user data:", error);
+            console.error("❌ [Auth] Krytyczny błąd pobierania danych profilu:", error);
         }
 
-        // Refresh UI data for synchronized components
-        refreshSavedLocationsWeather();
+        if (!isAppInitialized) {
+            await initializeCoreWeatherData();
+            isAppInitialized = true;
+        } else {
+            refreshSavedLocationsWeather();
+        }
 
         if (typeof activeMarkers !== 'undefined' && typeof createMarkerIcon === 'function') {
             initThemeObservers(activeMarkers, createMarkerIcon);
         }
 
     } else {
-        console.log("🔓 [Auth] Active user session not found.");
+        console.log("🔓 [Auth] Brak aktywnej sesji użytkownika. Czyszczenie środowiska.");
+
+        isAppInitialized = false;
+        window.oneTapInitialized = false;
 
         if (loginModal) loginModal.style.display = 'flex';
         if (userIconDiv) userIconDiv.innerHTML = '<i class="ph ph-user"></i>';
         if (rightSection) rightSection.style.display = 'none';
         if (mapElement) mapElement.style.pointerEvents = 'none';
 
-        // --- SESSION TEARDOWN & CLEANUP ---
         if (window.skycastManager) {
             window.skycastManager.queue = [];
             if (typeof updateBellColor === 'function') updateBellColor();
@@ -258,17 +345,45 @@ onAuthStateChanged(auth, async (user) => {
         savedLocations = [];
         localStorage.removeItem('savedLocations');
         refreshSavedLocationsWeather();
-
-        // Initialize Google One Tap Identity service for guests
-        if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
-            google.accounts.id.initialize({
-                client_id: "929093156634-0gesi2lqdep8a2mfnomndtkg9cmoq78d.apps.googleusercontent.com",
-                callback: handleCredentialResponse
-            });
-            google.accounts.id.prompt();
+        if (window.googleSdkReady) {
+            tryInitializeOneTap();
         }
     }
 });
+
+async function initializeCoreWeatherData() {
+    try {
+        console.log("⏳ [Core] Pobieranie współrzędnych urządzenia za pomocą GPS...");
+        const coords = await getUserLocation();
+        LAT = coords.lat;
+        LON = coords.lon;
+        console.log("🛰️ [Core] Geolokalizacja sprzętowa ustalona pomyślnie.");
+    } catch (error) {
+        console.warn("⚠️ [Core] Brak uprawnień GPS lub timeout. Sprawdzam bazę danych miast...");
+
+        if (savedLocations && savedLocations.length > 0) {
+            const home = savedLocations[0];
+            LAT = parseFloat(home.lat);
+            LON = parseFloat(home.lng);
+            console.log(`🏠 [Core] Wczytano domyślną lokalizację profilu: ${home.name}`);
+        } else {
+            LAT = 52.2297;
+            LON = 21.0122;
+            console.log("🏙️ [Core] Brak punktów odniesienia. Używam lokalizacji domyślnej (Warszawa).");
+        }
+    }
+
+    try {
+        await Promise.all([
+            updateLocationName(LAT, LON),
+            initWeather(),
+            preloadSidebarData()
+        ]);
+        console.log("🚀 [Core] Wszystkie strumienie danych pogodowych zostały pomyślnie zainicjalizowane.");
+    } catch (err) {
+        console.error("❌ [Core] Błąd podczas równoległego przetwarzania danych wejściowych:", err);
+    }
+}
 
 async function login() {
     try {
@@ -288,7 +403,31 @@ async function logout() {
         console.error("❌ Błąd wylogowania:", error);
     }
 }
+
+/**
+ * Event listener drzewa DOM.
+ */
 document.addEventListener('DOMContentLoaded', () => {
+
+    if (typeof updateBellColor === 'function') updateBellColor();
+
+    const bell = document.getElementById('notificationBell');
+    if (bell) {
+        bell.addEventListener('click', () => {
+            if (typeof resetNotificationBell === 'function') {
+                resetNotificationBell();
+            }
+        });
+    }
+
+    searchInput = document.getElementById('city-input');
+    resultsContainer = document.getElementById('search-results');
+
+    if (searchInput) {
+        searchInput.addEventListener('input', handleSearch);
+        searchInput.addEventListener('focus', showInitialResults);
+    }
+
     const logoutBtn = document.querySelector('aside .ph-sign-out')?.parentElement;
     if (logoutBtn) {
         logoutBtn.addEventListener('click', (e) => {
@@ -300,208 +439,15 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('.user-icon')?.addEventListener('click', () => {
         if (!auth.currentUser) login();
     });
-});
 
-function initSearch() {
-    searchInput = document.getElementById('city-input');
-    resultsContainer = document.getElementById('search-results');
-
-    if (searchInput) {
-        console.log("Znaleziono pole wyszukiwania!");
-        searchInput.addEventListener('focus', showInitialResults);
-        searchInput.addEventListener('input', handleSearch);
-
-        searchInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                const firstResult = resultsContainer.querySelector('.js-clickable-area');
-                if (firstResult) firstResult.click();
-            }
-        });
-
-    } else {
-        console.error("BŁĄD: Nie znaleziono elementu #city-input w HTML!");
-    }
-}
-
-function setupScrollLogic(slider) {
-    if (!slider) return;
-    let isDown = false;
-    let startX;
-    let scrollLeft;
-
-    slider.addEventListener('wheel', (e) => {
-        if (e.deltaY !== 0) {
-            e.preventDefault();
-            slider.scrollLeft += e.deltaY;
-        }
-    });
-
-    slider.addEventListener('mousedown', (e) => {
-        isDown = true;
-        startX = e.pageX - slider.offsetLeft;
-        scrollLeft = slider.scrollLeft;
-    });
-
-    slider.addEventListener('mouseleave', () => isDown = false);
-    slider.addEventListener('mouseup', () => isDown = false);
-    slider.addEventListener('mousemove', (e) => {
-        if (!isDown) return;
-        e.preventDefault();
-        const x = e.pageX - slider.offsetLeft;
-        const walk = (x - startX) * 2;
-        slider.scrollLeft = scrollLeft - walk;
-    });
-}
-
-function setupNavigation() {
-    const navItems = document.querySelectorAll('.days-nav span');
-    const aqiCheckbox = document.querySelector('#toggle-input');
-
-    navItems.forEach(item => {
-        item.addEventListener('click', async function () {
-            if (aqiCheckbox) aqiCheckbox.checked = false;
-
-            navItems.forEach(i => {
-                i.classList.remove('text-white', 'text-[var(--text-primary)]');
-                i.classList.add('text-gray-500', 'text-[var(--text-light)]');
-            });
-            this.classList.remove('text-gray-500', 'text-[var(--text-light)]');
-            this.classList.add('text-white', 'text-[var(--text-primary)]');
-
-            const viewType = this.innerText.toLowerCase();
-            const container = document.querySelector('.days-weather');
-            container.style.opacity = '0';
-            currentView = this.innerText.toLowerCase();
-            updateActiveView();
-
-            setTimeout(async () => {
-                if (viewType === 'today') {
-                    await renderHourlyView(false);
-                } else if (viewType === 'tomorrow') {
-                    await renderHourlyView(true);
-                } else {
-                    await initWeather();
-                }
-                container.style.opacity = '1';
-            }, 300);
-        });
-    });
-}
-
-async function updateActiveView() {
-    const container = document.querySelector('.days-weather');
-    const navItems = document.querySelectorAll('.days-nav span');
-    if (!container) return;
-
-    navItems.forEach(i => {
-        const tabText = i.innerText.trim().toLowerCase();
-        if (tabText === currentView) {
-            i.classList.remove('text-gray-500', 'text-[var(--text-light)]');
-            i.classList.add('text-white', 'text-[var(--text-primary)]');
-        } else {
-            i.classList.remove('text-white', 'text-[var(--text-primary)]');
-            i.classList.add('text-gray-500', 'text-[var(--text-light)]');
-        }
-    });
-
-    container.style.opacity = '0';
-
-    if (currentView === 'today' || currentView === 'tomorrow') {
-        container.innerHTML = `
-            <section id="forecast-view" class="flex-1 flex-grow min-w-[360px] max-w-full h-[220px] flex items-center justify-center bg-[#1e1e20]/30 rounded-[2.5rem] border border-white/5">
-                <span class="text-xs text-gray-500 text-[var(--text-light)] animate-pulse font-medium tracking-wider uppercase">Ładowanie prognozy...</span>
-            </section>
-            <section id="air-quality-view" class="flex-1 flex-grow min-w-[360px] max-w-full h-[220px] hidden opacity-0 transition-all duration-500"></section>
-        `;
-    }
-
-    setTimeout(async () => {
-        if (currentView === 'today' || currentView === 'tomorrow') {
-            if (currentView === 'today') {
-                await renderHourlyView(false);
-            } else {
-                await renderHourlyView(true);
-            }
-        } else {
-            await initWeather();
-        }
-        container.style.opacity = '1';
-    }, 300);
-}
-
-document.addEventListener('DOMContentLoaded', async () => {
-
-    const savedTheme = localStorage.getItem('theme') || 'dark';
-    const themeCheckbox = document.getElementById('theme-switch-input');
-
-    if (savedTheme === 'light') {
-        document.body.classList.remove('light-theme'); // ZMIANA: usuń jasny, daj ciemny
-        if (themeCheckbox) themeCheckbox.checked = false;
-    } else {
-        document.body.classList.add('light-theme');    // ZMIANA: dodaj jasny, usuń ciemny
-        if (themeCheckbox) themeCheckbox.checked = true;
-    }
-
-    // Inicjalizacja dzwonka
-    if (typeof updateBellColor === 'function') updateBellColor();
-
-    // --- NOWY KOD: Obsługa kliknięcia w dzwonek ---
-    const bell = document.getElementById('notificationBell');
-    if (bell) {
-        bell.addEventListener('click', () => {
-            // Tutaj wstaw wywołanie funkcji otwierającej Twój panel powiadomień
-            // np. toggleNotificationPanel(); 
-
-            // Resetuje dzwonek (zdejmuje 'data-has-notif' i zeruje animację)
-            if (typeof resetNotificationBell === 'function') {
-                resetNotificationBell();
-            }
-        });
-    }
-    // ---------------------------------------------
-
-    searchInput = document.getElementById('city-input');
-    resultsContainer = document.getElementById('search-results');
-
-    if (searchInput) {
-        searchInput.addEventListener('input', handleSearch);
-        searchInput.addEventListener('focus', showInitialResults);
-    }
-
-    await loadFromFirebase();
-
-    try {
-        console.log("Próba pobrania lokalizacji GPS...");
-        const coords = await getUserLocation();
-        LAT = coords.lat;
-        LON = coords.lon;
-        console.log("Pobrano dokładną lokalizację z urządzenia.");
-    } catch (error) {
-        console.warn("Błąd GPS, sprawdzam zapisane lokalizacje...");
-
-        if (savedLocations && savedLocations.length > 0) {
-            const home = savedLocations[0];
-            LAT = parseFloat(home.lat);
-            LON = parseFloat(home.lng);
-            console.log(`Załadowano miasto z Firebase: ${home.name}`);
-        } else {
-            console.log("Brak GPS i zapisanych miast, używam domyślnej Warszawy.");
-        }
-    }
-
-    await updateLocationName(LAT, LON);
     if (typeof setupNavigation === 'function') setupNavigation();
-
-    await initWeather();
-    preloadSidebarData();
 });
-
 
 async function initWeather() {
-    const container = document.querySelector('.days-weather');
+    // ZMIANA: Renderujemy do wnętrza #forecast-view, aby zachować strukturę HTML
+    const container = document.getElementById('forecast-view');
     if (!container) return;
 
-    // Przekazujemy globalne zmienne lokalizacji jako argumenty do nowego modułu API
     const weatherData = await fetchHybridWeatherData(LAT, LON);
     if (!weatherData || weatherData.length === 0) {
         container.innerHTML = '<p class="text-[var(--text-primary)] text-center w-full">Problem z połączeniem API.</p>';
@@ -509,17 +455,18 @@ async function initWeather() {
     }
 
     const fragment = document.createDocumentFragment();
+    // Czyścimy tylko prognozę, nie ruszając jakości powietrza!
     container.innerHTML = '';
 
+    // Przywracamy klasę siatki/flexa dla klocków, jeśli wcześniej była zmieniona
+    container.className = "flex-1 flex-grow min-w-[360px] max-w-full flex gap-4 overflow-x-auto lg:overflow-x-visible xl:overflow-x-auto";
+
     weatherData.forEach((data, index) => {
-        // MAPOWANIE IKONY W LOCIE
         const iconKey = mapWMOToIcon(data.weatherCode, data.isDay);
         const iconUrl = weatherIcons[iconKey];
 
         const block = document.createElement('div');
         block.className = `day-weather seven-days-block ${index === 0 ? 'active-block' : 'flex items-center flex-col justify-around'}`;
-
-        // 🌟 POPRAWKA: Przekazujemy 'currentUnit' do każdego wywołania convertTemp
         block.innerHTML = `
             <div class="active-content flex-col w-full h-full overflow-hidden">
                 <div class="flex items-center justify-between w-full bg-[#9dd1e2]/60 py-2 px-5 text-[16px] font-semibold text-black">
@@ -578,39 +525,68 @@ async function initWeather() {
         const legacyTomorrow = { ...weatherData[1], icon: mapWMOToIcon(weatherData[1].weatherCode, weatherData[1].isDay) };
         triggerConsoleNotifications(legacyToday, legacyTomorrow);
     }
-
-    // Zbindowane funkcje przekazujące aktualne wartości stanowe
-    const boundFetchHourlyData = () => fetchHourlyData(LAT, LON);
-    const boundConvertTemp = (temp) => convertTemp(temp, currentUnit); // 🌟 POPRAWKA
-
-    await renderHourlyView(
-        false,
-        boundFetchHourlyData,
-        mapWMOToIcon,
-        weatherIcons,
-        boundConvertTemp, // 🌟 POPRAWKA: Przekazujemy funkcję pamiętającą o jednostce
-        setupScrollLogic,
-        LAT,
-        LON
-    );
 }
 
+
 document.addEventListener('DOMContentLoaded', () => {
+    if (typeof updateBellColor === 'function') updateBellColor();
+
+    const bell = document.getElementById('notificationBell');
+    if (bell) {
+        bell.addEventListener('click', () => {
+            if (typeof resetNotificationBell === 'function') {
+                resetNotificationBell();
+            }
+        });
+    }
+
+    // Pobieramy przyciski nawigacji
     const todayBtn = document.getElementById('nav-today');
     const tomorrowBtn = document.getElementById('nav-tomorrow');
+    const nextDaysBtn = document.getElementById('nav-next-days');
 
     const boundFetchHourlyData = () => fetchHourlyData(LAT, LON);
-    const boundConvertTemp = (temp) => convertTemp(temp, currentUnit); // 🌟 POPRAWKA
+    const boundConvertTemp = (temp) => convertTemp(temp, currentUnit);
 
     todayBtn?.addEventListener('click', async () => {
+        currentView = 'today';
         setActiveNavTab(todayBtn);
         await renderHourlyView(false, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
     });
 
     tomorrowBtn?.addEventListener('click', async () => {
+        currentView = 'tomorrow';
         setActiveNavTab(tomorrowBtn);
         await renderHourlyView(true, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
     });
+
+    nextDaysBtn?.addEventListener('click', async () => {
+        currentView = 'next 7 days';
+        setActiveNavTab(nextDaysBtn);
+        await initWeather();
+    });
+
+    searchInput = document.getElementById('city-input');
+    resultsContainer = document.getElementById('search-results');
+
+    if (searchInput) {
+        searchInput.addEventListener('input', handleSearch);
+        searchInput.addEventListener('focus', showInitialResults);
+    }
+
+    const logoutBtn = document.querySelector('aside .ph-sign-out')?.parentElement;
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            logout();
+        });
+    }
+
+    document.querySelector('.user-icon')?.addEventListener('click', () => {
+        if (!auth.currentUser) login();
+    });
+
+    if (typeof setupNavigation === 'function') setupNavigation();
 });
 
 function setActiveNavTab(activeTarget) {
@@ -622,6 +598,27 @@ function setActiveNavTab(activeTarget) {
         }
     });
 }
+
+async function updateActiveView() {
+    const todayBtn = document.getElementById('nav-today');
+    const tomorrowBtn = document.getElementById('nav-tomorrow');
+    const nextDaysBtn = document.getElementById('nav-next-days');
+
+    const boundFetchHourlyData = () => fetchHourlyData(LAT, LON);
+    const boundConvertTemp = (temp) => convertTemp(temp, currentUnit);
+
+    if (currentView === 'today') {
+        setActiveNavTab(todayBtn);
+        await renderHourlyView(false, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+    } else if (currentView === 'tomorrow') {
+        setActiveNavTab(tomorrowBtn);
+        await renderHourlyView(true, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+    } else {
+        setActiveNavTab(nextDaysBtn);
+        await initWeather();
+    }
+}
+window.updateActiveView = updateActiveView;
 
 // --- GLOBAL LOCK TO PREVENT DOUBLE LOGGING ---
 if (window.skycastLogRendered === undefined) {
@@ -657,7 +654,6 @@ const SkyCastDatabase = {
     },
     priorities: { CRITICAL: 0, HIGH_ALERT: 1, WARNING: 2, INFO: 3, NEWS: 4 },
 
-    // DOSTOSOWANE POD MOTYWY: Wykorzystanie zmiennych CSS oraz dynamicznych półprzezroczystych teł z blurami
     styles: {
         toastPopup: {
             position: "relative",
@@ -797,8 +793,6 @@ const SkyCastDatabase = {
     async fetchExternalAlerts(lat, lon) {
         const targetLat = lat || LAT;
         const targetLon = lon || LON;
-
-        // --- ŹRÓDŁO 1: REGIONALNE MODELE POGODOWE (Twoje obecne API) ---
         try {
             const response = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${targetLat}&longitude=${targetLon}&models=gem_regional&current=temperature_2m&timezone=auto`);
             if (response.ok) {
@@ -814,14 +808,12 @@ const SkyCastDatabase = {
             }
         } catch (e) { console.error("Błąd Open-Meteo Forecast:", e); }
 
-        // --- ŹRÓDŁO 2: JAKOŚĆ POWIETRZA I SMOG (Nowe API Środowiskowe) ---
         try {
             const aqResponse = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${targetLat}&longitude=${targetLon}&current=pm10,pm2_5`);
             if (aqResponse.ok) {
                 const aqData = await aqResponse.json();
                 if (aqData && aqData.current) {
                     const pm25 = aqData.current.pm2_5;
-                    // Jeśli norma pyłów PM2.5 jest przekroczona (np. powyżej 25 µg/m³)
                     if (pm25 > 25 && typeof skycast !== 'undefined' && skycast.notify) {
                         skycast.notify(
                             "Poor Air Quality Warning",
@@ -833,17 +825,13 @@ const SkyCastDatabase = {
                 }
             }
         } catch (e) { console.error("Błąd Air Quality API:", e); }
-
-        // --- ŹRÓDŁO 3: ZEWNĘTRZNY PORTAL INFORMACYJNY (Wiadomości ze Świata) ---
         try {
-            // Pobieramy 2 najnowsze artykuły z otwartego portalu informacyjnego
             const newsResponse = await fetch('https://api.spaceflightnewsapi.net/v4/articles/?limit=2');
             if (newsResponse.ok) {
                 const newsData = await newsResponse.json();
                 if (newsData && newsData.results) {
                     newsData.results.forEach(article => {
                         if (typeof skycast !== 'undefined' && skycast.notify) {
-                            // Tytuł artykułu i krótki wycinek treści (max 140 znaków)
                             skycast.notify(
                                 article.title,
                                 article.summary.substring(0, 140) + "...",
@@ -929,8 +917,6 @@ const EventDispatcher = {
         this.initScrollObserver();
         this.buildBellUI();
         this.buildPanelUI();
-
-        // Podpięcie pod globalne eventy zmiany motywu w aplikacji w celu synchronizacji stylów inline GSAP
         document.getElementById('theme-checkbox')?.addEventListener('change', () => {
             setTimeout(() => this.syncThemeStyles(), 50);
         });
@@ -957,7 +943,6 @@ const EventDispatcher = {
         this.updateBadgeCount(false);
     },
 
-    // Dynamiczna synchronizacja obiektów zarządzanych przez JS w przypadku otwartego panelu podczas zmiany motywu
     syncThemeStyles() {
         const panel = document.getElementById('notification-center-panel');
         if (panel) {
@@ -1013,7 +998,6 @@ const EventDispatcher = {
         const container = document.getElementById('skycast-bell-container');
         if (!container) return;
 
-        // Definiujemy kolor dzwonka: text-zinc-700 dla jasnego motywu, text-white dla ciemnego (dark:)
         container.innerHTML = `
         <div id="bellWrapper" class="relative w-10 h-10 flex-shrink-0 flex items-center justify-center cursor-pointer">
             <div id="bellBg" class="absolute inset-0 bg-neutral-800/10 dark:bg-white/[0.02] border border-neutral-800/10 dark:border-white/[0.04] rounded-full transition-all duration-300 hover:bg-neutral-800/20 dark:hover:bg-white/[0.06] hover:scale-105"></div>
@@ -1152,7 +1136,7 @@ const EventDispatcher = {
 
         if (shouldOpen) {
             this.markAllAsRead();
-            this.syncThemeStyles(); // upewnij się, że kolory są zaktualizowane przed animacją wejścia
+            this.syncThemeStyles();
             gsap.killTweensOf(panel);
             gsap.set(panel, { visibility: "visible" });
 
@@ -1225,8 +1209,6 @@ const EventDispatcher = {
 
         const toast = document.createElement('div');
         toast.style.marginBottom = "14px";
-
-        // Zapewnienie aktualnych zmiennych motywu dla wstrzykiwanego popupu toastu
         gsap.set(toast, SkyCastDatabase.styles.toastPopup);
         toast.style.background = "var(--toast-bg)";
         toast.style.borderColor = "var(--toast-border)";
@@ -1481,7 +1463,6 @@ window.skycast = {
 
         EventDispatcher.pushToQueue({ title, desc, type, tag, priority: calculatedPriority, duration: dur });
 
-        // --- ZAPISUJEMY DO FIREBASE ---
         if (typeof saveNotificationsToFirebase === 'function') {
             saveNotificationsToFirebase(window.skycastManager.queue);
         }
@@ -1493,8 +1474,6 @@ window.skycast = {
 
     pushAlert: (alertPayload) => {
         EventDispatcher.pushToQueue(alertPayload);
-
-        // --- ZAPISUJEMY DO FIREBASE ---
         if (typeof saveNotificationsToFirebase === 'function') {
             saveNotificationsToFirebase(window.skycastManager.queue);
         }
@@ -1513,10 +1492,8 @@ window.skycast = {
         window.skycastManager.history = [];
         window.skycastManager.isProcessing = false;
         SkyCastSignalizer.executeStop();
-
-        // --- AKTUALIZUJEMY FIREBASE (czyścimy go) ---
         if (typeof saveNotificationsToFirebase === 'function') {
-            saveNotificationsToFirebase([]); // Wysyłamy pustą tablicę do Firebase
+            saveNotificationsToFirebase([]);
         }
 
         const bell = document.getElementById('notificationBell');
@@ -1545,8 +1522,6 @@ window.dzwon = async function () {
 function triggerConsoleNotifications(today, tomorrow) {
     if (window.skycastLogRendered) return;
     window.skycastLogRendered = true;
-
-    // Przekazanie danych do zaawansowanego analizatora pogody w celu wygenerowania bogatej listy alertów
     const activeWeatherAlerts = SkyCastDatabase.analyzeWeatherMetrics(today, tomorrow);
     SkyCastDatabase.fetchExternalAlerts(LAT, LON);
     activeWeatherAlerts.forEach(alert => EventDispatcher.pushToQueue(alert));
@@ -1671,9 +1646,6 @@ async function renderAirQuality() {
 
             const block = document.createElement('div');
             block.className = `day-weather seven-days-block ${index === 0 ? 'active-block' : 'flex items-center flex-col justify-around'}`;
-
-            // Dostosowanie klas: zamiana bg-[#9dd1e2]/60 na zmienne CSS lub klasy zależne od motywu, 
-            // a text-black / text-white na elastyczne klasy kontrolowane przez główny widok.
             block.innerHTML = `
                 <div class="active-content flex-col w-full h-full">
                     <div class="flex items-center justify-between w-full bg-[var(--active-blue-alpha,#9dd1e2/60)] py-2 px-5 text-[16px] font-semibold text-[var(--text-dark)]">
@@ -1739,9 +1711,6 @@ function getLottie() {
     return bellElement ? bellElement.dotLottie : null;
 }
 
-// ==========================================================================
-// AUTOMATYCZNY SYSTEM DIALOGU POWIADOMIEŃ SKYCAST
-// ==========================================================================
 window.dzwon = async function () {
     const bellComponent = document.getElementById('notificationBell');
     const popup = document.getElementById('skycast-notification');
@@ -1752,13 +1721,10 @@ window.dzwon = async function () {
     }
 
     if (popup.classList.contains('show')) return;
-
-    // Sprawdzenie, czy aktywny jest jasny motyw
     const isLightTheme = document.body.classList.contains('light-theme');
 
     try {
         if (bellComponent) {
-            // Jeśli tryb jasny: konwertujemy biały dzwonek na ciemnoszary (zinc-700) przy użyciu filtra CSS
             if (isLightTheme) {
                 bellComponent.style.filter = "invert(24%) sepia(13%) saturate(378%) hue-rotate(202deg) brightness(95%) contrast(89%)";
             } else {
@@ -1795,8 +1761,6 @@ window.dzwon = async function () {
                 } else {
                     bellComponent.removeAttribute('playing');
                 }
-
-                // Opcjonalnie: reset filtra po zakończeniu animacji (lub zachowanie spójności)
                 if (isLightTheme) {
                     bellComponent.style.filter = "invert(24%) sepia(13%) saturate(378%) hue-rotate(202deg) brightness(95%) contrast(89%)";
                 } else {
@@ -1847,6 +1811,7 @@ document.querySelector('#toggle-input').addEventListener('change', function (e) 
             } else {
                 await initWeather();
             }
+            await updateActiveView();
         }
         container.style.opacity = '1';
     }, 300);
@@ -1905,8 +1870,6 @@ function renderSidebarFromCache() {
         const description = data.weather[0].description;
         const lat = data.coord.lat;
         const lon = data.coord.lon;
-
-        // Użycie klas uniwersalnych i zmiennych CSS dla kart miast w sidebarze (np. bg-white/5 zamienione na dynamiczną klasę border/tła)
         htmlContent += `
             <div class="js-scroll-list-item-v2 city-card-compact flex items-center justify-between text-[var(--text-primary)] transition-all duration-500 ease-out group cursor-pointer hover:bg-white/5 dark:hover:bg-white/5 light:hover:bg-black/5 p-2 rounded-xl"
                  onclick="selectCity(${lat}, ${lon}, '${cityName.replace(/'/g, "\\'")}', '${cityId}')"
@@ -2033,9 +1996,6 @@ function setUnit(unit) {
 
     const config = unitConfigs[unit];
     elements.slider.style.transform = config.transform;
-
-    // Zamiast podmieniać text-gray-500 na text-white na sztywno,
-    // operujemy na klasach semantycznych przypisanych do motywów (odpowiedzialność w CSS)
     if (config.activeBtn && config.inactiveBtn) {
         config.activeBtn.classList.add('active-unit');
         config.activeBtn.classList.remove('inactive-unit');
@@ -2048,7 +2008,6 @@ function setUnit(unit) {
 
 async function refreshWeatherDisplay() {
     const container = document.querySelector('.days-weather');
-    // Wsparcie selektora dla obu wariantów klas aktywnych w menu dni
     const activeNavItem = document.querySelector('.days-nav .text-white, .days-nav .font-bold, .days-nav .active-nav-item');
     const activeNav = activeNavItem ? activeNavItem.innerText.toLowerCase() : '7 days';
 
@@ -2155,7 +2114,6 @@ function renderGoogleResults(predictions, isHistory = false) {
 
     if (isHistory) {
         const header = document.createElement('div');
-        // Dostosowanie nagłówka: dynamiczne kolory obramowania i tekstu (var)
         header.className = "px-6 py-2 text-[10px] font-bold text-[var(--text-light)] opacity-70 uppercase tracking-widest border-b border-[var(--text-light)]/10";
         header.innerText = "Ostatnio wyszukiwane";
         resultsContainer.appendChild(header);
@@ -2169,7 +2127,6 @@ function renderGoogleResults(predictions, isHistory = false) {
         const isSaved = isCitySaved(placeId);
 
         const div = document.createElement('div');
-        // Elastyczny hover dopasowany do jasnego i ciemnego tła list wyszukiwania
         div.className = "flex items-center justify-between px-6 py-3 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors group/item dark:border-[var(--text-light)]/5 text-[var(--text-primary)]";
 
         div.innerHTML = `
@@ -2220,8 +2177,11 @@ function renderGoogleResults(predictions, isHistory = false) {
 }
 
 async function selectCity(lat, lng, name, id) {
+    // Przypisujemy do zmiennych modułu oraz globalnie do window dla wykresu
     LAT = parseFloat(lat);
     LON = parseFloat(lng);
+    window.LAT = LAT;
+    window.LON = LON;
 
     await updateLocationName(LAT, LON);
 
@@ -2246,8 +2206,12 @@ async function selectCity(lat, lng, name, id) {
     weatherCache = null;
     window.weatherCache = null;
     aqiCache = null;
-
-    await updateActiveView();
+    hourlyCache = null;
+    if (currentView === 'next 7 days') {
+        await initWeather();
+    } else {
+        await updateActiveView();
+    }
 
     if (typeof window.updateWeatherChart === 'function') {
         await window.updateWeatherChart();
@@ -2417,12 +2381,12 @@ function mapGcpWeatherToLottie(condition, isDay = 1) {
         return 'snow';
     }
 
-    // 6. Mgła i ograniczenie widoczności (Mist, Smoke, Haze, Fog)
+    // 6. Fog and visibility restrictions (Mist, Smoke, Haze, Fog)
     if (cond.includes('mist') || cond.includes('smoke') || cond.includes('haze') || cond.includes('dust') || cond.includes('fog')) {
         return isDay ? 'fogSun' : 'fog';
     }
 
-    // Awaryjny powrót
+    // if nothing over isn't working choose between sunny if it's day otherwise pick clearNight
     return isDay ? 'sunny' : 'clearNight';
 }
 
@@ -2457,8 +2421,6 @@ async function initGlobalCitiesWeather() {
             let lottieSrc = weatherIcons[iconKey] || weatherIcons['sunny'];
 
             const temperature = typeof convertTemp === 'function' ? convertTemp(rawTemp) : Math.round(rawTemp);
-
-            // Zmiana klas na elastyczne zmienne CSS – pełna spójność z light-theme
             const cityCardHTML = `
                 <div class="js-scroll-list-item city bg-[var(--card-bg)] w-full p-6 rounded-[2rem] flex justify-between items-center text-[var(--text-primary)] cursor-pointer hover:bg-[var(--card-hover)] transition-colors"
                     onclick="handleGlobalCityClick(${cityConfig.lat}, ${cityConfig.lon}, '${cityConfig.name}', '${cityConfig.desc}')">
@@ -2541,7 +2503,6 @@ async function displaySkyCastNotifications(today, tomorrow) {
         randomTrivia = "Czy wiesz, że kropla deszczu spada z prędkością około 22-30 km/h?";
     }
 
-    // Dynamiczny dobór koloru tekstu w konsoli (żeby ciekawostka nie zniknęła na białym tle DevTools)
     const isLightTheme = document.body.classList.contains('light-theme');
     const consoleTextPrimary = isLightTheme ? "color: #1f2937;" : "color: #ffffff;";
 
@@ -2576,16 +2537,12 @@ async function displaySkyCastNotifications(today, tomorrow) {
 
 function safeSetFrame(player, frame) {
     if (!player) return;
-
-    // Najważniejsza metoda dla dotlottie-wc to setFrame
     if (typeof player.setFrame === 'function') {
         player.setFrame(frame);
     }
-    // Jeśli nie ma setFrame, próbujemy goToAndStop (dla kompatybilności z lottie-web)
     else if (typeof player.goToAndStop === 'function') {
         player.goToAndStop(frame, true);
     }
-    // Jeśli biblioteka nie pozwala na skakanie po klatkach, po prostu pauzujemy
     else if (typeof player.pause === 'function') {
         player.pause();
     }
@@ -2617,15 +2574,11 @@ function updateBellColor() {
         if (hasNotifications) {
             bell.setAttribute('data-has-notif', 'true');
             if (typeof player.pause === 'function') player.pause();
-
-            // ZAMIANA: Używamy pomocnika zamiast seek
             safeSetFrame(player, 50);
         }
         else {
             bell.removeAttribute('data-has-notif');
             if (typeof player.pause === 'function') player.pause();
-
-            // ZAMIANA: Używamy pomocnika zamiast seek
             safeSetFrame(player, 0);
         }
     };
@@ -2654,8 +2607,6 @@ function triggerNewNotificationAnimation() {
 
     if (typeof player.setLoop === 'function') player.setLoop(false);
     else player.loop = false;
-
-    // ZAMIANA: Używamy pomocnika zamiast seek
     safeSetFrame(player, 0);
 
     if (typeof player.play === 'function') {
@@ -2667,10 +2618,7 @@ function triggerNewNotificationAnimation() {
 
             if (currentFrame >= LIMIT_FRAME) {
                 if (typeof player.pause === 'function') player.pause();
-
-                // ZAMIANA: Używamy pomocnika zamiast seek
                 safeSetFrame(player, LIMIT_FRAME);
-
                 clearInterval(monitor);
             }
         }, 30);
@@ -2679,11 +2627,9 @@ function triggerNewNotificationAnimation() {
     }
 }
 
-// Funkcja pomocnicza do zapisu wybranego motywu w Firebase Firestore
 async function saveThemeToFirebase(themeName) {
     if (auth.currentUser) {
         try {
-            // Zakładam, że instancja bazy 'db' jest już zdefiniowana wyżej w pliku main.js
             const userDocRef = doc(db, "users", auth.currentUser.uid);
             await setDoc(userDocRef, { theme: themeName }, { merge: true });
             console.log(`💾 Zsynchronizowano motyw [${themeName}] z Firebase.`);
@@ -2693,20 +2639,11 @@ async function saveThemeToFirebase(themeName) {
     }
 }
 
-// ==========================================
-// INICJALIZACJA STRONY I MOTYWU
-// ==========================================
-
 document.addEventListener('DOMContentLoaded', async () => {
     const bodyElement = document.body;
-
-    // Obsługuje oba ID z Twojego kodu HTML
     const themeToggle = document.getElementById('theme-toggle') || document.getElementById('theme-switch-input');
 
-    // Klucz 'app-theme' z Twojego oryginalnego kodu
     const savedTheme = localStorage.getItem('app-theme') || 'dark';
-
-    // 1. Natychmiastowe ładowanie motywu z localStorage (zapobiega resetom przy F5)
     if (savedTheme === 'light') {
         bodyElement.classList.add('light-theme');
         if (themeToggle) themeToggle.checked = false;
@@ -2714,8 +2651,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         bodyElement.classList.remove('light-theme');
         if (themeToggle) themeToggle.checked = true;
     }
-
-    // Czekamy na definicję komponentu i bezpiecznie aktualizujemy dzwonek (Naprawia F5)
     if (window.customElements && customElements.whenDefined) {
         customElements.whenDefined('dotlottie-wc').then(() => {
             updateBellColor();
@@ -2724,7 +2659,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         updateBellColor();
     }
 
-    // 2. Obsługa zmiany motywu przy przełączniku z integracją Firebase i localStorage
     if (themeToggle) {
         themeToggle.addEventListener('change', async () => {
             let activeTheme = 'dark';
@@ -2735,19 +2669,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 bodyElement.classList.remove('light-theme');
                 activeTheme = 'dark';
             }
-
-            // Zapis lokalny
             localStorage.setItem('app-theme', activeTheme);
-
-            // Zapis w Firebase Firestore
             await saveThemeToFirebase(activeTheme);
-
-            // Bezpieczna zmiana SRC i klatki dzwonka
             updateBellColor();
         });
     }
-
-    // 3. Pełny cykl startowy Twojej aplikacji (Wyszukiwarka, Firebase, GPS)
     searchInput = document.getElementById('city-input');
     resultsContainer = document.getElementById('search-results');
 
@@ -2783,7 +2709,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (typeof preloadSidebarData === 'function') preloadSidebarData();
 });
 
-// Obsługa kliknięć poza wyszukiwarką miast
 document.addEventListener('click', (e) => {
     const inputEl = document.getElementById('city-input');
     const resultsEl = document.getElementById('search-results');
@@ -2797,7 +2722,6 @@ document.addEventListener('click', (e) => {
     }
 });
 
-// Wystawienie funkcji do zasięgu globalnego
 window.selectCity = selectCity;
 window.removeCity = removeCity;
 window.setUnit = setUnit;
@@ -2805,21 +2729,15 @@ window.setUnit = setUnit;
 window.startBell = function () {
     const bell = document.getElementById('notificationBell');
     if (!bell) return;
-
-    // Pobieramy instancję playera
     const player = bell.dotLottie || bell;
-
-    // 1. Wymuszamy wyłączenie pętli
     if (typeof player.setLoop === 'function') {
         player.setLoop(false);
     } else {
-        player.loop = false; // Alternatywny sposób dla niektórych wersji
+        player.loop = false;
     }
 
-    // 2. Restartujemy animację
     if (typeof player.seek === 'function') player.seek(0);
 
-    // 3. Uruchamiamy
     if (typeof player.play === 'function') {
         player.play();
         console.log("🔔 Animacja uruchomiona (tylko raz).");
@@ -2830,8 +2748,6 @@ window.stopBell = function () {
     const bell = document.getElementById('notificationBell');
     if (!bell) return;
     const player = bell.dotLottie || bell;
-
-    // Tylko pauza, nie usuwamy ikony/atrybutów, które powodowały znikanie
     if (typeof player.pause === 'function') {
         player.pause();
     }
@@ -2847,19 +2763,13 @@ window.stopBell = function () {
 async function resetNotificationBell() {
     const bell = document.getElementById('notificationBell');
     if (!bell) return;
-
-    // 1. Reset wizualny
     bell.removeAttribute('data-has-notif');
     const player = bell.dotLottie || bell;
     safeSetFrame(player, 0);
     if (typeof player.pause === 'function') player.pause();
-
-    // 2. CZYŚCIMY KOLEJKĘ (Oznaczamy jako przeczytane)
     if (window.skycastManager) {
-        window.skycastManager.queue = []; // Czyścimy lokalnie
+        window.skycastManager.queue = [];
     }
-
-    // 3. Zapisujemy pustą kolejkę do Firebase (tak, to kluczowe!)
     await saveNotificationsToFirebase([]);
 
     console.log("🔔 Powiadomienia przejrzane i zsynchronizowane jako przeczytane.");
@@ -2868,6 +2778,10 @@ async function resetNotificationBell() {
 async function saveNotificationsToFirebase(notifications) {
     if (!auth.currentUser) {
         console.warn("⚠️ Próba zapisu powiadomień, ale użytkownik nie jest zalogowany.");
+        return;
+    }
+    if ((!notifications || notifications.length === 0) && !isAppInitialized) {
+        console.log("⏳ [Powiadomienia] Blokada nadpisania chmury pustą tablicą podczas startu aplikacji.");
         return;
     }
 
@@ -2884,10 +2798,8 @@ async function saveNotificationsToFirebase(notifications) {
         console.error("❌ BŁĄD ZAPISU powiadomień w Firebase:", error);
     }
 }
-
-// Pobieranie powiadomień z Firebase
 async function loadNotificationsFromFirebase() {
-    if (!auth.currentUser) return; // Tylko jeśli zalogowany
+    if (!auth.currentUser) return;
 
     try {
         const userRef = doc(db, "users", auth.currentUser.uid);
@@ -2895,11 +2807,8 @@ async function loadNotificationsFromFirebase() {
 
         if (docSnap.exists() && docSnap.data().notifications) {
             const savedNotifs = docSnap.data().notifications;
-
-            // Aktualizujemy lokalny obiekt skycastManager
             if (window.skycastManager) {
                 window.skycastManager.queue = savedNotifs;
-                // Opcjonalnie odśwież UI
                 updateBellColor();
             }
             console.log("📥 Powiadomienia załadowane z chmury.");
