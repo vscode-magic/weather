@@ -22,39 +22,41 @@
   </script>
   <script src="https://accounts.google.com/gsi/client" onload="onGoogleSdkLoad()" async defer></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-    <script type="module" src="js/main.js" defer></script>
-    <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDJfAmnRHf7MsL8G0DMkNROziR2oSkBhV0&libraries=places" async defer></script>
-  </head>
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script type="module" src="js/main.js" defer></script>
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDJfAmnRHf7MsL8G0DMkNROziR2oSkBhV0&libraries=places"
+    async defer></script>
+</head>
 
 <body class="overflow-hidden bg-[#0d1117]">
-  <div class="flex flex-col h-screen w-full transition-colors duration-500" style="background-color: var(--bg-main);">
-    <div id="sidebar-overlay" class="fixed inset-0 backdrop-blur-sm z-[3000] hidden opacity-0 transition-all duration-500"
-      style="background-color: var(--bg-overlay);">
+  <div class="flex flex-col h-screen w-full transition-colors duration-500 bg-[var(--bg-main)]">
+    <div id="sidebar-overlay"
+      class="fixed inset-0 backdrop-blur-sm z-[3000] hidden opacity-0 transition-all duration-500 bg-[var(--bg-overlay)]">
     </div>
-  
+
     <aside id="main-sidebar"
-      class="fixed top-0 left-0 h-full w-[500px] border-r z-[3500] -translate-x-full ease-[cubic-bezier(0.4,0,0.2,1)] p-8 pt-24 flex flex-col font-['Outfit']"
-      style="background-color: var(--bg-sidebar); border-color: var(--glass-border); box-shadow: var(--mac-shadow); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); transition: var(--theme-transition), transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);">
-  
+      class="fixed top-0 left-0 h-full w-[500px] border-r z-[3500] -translate-x-full ease-[cubic-bezier(0.4,0,0.2,1)] p-8 pt-24 flex flex-col font-['Outfit'] bg-[var(--bg-sidebar)] border-[var(--glass-border)] shadow-[var(--mac-shadow)] backdrop-blur-[var(--glass-blur)] transition-[var(--theme-transition),_transform_0.5s_cubic-bezier(0.4,0,0.2,1)]">
+
       <div class="flex items-center gap-4 mb-12 px-2">
         <div
           class="w-12 h-12 bg-gradient-to-br from-[#00adef] to-[#0078d4] rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/20">
           <i class="ph ph-cloud-sun text-white text-2xl"></i>
         </div>
         <div class="flex flex-col">
-          <span class="text-xl font-bold tracking-tight font-['Sora'] transition-colors duration-300"
-            style="color: var(--text-primary);">SkyCast</span>
-          <span class="text-[10px] font-bold uppercase tracking-[0.2em] transition-colors duration-300"
-            style="color: var(--text-light);">Version 2.0</span>
+          <span
+            class="text-xl font-bold tracking-tight font-['Sora'] transition-colors duration-300 text-[var(--text-primary)]">SkyCast</span>
+          <span
+            class="text-[10px] font-bold uppercase tracking-[0.2em] transition-colors duration-300 text-[var(--text-light)]">Version
+            2.0</span>
         </div>
       </div>
-  
+
       <div class="mb-6 px-2">
-        <h3 class="uppercase text-[10px] font-black tracking-[0.15em] mb-4 transition-colors duration-300"
-          style="color: var(--text-light);">Saved Locations</h3>
+        <h3
+          class="uppercase text-[10px] font-black tracking-[0.15em] mb-4 transition-colors duration-300 text-[var(--text-light)]">
+          Saved Locations</h3>
         <section class="scroll-cities-v2 w-full overflow-x-hidden">
           <div class="js-scroll-list-v2 outline-none rounded-[2rem]">
             <div class="js-scroll-content-v2 space-y-4 px-1">
@@ -62,39 +64,37 @@
           </div>
         </section>
       </div>
-  
+
       <div class="mb-10">
-        <h3 class="uppercase text-[10px] font-black tracking-[0.15em] mb-5 px-2 transition-colors duration-300"
-          style="color: var(--text-light);">System</h3>
+        <h3
+          class="uppercase text-[10px] font-black tracking-[0.15em] mb-5 px-2 transition-colors duration-300 text-[var(--text-light)]">
+          System</h3>
         <div class="space-y-1">
-          <div class="flex items-center justify-between p-3 px-4 rounded-3xl transition-all group duration-300"
-            style="background-color: transparent;" onmouseenter="this.style.backgroundColor='var(--bg-system-row-hover)'"
-            onmouseleave="this.style.backgroundColor='transparent'">
+          <div
+            class="flex items-center justify-between p-3 px-4 rounded-3xl transition-all group duration-300 bg-transparent hover:bg-[var(--bg-system-row-hover)]">
             <div class="flex items-center gap-4">
-              <i class="ph ph-thermometer text-xl group-hover:text-[#bde0fe] transition-colors duration-300"
-                style="color: var(--text-icon);"></i>
-              <span class="text-sm font-medium transition-colors duration-300"
-                style="color: var(--text-muted);">Jednostka</span>
+              <i
+                class="ph ph-thermometer text-xl group-hover:text-[#bde0fe] transition-colors duration-300 text-[var(--text-icon)]"></i>
+              <span class="text-sm font-medium transition-colors duration-300 text-[var(--text-muted)]">Jednostka</span>
             </div>
-  
-            <div class="relative flex p-1 rounded-[14px] border w-[90px] h-[36px] isolate transition-all duration-300"
-              style="background-color: var(--bg-unit-container); border-color: var(--glass-border);">
+
+            <div
+              class="relative flex p-1 rounded-[14px] border w-[90px] h-[36px] isolate transition-all duration-300 bg-[var(--bg-unit-container)] border-[var(--glass-border)]">
               <div id="unit-slider"
-                class="absolute top-1 left-1 bottom-1 w-[41px] rounded-[11px] transition-all duration-300 ease-[cubic-bezier(0.25,0.1,0.25,1)] z-0"
-                style="background-color: var(--bg-unit-slider); box-shadow: var(--mac-shadow);">
+                class="absolute top-1 left-1 bottom-1 w-[41px] rounded-[11px] transition-all duration-300 ease-[cubic-bezier(0.25,0.1,0.25,1)] z-0 bg-[var(--bg-unit-slider)] shadow-[var(--mac-shadow)]">
               </div>
-  
+
               <button onclick="setUnit('C')"
-                class="relative z-10 flex-1 text-[11px] font-black transition-colors duration-300"
-                style="color: var(--text-primary);" id="btn-c">°C</button>
+                class="relative z-10 flex-1 text-[11px] font-black transition-colors duration-300 text-[var(--text-primary)]"
+                id="btn-c">°C</button>
               <button onclick="setUnit('F')"
-                class="relative z-10 flex-1 text-[11px] font-black transition-colors duration-300"
-                style="color: var(--text-light);" id="btn-f">°F</button>
+                class="relative z-10 flex-1 text-[11px] font-black transition-colors duration-300 text-[var(--text-light)]"
+                id="btn-f">°F</button>
             </div>
           </div>
         </div>
       </div>
-  
+
       <div class="mt-auto">
         <div
           class="bg-gradient-to-br from-[#0078d4] to-[#005a9e] p-6 rounded-[2rem] text-white relative overflow-hidden group cursor-pointer shadow-2xl shadow-blue-900/20 border border-white/10">
@@ -109,7 +109,7 @@
           <i
             class="ph ph-airplane-tilt absolute -right-4 -bottom-4 text-7xl opacity-20 group-hover:scale-110 group-hover:-rotate-12 transition-all duration-700"></i>
         </div>
-  
+
         <div
           class="flex items-center gap-3 mt-8 p-4 text-gray-500 hover:text-red-400 cursor-pointer transition-all hover:bg-red-400/5 rounded-[1.5rem] font-bold text-sm">
           <i class="ph ph-sign-out text-xl"></i>
@@ -117,15 +117,14 @@
         </div>
       </div>
     </aside>
-  
+
     <header class="flex items-center w-full p-4 flex-shrink-0 z-[9999]">
       <div class="flex items-center gap-3 w-[35%] h-10 flex-shrink-0">
         <label for="menu-toggle"
-          class="fixed top-4 left-4 w-10 h-10 rounded-full flex-shrink-0 flex items-center justify-center cursor-pointer z-[9999] shadow-lg border"
-          style="background-color: var(--bg-header-element); border-color: var(--glass-border); transition: var(--theme-transition);">
-  
+          class="fixed top-4 left-4 w-10 h-10 rounded-full flex-shrink-0 flex items-center justify-center cursor-pointer z-[9999] shadow-lg border bg-[var(--bg-header-element)] border-[var(--glass-border)] transition-[var(--theme-transition)]">
+
           <input type="checkbox" id="menu-toggle" class="hidden">
-  
+
           <div class="win-hamburger">
             <div class="pane"></div>
             <div class="pane"></div>
@@ -137,40 +136,38 @@
         <div id="skycast-bell-container"></div>
         <div id="skycast-panel-container"></div>
         <div id="skycast-toast-container" class="fixed top-6 right-6 z-[100000] pointer-events-none"></div>
-  
+
         <div
-          class="text-container ml-2 overflow-hidden text-s flex items-center justify-center gap-3 transition-colors duration-300"
-          style="color: var(--text-primary);">
-          <img src="https://img.icons8.com/ios-filled/50/ffffff/marker.png" alt="" class="h-5 w-5 opacity-70 transition-all duration-300 theme-icon-invert">
+          class="text-container ml-2 overflow-hidden text-s flex items-center justify-center gap-3 transition-colors duration-300 text-[var(--text-primary)]">
+          <img src="https://img.icons8.com/ios-filled/50/ffffff/marker.png" alt=""
+            class="h-5 w-5 opacity-70 transition-all duration-300 theme-icon-invert">
           <div class="whitespace-nowrap">
             <span id="city-name" class="font-medium">Seattle,&ensp;</span>
-            <span id="country-name" class="transition-colors duration-300"
-              style="color: var(--text-light);">Australia</span>
+            <span id="country-name" class="transition-colors duration-300 text-[var(--text-light)]">Australia</span>
           </div>
         </div>
       </div>
-  
+
       <div class="relative w-[40%]">
-        <div class="group flex items-center w-full h-11 rounded-full px-4 gap-3 cursor-pointer border"
-          style="background-color: var(--bg-header-element); border-color: var(--glass-border); transition: var(--theme-transition), width 0.5s cubic-bezier(0.18,0.89,0.32,1.28);">
-        <img src="assets/images/search-interface-symbol.png" alt="search" class="w-5 h-5 ml-4 transition-transform duration-500 group-hover:scale-110 theme-icon-invert">
-  
+        <div
+          class="group flex items-center w-full h-11 rounded-full px-4 gap-3 cursor-pointer border bg-[var(--bg-header-element)] border-[var(--glass-border)] transition-[var(--theme-transition),_width_0.5s_cubic-bezier(0.18,0.89,0.32,1.28)]">
+          <img src="assets/images/search-interface-symbol.png" alt="search"
+            class="w-5 h-5 ml-4 transition-transform duration-500 group-hover:scale-110 theme-icon-invert">
+
           <input type="text" id="city-input" placeholder="Search..."
-            class="bg-transparent border-none outline-none w-full h-full text-[16px] transition-colors duration-300"
-            style="color: var(--text-primary);">
-  
+            class="bg-transparent border-none outline-none w-full h-full text-[16px] transition-colors duration-300 text-[var(--text-primary)]">
+
           <button onclick="forceGPS()" title="Użyj mojej lokalizacji (omija VPN)"
             class="p-2 hover:bg-white/10 rounded-full transition-colors flex items-center justify-center mr-2">
-            <i class="ph ph-crosshair text-xl transition-colors duration-300" style="color: var(--text-icon);"></i>
+            <i class="ph ph-crosshair text-xl transition-colors duration-300 text-[var(--text-icon)]"></i>
           </button>
         </div>
-  
+
         <div id="search-results"
-          class="hidden absolute top-12 left-0 w-full backdrop-blur-md rounded-2xl mt-2 py-2 overflow-y-auto max-h-[400px] z-50 border shadow-2xl custom-scrollbar"
-          style="background-color: var(--bg-search-results); border-color: var(--glass-border);">
+          class="hidden absolute top-12 left-0 w-full backdrop-blur-md rounded-2xl mt-2 py-2 overflow-y-auto max-h-[400px] z-50 border shadow-2xl custom-scrollbar bg-[var(--bg-search-results)] border-[var(--glass-border)]">
         </div>
       </div>
-  
+
       <div class="flex items-center gap-3 ml-auto z-10">
         <div class="block theme-block">
           <label class="theme-switch">
@@ -216,189 +213,170 @@
         </div>
       </div>
     </header>
+    <div class="flex w-full flex-1 min-h-0 relative overflow-hidden">
 
-<div class="flex w-full flex-1 min-h-0 relative overflow-hidden">
+      <main id="main-content"
+        class="w-[75%] flex flex-col h-full transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]">
 
-  <main id="main-content"
-    class="w-[75%] flex flex-col h-full transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]">
-
-    <section class="show-days air-quality-container p-4 flex items-center justify-between h-12 mt-4 flex-shrink-0">
-      <div class="days-nav gap-8 flex">
-        <span id="nav-today" class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300"
-          style="color: var(--text-nav-inactive);">Today</span>
-        <span id="nav-tomorrow" class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300"
-          style="color: var(--text-nav-inactive);">Tomorrow</span>
-        <span id="nav-next-days" class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300"
-          style="color: var(--text-primary);">Next 7 days</span>
-      </div>
-      <div class="air-quality-days">
-        <input type="checkbox" id="toggle-input">
-
-        <label for="toggle-input" class="toggle-container">
-          <div class="slider"></div>
-          <div class="toggle-label label-forecast">Forecast</div>
-          <div class="toggle-label label-air-quality">Air quality</div>
-        </label>
-      </div>
-    </section>
-    <section class="days-weather w-full flex gap-4 overflow-x-auto lg:overflow-x-visible xl:overflow-x-auto">
-      <section id="forecast-view" class="flex-1 flex-grow min-w-[360px] max-w-full"></section>
-      <section id="air-quality-view"
-        class="flex-1 flex-grow min-w-[360px] max-w-full hidden opacity-0 transition-all duration-500">
-      </section>
-    </section>
-
-    <section class="gloabal-map p-4 flex-1 flex flex-col min-h-0">
-      <div class="navigation w-full flex items-center justify-between flex-shrink-0 transition-colors duration-300"
-        style="color: var(--text-primary);">
-        <span>Global map</span>
-        <button id="wide-mode-button"
-          class="wide-mode-button flex items-center justify-center gap-3 font-extralight rounded-full px-4 h-11 text-[16px] whitespace-nowrap hover:scale-105 transition-all ease-in-out duration-300"
-          style="background-color: var(--bg-card); color: var(--text-primary); border: 1px solid var(--glass-border); box-shadow: var(--mac-shadow);">
-
-          <span id="wide-button-text">View wide</span>
-
-          <div class="stars-icon w-20 h-20 flex-shrink-0">
-            <dotlottie-wc id="stars-lottie"
-              src="https://lottie.host/deb4c18b-9d77-4e01-8668-1da168bf179c/kIuPQPIvQL.lottie"
-              style="width: 100%; height: 100%; opacity: 0; transition: opacity 0.3s;">
-            </dotlottie-wc>
+        <section class="show-days air-quality-container p-4 flex items-center justify-between h-12 mt-4 flex-shrink-0">
+          <div class="days-nav gap-8 flex">
+            <span id="nav-today"
+              class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300 text-[var(--text-nav-inactive)]">Today</span>
+            <span id="nav-tomorrow"
+              class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300 text-[var(--text-nav-inactive)]">Tomorrow</span>
+            <span id="nav-next-days"
+              class="whitespace-nowrap truncate cursor-pointer transition-colors duration-300 text-[var(--text-primary)]">Next
+              7 days</span>
           </div>
-        </button>
-      </div>
-      <div class="relative w-full flex-1 rounded-3xl overflow-hidden transition-all duration-300"
-        style="background-color: var(--bg-map-container); border: 1px solid var(--border-map); box-shadow: var(--mac-shadow); margin-top: 1rem; margin-bottom: 1rem;">
-        <div id="map" class="w-full h-full z-0"></div>
+          <div class="air-quality-days">
+            <input type="checkbox" id="toggle-input">
 
-        <div id="wide-top-menu"
-          class="absolute top-0 left-0 right-0 h-16 bg-transparent z-[1001] flex items-center justify-center gap-6 px-8 transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] -translate-y-full opacity-0 pointer-events-none">
-          <button id="top-btn-layer"
-            class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md"
-            style="background-color: var(--bg-map-btn); border-color: var(--glass-border); color: var(--text-muted);"
-            onmouseenter="this.style.backgroundColor='var(--bg-map-btn-hover)'"
-            onmouseleave="this.style.backgroundColor='var(--bg-map-btn)'" title="Zmień styl mapy">
-            <i class="ph ph-stack text-xl"></i>
-          </button>
-          <div class="h-6 w-[1px]" style="background-color: var(--glass-border);"></div>
-          <button id="top-btn-zoom-in"
-            class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md"
-            style="background-color: var(--bg-map-btn); border-color: var(--glass-border); color: var(--text-muted);"
-            onmouseenter="this.style.backgroundColor='var(--bg-map-btn-hover)'"
-            onmouseleave="this.style.backgroundColor='var(--bg-map-btn)'" title="Przybliż">
-            <i class="ph ph-plus text-xl"></i>
-          </button>
-          <button id="top-btn-zoom-out"
-            class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md"
-            style="background-color: var(--bg-map-btn); border-color: var(--glass-border); color: var(--text-muted);"
-            onmouseenter="this.style.backgroundColor='var(--bg-map-btn-hover)'"
-            onmouseleave="this.style.backgroundColor='var(--bg-map-btn)'" title="Oddal">
-            <i class="ph ph-minus text-xl"></i>
-          </button>
-          <div class="h-6 w-[1px]" style="background-color: var(--glass-border);"></div>
-          <button id="top-btn-location"
-            class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md"
-            style="background-color: var(--bg-map-btn); border-color: var(--glass-border); color: var(--text-muted);"
-            onmouseenter="this.style.backgroundColor='var(--bg-map-btn-hover)'"
-            onmouseleave="this.style.backgroundColor='var(--bg-map-btn)'" title="Moja lokalizacja">
-            <i class="ph ph-crosshair text-xl"></i>
-          </button>
-        </div>
+            <label for="toggle-input" class="toggle-container">
+              <div class="slider"></div>
+              <div class="toggle-label label-forecast">Forecast</div>
+              <div class="toggle-label label-air-quality">Air quality</div>
+            </label>
+          </div>
+        </section>
+        <section class="days-weather w-full flex gap-4 overflow-x-auto lg:overflow-x-visible xl:overflow-x-auto">
+          <section id="forecast-view" class="flex-1 flex-grow min-w-[360px] max-w-full"></section>
+          <section id="air-quality-view"
+            class="flex-1 flex-grow min-w-[360px] max-w-full hidden opacity-0 transition-all duration-500">
+          </section>
+        </section>
 
-        <div id="map-controls-overlay"
-          class="absolute inset-0 pointer-events-none z-[1000] transition-opacity duration-300">
-          <div class="absolute top-4 right-4 bottom-4 flex flex-col justify-between items-end">
-            <button id="btn-layer"
-              class="pointer-events-auto w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border"
-              style="background-color: var(--bg-map-btn); border-color: var(--glass-border);"
-              onmouseenter="this.style.backgroundColor='var(--bg-map-btn-hover)'"
-              onmouseleave="this.style.backgroundColor='var(--bg-map-btn)'">
-              <i class="ph ph-stack text-xl" style="color: var(--text-muted);"></i>
+        <section class="gloabal-map p-4 flex-1 flex flex-col min-h-0">
+          <div
+            class="navigation w-full flex items-center justify-between flex-shrink-0 transition-colors duration-300 text-[var(--text-primary)]">
+            <span>Global map</span>
+            <button id="wide-mode-button"
+              class="wide-mode-button flex items-center justify-center gap-3 font-extralight rounded-full px-4 h-11 text-[16px] whitespace-nowrap hover:scale-105 transition-all ease-in-out duration-300 bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--glass-border)] shadow-[var(--mac-shadow)]">
+
+              <span id="wide-button-text">View wide</span>
+
+              <div class="stars-icon w-20 h-20 flex-shrink-0">
+                <dotlottie-wc id="stars-lottie"
+                  src="https://lottie.host/deb4c18b-9d77-4e01-8668-1da168bf179c/kIuPQPIvQL.lottie"
+                  class="w-full h-full opacity-0 transition-opacity duration-300">
+                </dotlottie-wc>
+              </div>
             </button>
+          </div>
+          <div
+            class="relative w-full flex-1 rounded-3xl overflow-hidden transition-all duration-300 bg-[var(--bg-map-container)] border border-[var(--border-map)] shadow-[var(--mac-shadow)] mt-4 mb-4">
+            <div id="map" class="w-full h-full z-0"></div>
 
-            <div class="flex flex-col gap-3 pointer-events-auto">
-              <button id="btn-zoom-in"
-                class="w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border"
-                style="background-color: var(--bg-map-btn); border-color: var(--glass-border);"
-                onmouseenter="this.style.backgroundColor='var(--bg-map-btn-hover)'"
-                onmouseleave="this.style.backgroundColor='var(--bg-map-btn)'">
-                <i class="ph ph-plus text-xl" style="color: var(--text-muted);"></i>
+            <div id="wide-top-menu"
+              class="absolute top-0 left-0 right-0 h-16 bg-transparent z-[1001] flex items-center justify-center gap-6 px-8 transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] -translate-y-full opacity-0 pointer-events-none">
+              <button id="top-btn-layer"
+                class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md bg-[var(--bg-map-btn)] border-[var(--glass-border)] text-[var(--text-muted)] hover:bg-[var(--bg-map-btn-hover)]"
+                title="Zmień styl mapy">
+                <i class="ph ph-stack text-xl"></i>
               </button>
-              <button id="btn-zoom-out"
-                class="w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border"
-                style="background-color: var(--bg-map-btn); border-color: var(--glass-border);"
-                onmouseenter="this.style.backgroundColor='var(--bg-map-btn-hover)'"
-                onmouseleave="this.style.backgroundColor='var(--bg-map-btn)'">
-                <i class="ph ph-minus text-xl" style="color: var(--text-muted);"></i>
+              <div class="h-6 w-[1px] bg-[var(--glass-border)]"></div>
+              <button id="top-btn-zoom-in"
+                class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md bg-[var(--bg-map-btn)] border-[var(--glass-border)] text-[var(--text-muted)] hover:bg-[var(--bg-map-btn-hover)]"
+                title="Przybliż">
+                <i class="ph ph-plus text-xl"></i>
+              </button>
+              <button id="top-btn-zoom-out"
+                class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md bg-[var(--bg-map-btn)] border-[var(--glass-border)] text-[var(--text-muted)] hover:bg-[var(--bg-map-btn-hover)]"
+                title="Oddal">
+                <i class="ph ph-minus text-xl"></i>
+              </button>
+              <div class="h-6 w-[1px] bg-[var(--glass-border)]"></div>
+              <button id="top-btn-location"
+                class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md bg-[var(--bg-map-btn)] border-[var(--glass-border)] text-[var(--text-muted)] hover:bg-[var(--bg-map-btn-hover)]"
+                title="Moja lokalizacja">
+                <i class="ph ph-crosshair text-xl"></i>
               </button>
             </div>
 
-            <button id="btn-location"
-              class="pointer-events-auto w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border"
-              style="background-color: var(--bg-map-btn); border-color: var(--glass-border);"
-              onmouseenter="this.style.backgroundColor='var(--bg-map-btn-hover)'"
-              onmouseleave="this.style.backgroundColor='var(--bg-map-btn)'">
-              <i class="ph ph-crosshair text-xl" style="color: var(--text-muted);"></i>
-            </button>
+            <div id="map-controls-overlay"
+              class="absolute inset-0 pointer-events-none z-[1000] transition-opacity duration-300">
+              <div class="absolute top-4 right-4 bottom-4 flex flex-col justify-between items-end">
+                <button id="btn-layer"
+                  class="pointer-events-auto w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border bg-[var(--bg-map-btn)] border-[var(--glass-border)] hover:bg-[var(--bg-map-btn-hover)]">
+                  <i class="ph ph-stack text-xl text-[var(--text-muted)]"></i>
+                </button>
+
+                <div class="flex flex-col gap-3 pointer-events-auto">
+                  <button id="btn-zoom-in"
+                    class="w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border bg-[var(--bg-map-btn)] border-[var(--glass-border)] hover:bg-[var(--bg-map-btn-hover)]">
+                    <i class="ph ph-plus text-xl text-[var(--text-muted)]"></i>
+                  </button>
+                  <button id="btn-zoom-out"
+                    class="w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border bg-[var(--bg-map-btn)] border-[var(--glass-border)] hover:bg-[var(--bg-map-btn-hover)]">
+                    <i class="ph ph-minus text-xl text-[var(--text-muted)]"></i>
+                  </button>
+                </div>
+
+                <button id="btn-location"
+                  class="pointer-events-auto w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border bg-[var(--bg-map-btn)] border-[var(--glass-border)] hover:bg-[var(--bg-map-btn-hover)]">
+                  <i class="ph ph-crosshair text-xl text-[var(--text-muted)]"></i>
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-    </section>
-  </main>
+        </section>
+      </main>
 
       <aside id="right-section"
         class="flex flex-col items-start w-[25%] min-w-[350px] h-full overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]">
         <section class="chance-of-rain p-4 flex items-center justify-between w-full h-12 mt-4 shrink-0">
           <div class="gap-8 flex">
-            <span class="whitespace-nowrap truncate font-semibold transition-colors duration-300"
-              style="color: var(--text-primary);">Chance of Rain</span>
+            <span
+              class="whitespace-nowrap truncate font-semibold transition-colors duration-300 text-[var(--text-primary)]">Chance
+              of Rain</span>
           </div>
         </section>
-      
+
         <div class="rounded-3xl w-full font-sans flex flex-col h-[250px] mb-5 p-8 transition-all duration-300">
           <div class="h-64 relative w-full">
-      
+
             <div class="absolute inset-0 flex flex-col justify-between z-0 pt-1 pb-10 h-2/3">
               <div class="flex items-center w-full">
-                <span class="text-[13px] font-medium w-14 shrink-0 transition-colors duration-300"
-                  style="color: var(--text-muted);">Rainy</span>
-                <div class="flex-1 border-t border-dashed transition-colors duration-300"
-                  style="border-color: var(--border-dashed);"></div>
+                <span
+                  class="text-[13px] font-medium w-14 shrink-0 transition-colors duration-300 text-[var(--text-muted)]">Rainy</span>
+                <div class="flex-1 border-t border-dashed transition-colors duration-300 border-[var(--border-dashed)]">
+                </div>
               </div>
-      
+
               <div class="flex items-center w-full">
-                <span class="text-[13px] font-medium w-14 shrink-0 transition-colors duration-300"
-                  style="color: var(--text-muted);">Sunny</span>
-                <div class="flex-1 border-t border-dashed transition-colors duration-300"
-                  style="border-color: var(--border-dashed);"></div>
+                <span
+                  class="text-[13px] font-medium w-14 shrink-0 transition-colors duration-300 text-[var(--text-muted)]">Sunny</span>
+                <div class="flex-1 border-t border-dashed transition-colors duration-300 border-[var(--border-dashed)]">
+                </div>
               </div>
-      
+
               <div class="flex items-center w-full">
-                <span class="text-[13px] font-medium w-14 shrink-0 transition-colors duration-300"
-                  style="color: var(--text-muted);">Heavy</span>
-                <div class="flex-1 border-t border-dashed transition-colors duration-300"
-                  style="border-color: var(--border-dashed);"></div>
+                <span
+                  class="text-[13px] font-medium w-14 shrink-0 transition-colors duration-300 text-[var(--text-muted)]">Heavy</span>
+                <div class="flex-1 border-t border-dashed transition-colors duration-300 border-[var(--border-dashed)]">
+                </div>
               </div>
             </div>
-      
+
             <div class="absolute top-0 left-0 right-0 bottom-10 flex items-end pl-14 pr-2 z-10 pointer-events-none">
               <div id="chart-bars" class="flex-1 h-full flex items-end justify-between px-4">
               </div>
             </div>
-      
+
           </div>
-      
+
           <div id="chart-hours"
-            class="flex justify-between pl-14 pr-4 mt-2 text-[10px] font-bold uppercase tracking-widest relative z-20 transition-colors duration-300"
-            style="color: var(--text-light);">
+            class="flex justify-between pl-14 pr-4 mt-2 text-[10px] font-bold uppercase tracking-widest relative z-20 transition-colors duration-300 text-[var(--text-light)]">
           </div>
         </div>
-      
+
         <section class="chance-of-rain p-4 flex items-center justify-between w-full h-11 shrink-0">
           <div class="gap-8 flex items-center justify-between w-full p-4">
-            <span class="whitespace-nowrap truncate font-semibold transition-colors duration-300"
-              style="color: var(--text-primary);">Other large cities</span>
-            <span class="whitespace-nowrap truncate text-[16px] cursor-pointer transition-colors duration-300"
-              style="color: var(--text-light);">Show All</span>
+            <span
+              class="whitespace-nowrap truncate font-semibold transition-colors duration-300 text-[var(--text-primary)]">Other
+              large cities</span>
+            <span
+              class="whitespace-nowrap truncate text-[16px] cursor-pointer transition-colors duration-300 text-[var(--text-light)]">Show
+              All</span>
           </div>
         </section>
         <section class="scroll-cities w-full p-4 overflow-x-hidden flex flex-col flex-1 min-h-0 mb-4">
@@ -409,11 +387,12 @@
           </div>
         </section>
       </aside>
-      </div>
+    </div>
+  </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/smooth-scrollbar/8.3.1/smooth-scrollbar.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/smooth-scrollbar/8.3.1/plugins/overscroll.js"></script>
+</body>
 
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/smooth-scrollbar/8.3.1/smooth-scrollbar.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/smooth-scrollbar/8.3.1/plugins/overscroll.js"></script>
-  </body>
 </html>

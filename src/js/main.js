@@ -2,7 +2,8 @@ import { auth, db, googleProvider, FIREBASE_FUNCTION_URL, GCP_WEATHER_API_URL, o
 import { doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { initThemeObservers } from "./ui/theme.js";
 import { renderHourlyView } from "./ui/hourlyForecast.js";
-import { fetchHybridWeatherData, fetchHourlyData } from "./api/openMeteo.js";
+import { fetchHybridWeatherData, fetchHourlyData, normalizeHybridData } from "./api/openMeteo.js";
+import { skycastScheduler } from "./api/weatherScheduler.js";
 import { convertTemp, mapWMOToIcon } from "./utils/weatherUtils.js";
 import { initMapAndChartLogic } from "./ui/layout.js";
 
@@ -216,7 +217,6 @@ function initGoogleServices() {
 }
 
 initGoogleServices();
-
 initMapAndChartLogic();
 
 const weatherIcons = {
@@ -291,6 +291,7 @@ function tryInitializeOneTap() {
         }
     }
 }
+
 onAuthStateChanged(auth, async (user) => {
     const userIconDiv = document.querySelector('.user-icon');
     const rightSection = document.querySelector('.right-section');
@@ -319,6 +320,10 @@ onAuthStateChanged(auth, async (user) => {
             await initializeCoreWeatherData();
             isAppInitialized = true;
         } else {
+            // Reaktywne wznowienie potoku odświeżania dla zalogowanego profilu
+            if (typeof LAT !== 'undefined' && typeof LON !== 'undefined') {
+                skycastScheduler.start(LAT, LON);
+            }
             refreshSavedLocationsWeather();
         }
 
@@ -328,6 +333,11 @@ onAuthStateChanged(auth, async (user) => {
 
     } else {
         console.log("🔓 [Auth] Brak aktywnej sesji użytkownika. Czyszczenie środowiska.");
+
+        // SYSTEM SECURITY & PERFORMANCE: Zatrzymujemy scheduler, aby zapobiec wyciekom pamięci
+        if (typeof skycastScheduler !== 'undefined' && typeof skycastScheduler.stop === 'function') {
+            skycastScheduler.stop();
+        }
 
         isAppInitialized = false;
         window.oneTapInitialized = false;
@@ -350,6 +360,27 @@ onAuthStateChanged(auth, async (user) => {
         }
     }
 });
+
+/**
+ * Reaktywna funkcja zwrotna dla schedulera pogodowego.
+ * Aktualizuje pamięć podręczną aplikacji i wymusza rerender aktywnego widoku.
+ */
+function handleWeatherUpdate(payload) {
+    if (!payload) return;
+
+    console.log("%c[📡 Scheduler] Odebrano świeży strumień danych z Open-Meteo.", "color: #10b981; font-weight: bold;");
+
+    // Opcjonalnie: aktualizacja globalnych współrzędnych, jeśli zmieniły się w schedulerze
+    if (payload.lat && payload.lon) {
+        LAT = payload.lat;
+        LON = payload.lon;
+    }
+
+    // Aktualizacja widoku w zależności od tego, co użytkownik ma aktualnie kliknięte
+    if (typeof updateActiveView === 'function') {
+        updateActiveView();
+    }
+}
 
 async function initializeCoreWeatherData() {
     try {
@@ -374,12 +405,15 @@ async function initializeCoreWeatherData() {
     }
 
     try {
+        skycastScheduler.subscribe(handleWeatherUpdate);
+        skycastScheduler.start(LAT, LON);
         await Promise.all([
-            updateLocationName(LAT, LON),
             initWeather(),
+            updateLocationName(LAT, LON),
             preloadSidebarData()
         ]);
-        console.log("🚀 [Core] Wszystkie strumienie danych pogodowych zostały pomyślnie zainicjalizowane.");
+
+        console.log("🚀 [Core] Wszystkie strumienie danych pogodowych i scheduler zostały pomyślnie zainicjalizowane.");
     } catch (err) {
         console.error("❌ [Core] Błąd podczas równoległego przetwarzania danych wejściowych:", err);
     }
@@ -444,52 +478,77 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function initWeather() {
-    // ZMIANA: Renderujemy do wnętrza #forecast-view, aby zachować strukturę HTML
     const container = document.getElementById('forecast-view');
     if (!container) return;
 
-    const weatherData = await fetchHybridWeatherData(LAT, LON);
+    console.log("%c[⚡ SkyCast Engine] Inicjalizacja widoków pogody z bezpośredniego fetchera...", "color: #06b6d4;");
+
+    // 1. Pobranie danych hybrydowych
+    // Zakładamy, że fetchHybridWeatherData zwraca obiekt zawierający { dailyData, hourlyData } 
+    // LUB pełną strukturę. Aby funkcja była potężniejsza i odporna na architekturę API, 
+    // obsługujemy oba warianty (destrukturyzację oraz fallback).
+    const rawData = await fetchHybridWeatherData(LAT, LON);
+    if (!rawData) {
+        container.innerHTML = '<p class="text-[var(--text-primary)] text-center w-full">Problem z połączeniem API.</p>';
+        return;
+    }
+
+    // Normalizacja źródła danych (w zależności od tego, czy funkcja zwraca paczkę, czy tablicę)
+    const hourlyData = rawData.hourlyData || rawData.hourly || null;
+    const dailyRaw = rawData.dailyData || rawData;
+    const weatherData = Array.isArray(rawData) ? rawData : normalizeHybridData(rawData.dailyData || rawData);
+
     if (!weatherData || weatherData.length === 0) {
         container.innerHTML = '<p class="text-[var(--text-primary)] text-center w-full">Problem z połączeniem API.</p>';
         return;
     }
 
+    // 2. Przygotowanie fragmentu dokumentu (Optymalizacja DOM)
     const fragment = document.createDocumentFragment();
-    // Czyścimy tylko prognozę, nie ruszając jakości powietrza!
     container.innerHTML = '';
-
-    // Przywracamy klasę siatki/flexa dla klocków, jeśli wcześniej była zmieniona
     container.className = "flex-1 flex-grow min-w-[360px] max-w-full flex gap-4 overflow-x-auto lg:overflow-x-visible xl:overflow-x-auto";
 
+    // 3. Renderowanie klocków 7-dniowych z unifikacją kluczy (obsługa fallbacków)
     weatherData.forEach((data, index) => {
-        const iconKey = mapWMOToIcon(data.weatherCode, data.isDay);
+        // Dynamiczne dopasowanie kodu WMO i flagi dnia/nocy
+        const wmoCode = data.wmoCode ?? data.weatherCode;
+        const isDay = data.isDay ?? dailyRaw.current_weather?.is_day ?? 1;
+
+        const iconKey = mapWMOToIcon(wmoCode, isDay);
         const iconUrl = weatherIcons[iconKey];
+
+        // Mapowanie pól zapewniające 100% kompatybilności wstecznej i wprzód
+        const displayDay = data.day;
+        const displayDate = data.date ?? data.time;
+        const maxTemp = data.tempMax ?? data.temp;
+        const appMax = data.apparentMax ?? data.feel ?? maxTemp;
+        const wind = data.windMax ?? data.wind;
+        const pressure = data.pressureMax ?? data.pressure;
+        const humidity = data.humidityMax ?? data.humidity;
 
         const block = document.createElement('div');
         block.className = `day-weather seven-days-block ${index === 0 ? 'active-block' : 'flex items-center flex-col justify-around'}`;
         block.innerHTML = `
             <div class="active-content flex-col w-full h-full overflow-hidden">
                 <div class="flex items-center justify-between w-full bg-[#9dd1e2]/60 py-2 px-5 text-[16px] font-semibold text-black">
-                    <span class="capitalize">${data.day}</span>
-                    <span>${data.time}</span>
+                    <span class="capitalize">${displayDay}</span>
+                    <span>${displayDate}</span>
                 </div>
                 <div class="flex-1 px-5 py-4 flex flex-col justify-between text-black">
                     <div class="flex justify-between items-center w-full">
-                        <div class="text-[64px] font-bold leading-none">${convertTemp(data.temp, currentUnit)}<span class="text-[32px] vertical-align-top">°</span></div>
-                        
+                        <div class="text-[64px] font-bold leading-none">${convertTemp(maxTemp, currentUnit)}<span class="text-[32px] vertical-align-top">°</span></div>
                         <div class="w-[clamp(25%,55%,100%)] max-w-[150px] max-h-[80px] aspect-square shrink-0 ml-auto flex justify-end items-center">
                             <dotlottie-wc src="${iconUrl}" autoplay loop class="w-full h-full scale-[1.5] origin-right-center"></dotlottie-wc>
                         </div>
                     </div>
-                    
                     <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] leading-tight pb-2">
                         <div class="space-y-0.5">
-                            <p><span class="opacity-60">Odczuwalna:</span> <b>${convertTemp(data.feel, currentUnit)}°</b></p>
-                            <p><span class="opacity-60">Wiatr:</span> <b>${data.wind}</b></p>
-                            <p><span class="opacity-60">Ciśnienie:</span> <b>${data.pressure}</b></p>
+                            <p><span class="opacity-60">Odczuwalna:</span> <b>${convertTemp(appMax, currentUnit)}°</b></p>
+                            <p><span class="opacity-60">Wiatr:</span> <b>${wind} km/h</b></p>
+                            <p><span class="opacity-60">Ciśnienie:</span> <b>${pressure} hPa</b></p>
                         </div>
                         <div class="space-y-0.5 text-right">
-                            <p><span class="opacity-60">Wilgotność:</span> <b>${data.humidity}</b></p>
+                            <p><span class="opacity-60">Wilgotność:</span> <b>${humidity}%</b></p>
                             <p><span class="opacity-60">Wschód:</span> <b>${data.sunrise}</b></p>
                             <p><span class="opacity-60">Zachód:</span> <b>${data.sunset}</b></p>
                         </div>
@@ -502,7 +561,7 @@ async function initWeather() {
                 <div class="h-[50px] shrink-0 flex items-center justify-center">
                     <dotlottie-wc src="${iconUrl}" autoplay loop class="w-full h-full scale-[1.4]"></dotlottie-wc>
                 </div>
-                <div class="text-[38px] text-[var(--text-primary)] font-bold leading-none">${convertTemp(data.temp, currentUnit)}°</div>
+                <div class="text-[38px] text-[var(--text-primary)] font-bold leading-none">${convertTemp(maxTemp, currentUnit)}°</div>
             </div>
         `;
 
@@ -520,9 +579,44 @@ async function initWeather() {
 
     container.appendChild(fragment);
 
-    if (weatherData.length >= 2) {
-        const legacyToday = { ...weatherData[0], icon: mapWMOToIcon(weatherData[0].weatherCode, weatherData[0].isDay) };
-        const legacyTomorrow = { ...weatherData[1], icon: mapWMOToIcon(weatherData[1].weatherCode, weatherData[1].isDay) };
+    // 4. Wstrzyknięcie zaktualizowanych danych do karuzeli godzinowej (Zsynchronizowane z potokiem)
+    if (hourlyData && typeof renderHourlyView === 'function') {
+        renderHourlyView(
+            currentView === 'tomorrow',
+            () => hourlyData,
+            mapWMOToIcon,
+            weatherIcons,
+            convertTemp,
+            setupScrollLogic,
+            LAT,
+            LON
+        );
+    }
+
+    // 5. Wywołanie powiadomień konsolowych z zachowaniem obu standardów struktur (Legacy + New)
+    if (weatherData.length >= 2 && typeof triggerConsoleNotifications === 'function') {
+        const legacyToday = {
+            ...weatherData[0],
+            weatherCode: weatherData[0].wmoCode ?? weatherData[0].weatherCode,
+            temp: weatherData[0].tempMax ?? weatherData[0].temp,
+            wind: weatherData[0].windMax ?? weatherData[0].wind,
+            pressure: weatherData[0].pressureMax ?? weatherData[0].pressure,
+            humidity: weatherData[0].humidityMax ?? weatherData[0].humidity,
+            isDay: weatherData[0].isDay ?? dailyRaw.current_weather?.is_day ?? 1,
+            icon: mapWMOToIcon(weatherData[0].wmoCode ?? weatherData[0].weatherCode, weatherData[0].isDay ?? dailyRaw.current_weather?.is_day ?? 1)
+        };
+
+        const legacyTomorrow = {
+            ...weatherData[1],
+            weatherCode: weatherData[1].wmoCode ?? weatherData[1].weatherCode,
+            temp: weatherData[1].tempMax ?? weatherData[1].temp,
+            wind: weatherData[1].windMax ?? weatherData[1].wind,
+            pressure: weatherData[1].pressureMax ?? weatherData[1].pressure,
+            humidity: weatherData[1].humidityMax ?? weatherData[1].humidity,
+            isDay: weatherData[1].isDay ?? dailyRaw.current_weather?.is_day ?? 1,
+            icon: mapWMOToIcon(weatherData[1].wmoCode ?? weatherData[1].weatherCode, weatherData[1].isDay ?? dailyRaw.current_weather?.is_day ?? 1)
+        };
+
         triggerConsoleNotifications(legacyToday, legacyTomorrow);
     }
 }
@@ -635,22 +729,22 @@ const SkyCastTelemetry = {
 
 const SkyCastDatabase = {
     icons: {
-        info: '<i class="ph ph-info" style="font-weight: bold;"></i>',
-        warning: '<i class="ph ph-warning" style="font-weight: bold;"></i>',
-        critical: '<i class="ph ph-warning-diamond" style="font-weight: bold;"></i>',
-        storm: '<i class="ph ph-cloud-lightning" style="font-weight: bold;"></i>',
-        wind: '<i class="ph ph-wind" style="font-weight: bold;"></i>',
-        tornado: '<i class="ph ph-tornado" style="font-weight: bold;"></i>',
-        volcano: '<i class="ph ph-fire" style="font-weight: bold;"></i>',
-        news: '<i class="ph ph-globe" style="font-weight: bold;"></i>',
-        tech: '<i class="ph ph-cpu" style="font-weight: bold;"></i>',
-        system: '<i class="ph ph-gear" style="font-weight: bold;"></i>',
-        temperature: '<i class="ph ph-thermometer" style="font-weight: bold;"></i>',
-        pressure: '<i class="ph ph-gauge" style="font-weight: bold;"></i>',
-        flood: '<i class="ph ph-waves" style="font-weight: bold;"></i>',
-        snow: '<i class="ph ph-snowflake" style="font-weight: bold;"></i>',
-        uv: '<i class="ph ph-sun" style="font-weight: bold;"></i>',
-        humidity: '<i class="ph ph-drop" style="font-weight: bold;"></i>'
+        info: '<i class="ph ph-info font-bold"></i>',
+        warning: '<i class="ph ph-warning font-bold"></i>',
+        critical: '<i class="ph ph-warning-diamond font-bold"></i>',
+        storm: '<i class="ph ph-cloud-lightning font-bold"></i>',
+        wind: '<i class="ph ph-wind font-bold"></i>',
+        tornado: '<i class="ph ph-tornado font-bold"></i>',
+        volcano: '<i class="ph ph-fire font-bold"></i>',
+        news: '<i class="ph ph-globe font-bold"></i>',
+        tech: '<i class="ph ph-cpu font-bold"></i>',
+        system: '<i class="ph ph-gear font-bold"></i>',
+        temperature: '<i class="ph ph-thermometer font-bold"></i>',
+        pressure: '<i class="ph ph-gauge font-bold"></i>',
+        flood: '<i class="ph ph-waves font-bold"></i>',
+        snow: '<i class="ph ph-snowflake font-bold"></i>',
+        uv: '<i class="ph ph-sun font-bold"></i>',
+        humidity: '<i class="ph ph-drop font-bold"></i>'
     },
     priorities: { CRITICAL: 0, HIGH_ALERT: 1, WARNING: 2, INFO: 3, NEWS: 4 },
 
@@ -1657,7 +1751,7 @@ async function renderAirQuality() {
                             <div class="text-[64px] font-bold leading-none">
                                 ${aqi}<span class="text-[24px] ml-1 opacity-50 font-normal">AQI</span>
                             </div>
-                            <div class="text-right" style="max-width: 150px;">
+                            <div class="text-right max-w-[150px]">
                                 <p class="text-xl font-bold uppercase">${aqiConfig.desc[level]}</p>
                                 <p class="text-[10px] opacity-70 leading-tight">${aqiConfig.long[level]}</p>
                             </div>
@@ -1678,8 +1772,8 @@ async function renderAirQuality() {
                 <div class="inactive-content flex-col items-center justify-between w-full h-full py-4">
                     <div class="text-[20px] text-[var(--text-primary)] font-medium capitalize">${date.toLocaleDateString('en-US', { weekday: 'short' })}</div>
                     <span class="line block w-10 h-[2px] bg-[var(--text-light)] opacity-30 rounded"></span>
-                    <div style="height: 50px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
-                         <p class="text-lg font-bold uppercase text-[var(--text-primary)]">${aqiConfig.short[level]}</p>
+                    <div class="h-[50px] flex-shrink-0 flex items-center justify-center">
+                        <p class="text-lg font-bold uppercase text-[var(--text-primary)]">${aqiConfig.short[level]}</p>
                     </div>
                     <div class="text-[38px] text-[var(--text-primary)] font-bold leading-none">${aqi}</div>
                 </div>
@@ -1871,9 +1965,8 @@ function renderSidebarFromCache() {
         const lat = data.coord.lat;
         const lon = data.coord.lon;
         htmlContent += `
-            <div class="js-scroll-list-item-v2 city-card-compact flex items-center justify-between text-[var(--text-primary)] transition-all duration-500 ease-out group cursor-pointer hover:bg-white/5 dark:hover:bg-white/5 light:hover:bg-black/5 p-2 rounded-xl"
-                 onclick="selectCity(${lat}, ${lon}, '${cityName.replace(/'/g, "\\'")}', '${cityId}')"
-                 style="opacity: 1; transform: scale(1);">
+            <div class="js-scroll-list-item-v2 city-card-compact flex items-center justify-between text-[var(--text-primary)] transition-all duration-500 ease-out group cursor-pointer hover:bg-white/5 dark:hover:bg-white/5 light:hover:bg-black/5 p-2 rounded-xl opacity-100 scale-100"
+                onclick="selectCity(${lat}, ${lon}, '${cityName.replace(/'/g, "\\'")}', '${cityId}')">
                 
                 <div class="flex items-center gap-4">
                     <div class="w-10 h-10 rounded-full bg-[var(--toggle-bg)] flex items-center justify-center shadow-inner">
@@ -1896,7 +1989,7 @@ function renderSidebarFromCache() {
                     </button>
                 </div>
             </div>
-        `;
+        `; 
     });
 
     htmlContent += '<div class="h-20"></div>';
