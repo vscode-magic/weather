@@ -603,3 +603,83 @@ body.light-theme .theme-icon-invert {
 .toggle-container:hover .toggle-label {
     opacity: 0.8;
 }
+
+/* ==========================================================================
+   KROK 3: ZAAWANSOWANE PRZEJŚCIA MOTYWÓW (APPLE-STYLE THEME TRANSITIONS)
+   ========================================================================== */
+
+/* Płynne przejście tła i tekstu dla głównego kontenera body */
+body {
+    transition: background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+        color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Aplikujemy płynne przejścia kolorów dla kluczowych paneli i kafelków.
+   Używamy selektorów dopasowanych do Twojej struktury w index.html 
+   (aside, główne kafelki sekcji, kontenery tła, nagłówki i przyciski tekstowe).
+*/
+aside,
+main,
+section,
+.left-section,
+.right-section,
+.chance-of-rain,
+.scroll-cities,
+.js-scroll-content>div,
+div[class*="bg-"],
+span,
+p,
+h1,
+h2,
+h3,
+i,
+button {
+    transition: background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+        color 0.4s cubic-bezier(0.4, 0, 0.2, 1),
+        border-color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Ochrona filtrów odwracających kolory ikon systemowych (.theme-icon-invert), 
+   które masz już zdefiniowane w style.css – synchronizujemy czas trwania
+*/
+.theme-icon-invert {
+    transition: filter 0.4s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+/* ==========================================================================
+   OPTYMALIZACJA WYDAJNOŚCI (ZERO LAGS / HARDWARE ACCELERATION PROTECT)
+   ========================================================================== 
+*/
+
+/* BEZWZGLĘDNA BLOKADA TRANZYCJI DLA ELEMENTÓW MAPY LEAFLET
+   Gdybyśmy pozwolili przeglądarce animować elementy mapy przy zmianie motywu, 
+   każde przesunięcie (pan) lub przybliżenie (zoom) mapy lagowałoby i gubiło klatki.
+*/
+.leaflet-container,
+.leaflet-container *,
+.leaflet-layer,
+.leaflet-marker-icon,
+.leaflet-pane,
+.leaflet-tile {
+    transition: none !important;
+    will-change: auto;
+}
+
+/* OCHRONA ANIMACJI DOTLOTTIE I WYKRESÓW CANVAS
+   Animacje pogodowe Lottie oraz wykresy SVG/Canvas w karuzeli godzinowej są 
+   kontrolowane bezpośrednio przez silnik JS. Tranzycje CSS na tych tagach 
+   powodowałyby błędy renderowania i spadek klatek (Layout Thrashing).
+*/
+dotlottie-player,
+.dotlottie-container,
+canvas,
+svg:not(.transition-allowed) {
+    transition: none !important;
+}
+
+/* Zezwalamy na płynne animacje wyłącznie dla konkretnych linii i punktów 
+   wykresu w hourlyForecast.js (które jawnie posiadają klasę transition-all)
+*/
+svg.transition-all * {
+    transition: all 0.3s ease;
+}

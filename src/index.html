@@ -31,7 +31,17 @@
 </head>
 
 <body class="overflow-hidden bg-[#0d1117]">
-  <div class="flex flex-col h-screen w-full transition-colors duration-500 bg-[var(--bg-main)]">
+  <script>
+    (function () {
+      const savedTheme = localStorage.getItem('theme') || 'dark';
+      if (savedTheme === 'light') {
+        document.body.classList.add('light-theme');
+      } else {
+        document.body.classList.remove('light-theme');
+      }
+    })();
+  </script>
+  <div id="app-root" class="flex flex-col h-screen w-full transition-colors duration-500 bg-[var(--bg-main)]">
     <div id="sidebar-overlay"
       class="fixed inset-0 backdrop-blur-sm z-[3000] hidden opacity-0 transition-all duration-500 bg-[var(--bg-overlay)]">
     </div>
@@ -75,7 +85,7 @@
             <div class="flex items-center gap-4">
               <i
                 class="ph ph-thermometer text-xl group-hover:text-[#bde0fe] transition-colors duration-300 text-[var(--text-icon)]"></i>
-              <span class="text-sm font-medium transition-colors duration-300 text-[var(--text-muted)]">Jednostka</span>
+              <span class="text-sm font-medium transition-colors duration-300 text-[var(--text-muted)] group-hover:text-[#f2f0ef]">Unit</span>
             </div>
 
             <div
@@ -111,7 +121,7 @@
         </div>
 
         <div
-          class="flex items-center gap-3 mt-8 p-4 text-gray-500 hover:text-red-400 cursor-pointer transition-all hover:bg-red-400/5 rounded-[1.5rem] font-bold text-sm">
+          class="flex items-center gap-3 mt-8 p-4 text-black-500 hover:text-red-500 cursor-pointer transition-all hover:bg-red-700/25 rounded-[1.5rem] font-bold text-sm">
           <i class="ph ph-sign-out text-xl"></i>
           <span>Sign Out</span>
         </div>
@@ -374,9 +384,6 @@
             <span
               class="whitespace-nowrap truncate font-semibold transition-colors duration-300 text-[var(--text-primary)]">Other
               large cities</span>
-            <span
-              class="whitespace-nowrap truncate text-[16px] cursor-pointer transition-colors duration-300 text-[var(--text-light)]">Show
-              All</span>
           </div>
         </section>
         <section class="scroll-cities w-full p-4 overflow-x-hidden flex flex-col flex-1 min-h-0 mb-4">

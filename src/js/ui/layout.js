@@ -23,20 +23,26 @@ export function initMapAndChartLogic() {
         // Udostępniamy referencję globalnie, jeśli inne moduły (np. wyszukiwarka) jej potrzebują
         window.map = map;
 
-        const darkTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
+        // KROK 2 FIX: Przypisujemy instancje kafelek do okna aplikacji, aby theme.js mógł nimi płynnie manipulować
+        window.darkTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
             maxZoom: 12,
             noWrap: false,
             keepBuffer: 12
         });
 
-        const lightTile = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        window.lightTile = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
             maxZoom: 19,
             noWrap: false,
-            keepBuffer: 12,
-            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+            keepBuffer: 12
         });
-        darkTile.addTo(map);
-        let currentLayer = 'dark';
+
+        // Wczytujemy na start domyślną warstwę na podstawie zapisanego motywu (zapobiega to mignięciu mapy)
+        const activeTheme = localStorage.getItem('theme') || 'dark';
+        if (activeTheme === 'light') {
+            window.lightTile.addTo(map);
+        } else {
+            window.darkTile.addTo(map);
+        }
 
         let regions = [];
         const activeMarkers = new Map();

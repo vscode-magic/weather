@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="pl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Efekt 06: Lens Parallax Depth - GSAP</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- GSAP Core & ScrollTrigger -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+    <!-- Plus Jakarta Sans Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Optymalizacja wydajności renderowania GPU */
+        .list-item-js {
+            will-change: transform, opacity, filter;
+            transform: translate3d(0, 0, 0);
+            backface-visibility: hidden;
+        }
+
+        /* Stylizacja scrollbara */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 10px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Kontener listy z overflow-y */
+        .list-container {
+            position: relative;
+            height: 420px;
+            overflow-y: auto;
+            border: 1px solid #e2e8f0;
+            background-color: #ffffff;
+            border-radius: 24px;
+            padding: 24px;
+            box-shadow: inset 0 2px 8px 0 rgba(0, 0, 0, 0.04);
+            scroll-behavior: auto;
+        }
+
+        /* Subtelne maskowanie krawędzi kontenera (efekt fade) */
+        .list-wrapper {
+            position: relative;
+        }
+
+        .list-wrapper::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 50px;
+            background: linear-gradient(to top, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+            pointer-events: none;
+            border-bottom-left-radius: 24px;
+            border-bottom-right-radius: 24px;
+            z-index: 20;
+        }
+
+        .list-wrapper::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 50px;
+            background: linear-gradient(to bottom, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+            pointer-events: none;
+            border-top-left-radius: 24px;
+            border-top-right-radius: 24px;
+            z-index: 20;
+        }
+    </style>
+</head>
+
+<body class="py-20 px-4 min-h-screen flex flex-col justify-center items-center">
+
+    <div
+        class="w-full max-w-2xl bg-white rounded-3xl p-6 md:p-8 border border-slate-100 shadow-2xl shadow-slate-100/80">
+        <!-- Nagłówek sekcji -->
+        <div class="mb-8 border-b border-slate-100 pb-6 text-center md:text-left">
+            <span
+                class="px-3.5 py-1 text-xs font-bold bg-amber-50 text-amber-600 rounded-full uppercase tracking-widest border border-amber-100">Wyselekcjonowany
+                Efekt V2.5</span>
+            <h1 class="text-3xl font-extrabold text-slate-900 mt-3 tracking-tight">Lens Parallax Depth</h1>
+            <p class="text-slate-400 text-sm mt-1.5">
+                Dostrojona przestrzeń ostrości – teraz do 2 elementów pozostaje jednocześnie w pełni wyostrzonych
+                (Sharp) w centrum listy przy zachowaniu głębi paralaksy.
+            </p>
+        </div>
+
+        <!-- Wrapper listy -->
+        <div class="list-wrapper">
+            <div class="list-container custom-scrollbar" id="lens-scroller">
+                <div class="space-y-4 py-8" id="lens-list">
+                    <!-- Elementy generowane przez JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Porada dla użytkownika -->
+        <div class="mt-6 text-center">
+            <span class="text-xs text-slate-400">Przewiń listę w obu kierunkach, aby zobaczyć rozszerzoną strefę
+                ostrości dla 2 elementów</span>
+        </div>
+    </div>
+
+    <script>
+        // Dane demonstracyjne (Premium SaaS Dashboard Theme)
+        const demoData = [
+            { id: "01", title: "Inteligentne skalowanie assetów", desc: "Silnik automatycznie dostosował zasoby graficzne w chmurze.", label: "System", color: "from-blue-500 to-cyan-500" },
+            { id: "02", title: "Zarejestrowano nową sprzedaż", desc: "Plan Premium Enterprise został pomyślnie opłacony.", label: "Płatności", color: "from-emerald-500 to-teal-500" },
+            { id: "03", title: "Model predykcyjny AI online", desc: "Węzeł neuronowy osiągnął pełną moc obliczeniową.", label: "Sztuczna Inteligencja", color: "from-purple-500 to-indigo-500" },
+            { id: "04", title: "Kompresja bazy danych", desc: "Zredukowano narzut indeksów SQL o dodatkowe 24%.", label: "Optymalizacja", color: "from-amber-500 to-orange-500" },
+            { id: "05", title: "Wygenerowano klucze API", desc: "Nowy token dostępu SSL został przypisany do konta.", label: "Zabezpieczenia", color: "from-rose-500 to-pink-500" },
+            { id: "06", title: "Modyfikacja uprawnień ról", desc: "Administrator zmienił reguły dostępu dla grupy DevOps.", label: "Uprawnienia", color: "from-fuchsia-500 to-rose-500" },
+            { id: "07", title: "Archiwizacja logów systemowych", desc: "Stare wpisy dziennika zdarzeń przeniesiono do zimnego magazynu.", label: "Konserwacja", color: "from-sky-500 to-blue-500" }
+        ];
+
+        // Dynamiczne budowanie struktury DOM
+        const listContainer = document.getElementById('lens-list');
+        demoData.forEach((item) => {
+            const card = document.createElement('div');
+            card.className = `list-item-js bg-slate-50/70 border border-slate-100 rounded-2xl p-5 flex items-center gap-5 transition-colors duration-150 hover:bg-slate-50 hover:border-slate-200/80`;
+
+            card.innerHTML = `
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-tr ${item.color} text-white flex items-center justify-center font-bold text-base shadow-md shadow-slate-200/50 flex-shrink-0 inner-icon">
+                    ${item.id}
+                </div>
+                <div class="flex-grow min-w-0 inner-content">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">${item.label}</span>
+                    </div>
+                    <h4 class="font-bold text-slate-800 text-sm sm:text-base truncate mt-0.5">${item.title}</h4>
+                    <p class="text-xs text-slate-400 truncate mt-1">${item.desc}</p>
+                </div>
+                <div class="flex-shrink-0">
+                    <svg class="w-5 h-5 text-slate-300" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path>
+                    </svg>
+                </div>
+            `;
+            listContainer.appendChild(card);
+        });
+
+        // REJESTRACJA I KONFIGURACJA GSAP
+        gsap.registerPlugin(ScrollTrigger);
+
+        window.addEventListener('load', () => {
+            const scroller = document.getElementById('lens-scroller');
+            const items = scroller.querySelectorAll('.list-item-js');
+
+            items.forEach((item) => {
+                const icon = item.querySelector('.inner-icon');
+                const content = item.querySelector('.inner-content');
+
+                // Oś czasu zoptymalizowana pod szersze plateau (50% trasy)
+                const tl = gsap.timeline({
+                    scrollTrigger: {
+                        trigger: item,
+                        scroller: scroller,
+                        start: "top bottom-=20",
+                        end: "bottom top+=20",
+                        scrub: 0.3
+                    }
+                });
+
+                tl.set(item, { filter: "blur(12px)", opacity: 0, scale: 0.9, y: 50 })
+                    .set(icon, { y: 25 })
+                    .set(content, { y: -15 })
+
+                    // Krok 1: Szybsze wyostrzanie i skalowanie wejściowe (od 0% do 25% drogi scrolla)
+                    .to(item, {
+                        filter: "blur(0px)",
+                        opacity: 1,
+                        scale: 1,
+                        y: 0,
+                        duration: 0.25,
+                        ease: "sine.out"
+                    }, 0)
+                    .to(icon, { y: 0, duration: 0.25, ease: "sine.out" }, 0)
+                    .to(content, { y: 0, duration: 0.25, ease: "sine.out" }, 0)
+
+                    // Krok 2: Długie, stabilne plateau (od 25% do 75% drogi)
+                    // Pozwala to dwóm sąsiadującym elementom zachować 100% ostrości i skali w tym samym czasie.
+                    .to(item, { duration: 0.5 })
+
+                    // Krok 3: Płynne rozmycie i spadek skali wyjściowej (od 75% do 100% drogi)
+                    .to(item, {
+                        filter: "blur(12px)",
+                        opacity: 0,
+                        scale: 0.9,
+                        y: -50,
+                        duration: 0.25,
+                        ease: "sine.in"
+                    }, 0.75)
+                    .to(icon, { y: -25, duration: 0.25, ease: "sine.in" }, 0.75)
+                    .to(content, { y: 15, duration: 0.25, ease: "sine.in" }, 0.75);
+            });
+
+            // Wymuszenie ponownego przeliczenia pozycjonowania ScrollTriggera
+            ScrollTrigger.refresh();
+        });
+    </script>
+</body>
+
+</html>
