@@ -6,11 +6,43 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SkyCast</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="css/style.css">
+
+  <link rel="stylesheet" href="css/core.css">
+
+  <link id="theme-desktop-styles" rel="stylesheet" href="css/style.css">
+  <link id="theme-mobile-styles" rel="stylesheet" href="css/style-mobile.css">
+
+  <script>
+    // Wykrycie trybu MUSI być synchroniczne i jak najwcześniej w <head>,
+    // żeby nie ładować jednocześnie stylów mobile i desktop.
+    (function () {
+      var mql = window.matchMedia('(max-width: 768px)');
+      var mode = mql.matches ? 'mobile' : 'desktop';
+      document.documentElement.classList.add(mode === 'mobile' ? 'is-mobile' : 'is-desktop');
+      window.SKYCAST_DEVICE = mode;
+
+      var desktopLink = document.getElementById('theme-desktop-styles');
+      var mobileLink = document.getElementById('theme-mobile-styles');
+
+      if (mode === 'mobile') {
+        if (desktopLink) desktopLink.disabled = true;
+        if (mobileLink) mobileLink.disabled = false;
+      } else {
+        if (desktopLink) desktopLink.disabled = false;
+        if (mobileLink) mobileLink.disabled = true;
+      }
+    })();
+  </script>
+
   <link rel="stylesheet" href="css/theme-switch.css">
   <script src="https://unpkg.com/@lottiefiles/dotlottie-wc@0.9.3/dist/dotlottie-wc.js" type="module"></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+
   <script src="https://unpkg.com/@dotlottie/player-component@2.7.1/dist/dotlottie-player.mjs" type="module"></script>
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@700&display=swap" rel="stylesheet">
+
   <script>
     window.googleSdkReady = false;
     window.onGoogleSdkLoad = function () {
@@ -19,28 +51,29 @@
         window.triggerGoogleOneTap();
       }
     };
+
+    (function () {
+      const savedTheme = localStorage.getItem('theme') || 'dark';
+      if (savedTheme === 'light') {
+        document.documentElement.classList.add('light-theme');
+        document.body ? document.body.classList.add('light-theme') : document.addEventListener('DOMContentLoaded', () => document.body.classList.add('light-theme'));
+      } else {
+        document.documentElement.classList.remove('light-theme');
+      }
+    })();
   </script>
+
   <script src="https://accounts.google.com/gsi/client" onload="onGoogleSdkLoad()" async defer></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
   <script type="module" src="js/main.js" defer></script>
   <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDJfAmnRHf7MsL8G0DMkNROziR2oSkBhV0&libraries=places"
     async defer></script>
 </head>
 
-<body class="overflow-hidden bg-[#0d1117]">
-  <script>
-    (function () {
-      const savedTheme = localStorage.getItem('theme') || 'dark';
-      if (savedTheme === 'light') {
-        document.body.classList.add('light-theme');
-      } else {
-        document.body.classList.remove('light-theme');
-      }
-    })();
-  </script>
+<body class="overflow-hidden bg-[var(--bg-main)]">
   <div id="app-root" class="flex flex-col h-screen w-full transition-colors duration-500 bg-[var(--bg-main)]">
     <div id="sidebar-overlay"
       class="fixed inset-0 backdrop-blur-sm z-[3000] hidden opacity-0 transition-all duration-500 bg-[var(--bg-overlay)]">
@@ -75,36 +108,34 @@
         </section>
       </div>
 
-      <div class="mb-10">
+      <div class="mb-10 relative">
         <h3
           class="uppercase text-[10px] font-black tracking-[0.15em] mb-5 px-2 transition-colors duration-300 text-[var(--text-light)]">
           System</h3>
-        <div class="space-y-1">
-          <div
-            class="flex items-center justify-between p-3 px-4 rounded-3xl transition-all group duration-300 bg-transparent hover:bg-[var(--bg-system-row-hover)]">
-            <div class="flex items-center gap-4">
-              <i
-                class="ph ph-thermometer text-xl group-hover:text-[#bde0fe] transition-colors duration-300 text-[var(--text-icon)]"></i>
-              <span class="text-sm font-medium transition-colors duration-300 text-[var(--text-muted)] group-hover:text-[#f2f0ef]">Unit</span>
-            </div>
 
-            <div
-              class="relative flex p-1 rounded-[14px] border w-[90px] h-[36px] isolate transition-all duration-300 bg-[var(--bg-unit-container)] border-[var(--glass-border)]">
-              <div id="unit-slider"
-                class="absolute top-1 left-1 bottom-1 w-[41px] rounded-[11px] transition-all duration-300 ease-[cubic-bezier(0.25,0.1,0.25,1)] z-0 bg-[var(--bg-unit-slider)] shadow-[var(--mac-shadow)]">
+        <div id="settings-trigger"
+          class="flex items-center justify-between p-3 px-4 rounded-3xl transition-all group duration-300 bg-transparent hover:bg-[var(--bg-system-row-hover)] cursor-pointer select-none">
+          <div class="flex items-center gap-4">
+            <img src="../src/assets/images/settings.png" id="gear-icon"
+              class="w-5 h-5 object-contain transition-transform duration-500 ease-out" alt="Settings">
+            <span
+              class="text-sm font-medium transition-colors duration-300 text-[var(--text-muted)] group-hover:text-[#f2f0ef]">Advanced
+              Settings</span>
+          </div>
+          <i
+            class="ph ph-caret-right text-xs text-[var(--text-light)] opacity-50 transition-transform group-hover:translate-x-1"></i>
+        </div>
+
+        <div id="advanced-settings-panel" class="hidden absolute rounded-[2rem] p-6 transition-all duration-300">
+
+          <div class="list-wrapper relative">
+            <div class="list-container custom-scrollbar h-[310px] overflow-y-auto rounded-3xl p-4" id="lens-scroller">
+              <div class="space-y-3 py-6" id="lens-list">
               </div>
-
-              <button onclick="setUnit('C')"
-                class="relative z-10 flex-1 text-[11px] font-black transition-colors duration-300 text-[var(--text-primary)]"
-                id="btn-c">°C</button>
-              <button onclick="setUnit('F')"
-                class="relative z-10 flex-1 text-[11px] font-black transition-colors duration-300 text-[var(--text-light)]"
-                id="btn-f">°F</button>
             </div>
           </div>
         </div>
       </div>
-
       <div class="mt-auto">
         <div
           class="bg-gradient-to-br from-[#0078d4] to-[#005a9e] p-6 rounded-[2rem] text-white relative overflow-hidden group cursor-pointer shadow-2xl shadow-blue-900/20 border border-white/10">
@@ -248,8 +279,22 @@
             </label>
           </div>
         </section>
+
         <section class="days-weather w-full flex gap-4 overflow-x-auto lg:overflow-x-visible xl:overflow-x-auto">
-          <section id="forecast-view" class="flex-1 flex-grow min-w-[360px] max-w-full"></section>
+
+          <div id="forecast-view"
+            class="h-[220px] w-full block transition-all duration-300 flex-1 flex-grow min-w-[360px] max-w-full">
+            <div
+              class="w-full h-full rounded-[24px] p-6 flex flex-col justify-between border bg-[var(--bg-card)] border-[var(--glass-border)] shadow-[var(--mac-shadow)] animate-pulse">
+              <div class="h-3 w-32 bg-[var(--text-light)] opacity-20 rounded-full ml-2"></div>
+              <div class="flex-1 flex items-center justify-center">
+                <div
+                  class="w-8 h-8 border-2 border-t-transparent border-[var(--text-light)] rounded-full animate-spin opacity-30">
+                </div>
+              </div>
+            </div>
+          </div>
+
           <section id="air-quality-view"
             class="flex-1 flex-grow min-w-[360px] max-w-full hidden opacity-0 transition-all duration-500">
           </section>
@@ -396,6 +441,82 @@
       </aside>
     </div>
   </div>
+
+  <!--
+    #mobile-shell: kompletnie osobna powłoka na tryb mobile.
+    Widoczność przełącza core.css na podstawie klasy is-mobile/is-desktop na <html>
+    (patrz deviceMode.js). Zawartość poszczególnych kart wypełniają dedykowane
+    mobilne renderery JS (do zbudowania w kolejnych krokach) - świadomie NIE
+    ma tu np. sekcji "Other large cities" ani mapy, bo w tym trybie użytkownik
+    ma wyszukiwarkę i osobną zakładkę na mapę.
+  -->
+  <div id="mobile-shell">
+    <header class="m-header">
+      <div class="m-header-top">
+        <button id="m-menu-btn" class="m-icon-btn" aria-label="Menu">
+          <i class="ph ph-list"></i>
+        </button>
+        <div class="m-location">
+          <span id="m-city-name">Seattle</span>
+        </div>
+        <button id="m-search-btn" class="m-icon-btn" aria-label="Szukaj">
+          <i class="ph ph-magnifying-glass"></i>
+        </button>
+      </div>
+
+      <div id="m-search-bar" class="m-search-bar hidden">
+        <i class="ph ph-magnifying-glass"></i>
+        <input type="text" id="m-search-input" placeholder="Szukaj miasta...">
+        <button id="m-search-close" class="m-icon-btn m-icon-btn--ghost" aria-label="Zamknij">
+          <i class="ph ph-x"></i>
+        </button>
+      </div>
+    </header>
+
+    <main id="m-content" class="m-content">
+
+      <section id="m-panel-weather" class="m-panel">
+        <section id="m-today-card" class="m-today-card">
+          <!-- Wypełni mobilny renderer "dziś" - hero: duża temperatura, opis, min/max -->
+        </section>
+
+        <section id="m-hourly-strip" class="m-card">
+          <h3 class="m-card-title">Prognoza godzinowa</h3>
+          <div id="m-hourly-track" class="m-hourly-track"></div>
+        </section>
+
+        <section id="m-daily-list" class="m-card">
+          <h3 class="m-card-title">Najbliższe 7 dni</h3>
+          <div id="m-daily-items" class="m-daily-items"></div>
+        </section>
+      </section>
+
+      <section id="m-panel-map" class="m-panel hidden">
+        <!-- TODO: mapa mobilna - do zbudowania w kolejnym kroku -->
+      </section>
+
+      <section id="m-panel-notifications" class="m-panel hidden">
+        <!-- TODO: lista powiadomień mobilna - do zbudowania w kolejnym kroku -->
+      </section>
+
+    </main>
+
+    <nav id="m-bottom-nav" class="m-bottom-nav">
+      <button class="m-nav-item active" data-tab="weather">
+        <i class="ph ph-cloud-sun"></i>
+        <span>Pogoda</span>
+      </button>
+      <button class="m-nav-item" data-tab="map">
+        <i class="ph ph-map-trifold"></i>
+        <span>Mapa</span>
+      </button>
+      <button class="m-nav-item" data-tab="notifications">
+        <i class="ph ph-bell"></i>
+        <span>Powiadomienia</span>
+      </button>
+    </nav>
+  </div>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/smooth-scrollbar/8.3.1/smooth-scrollbar.js"></script>

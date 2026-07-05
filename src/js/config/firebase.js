@@ -36,15 +36,13 @@ export const googleProvider = new GoogleAuthProvider();
 // Eksportujemy też onAuthStateChanged, abyś mógł go używać w main.js
 export { onAuthStateChanged, signInWithPopup, signInWithCredential, signOut, GoogleAuthProvider };
 
-// Application Global Endpoints
-export const FIREBASE_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app";
-export const GCP_WEATHER_API_URL = "https://weather.googleapis.com/v1/current";
+// ============================================================================
+// --- APPLICATION GLOBAL ENDPOINTS ---
+// ============================================================================
 
-// Configure Auth State Persistence
-setPersistence(auth, browserLocalPersistence)
-    .then(() => {
-        console.log("🔒 [Firebase Auth] Persistence set to browserLocalPersistence.");
-    })
-    .catch((error) => {
-        console.error("❌ [Firebase Auth] Error setting persistence:", error);
-    });
+// Rozdzielone adresy dla niezależnych kontenerów Cloud Run (Firebase v2)
+export const FIREBASE_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app"; // Zachowujemy dla kompatybilności wstecznej, jeśli main.js go używa do pogody
+export const WEATHER_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app";
+export const NOTIFICATION_FUNCTION_URL = "https://fetchexternalservice-qveh37fgia-uc.a.run.app";
+
+export const GCP_WEATHER_API_URL = "https://weather.googleapis.com/v1/current";

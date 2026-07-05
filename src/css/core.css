@@ -1,0 +1,126 @@
+/**
+ * SkyCast Core CSS
+ * Ładowany ZAWSZE, niezależnie od trybu (mobile/desktop):
+ *  1) zmienne motywu (dark/light) - jedno źródło prawdy dla obu powłok,
+ *  2) reguły przełączania powłoki #app-root (desktop) <-> #mobile-shell (mobile).
+ *
+ * Reszta layoutu/komponentów żyje w style.css (desktop) lub style-mobile.css (mobile) -
+ * te dwa pliki NIE muszą się nawzajem znać.
+ */
+
+@import url(https://fonts.googleapis.com/css?family=Outfit:100,200,300,regular,500,600,700,800,900);
+
+@font-face {
+    font-family: 'KardustCustom';
+    src: url('../assets/fonts/Kardust\ Bold.otf') format('opentype');
+    font-display: swap;
+    font-weight: bold;
+    font-style: normal;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+:root {
+    --bg-main: #0d1117;
+    --bg-lottle: #0d1117;
+    --bg-sidebar: #0d1117;
+    --bg-card: #1e1e20;
+    --bg-card-compact: #1a1a1c;
+    --text-primary: #ffffff;
+    --toggle-bg: #1e1e20;
+    --active-blue: #bde0fe;
+    --text-dark: #000000;
+    --text-light: #9ca3af;
+    --icon-size: 20px;
+    --gap-size: 2px;
+    --win-top: #00adef;
+    --win-bottom: #0078d4;
+
+    --glass-bg: rgba(30, 30, 32, 0.75);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --glass-blur: blur(20px);
+    --mac-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
+
+    --theme-transition: background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1), color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
+    --bg-overlay: rgba(0, 0, 0, 0.6);
+    --bg-header-element: #27272a;
+    --bg-search-results: rgba(24, 24, 27, 0.95);
+    --bg-unit-container: #161618;
+    --bg-unit-slider: #2a2a2d;
+    --bg-system-row-hover: rgba(255, 255, 255, 0.05);
+    --text-muted: #d1d5db;
+    --text-icon: #9ca3af;
+    --bg-map-container: #0f0f0f;
+    --border-map: #1f2937;
+    --bg-map-btn: rgba(42, 42, 42, 0.9);
+    --bg-map-btn-hover: #3a3a3a;
+    --text-nav-inactive: #6b7280;
+    --border-dashed: rgba(255, 255, 255, 0.1);
+    --card-bg: #1e1e20;
+    --card-hover: #252528;
+}
+
+body.light-theme {
+    --bg-main: #f4f5f8;
+    --bg-lottle: rgb(154, 133, 133);
+    --bg-sidebar: rgba(152, 145, 145, 0.4);
+    --bg-card: rgba(255, 255, 255, 0.9);
+    --bg-card-compact: rgba(255, 255, 255, 0.55);
+    --text-primary: #1c1c1e;
+    --text-light: #64748b;
+    --toggle-bg: rgba(0, 0, 0, 0.06);
+    --glass-bg: rgba(255, 255, 255, 0.45);
+    --glass-border: rgba(255, 255, 255, 0.6);
+    --glass-blur: blur(25px) saturate(190%);
+    --mac-shadow: 0 10px 40px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
+
+    --active-blue: #a2d2ff;
+    --bg-overlay: rgba(0, 0, 0, 0.2);
+    --bg-header-element: rgba(255, 255, 255, 0.5);
+    --bg-search-results: rgba(255, 255, 255, 0.85);
+    --bg-unit-container: rgba(0, 0, 0, 0.05);
+    --bg-unit-slider: #ffffff;
+    --bg-system-row-hover: rgba(0, 0, 0, 0.03);
+    --text-muted: #334155;
+    --text-icon: #64748b;
+    --bg-map-container: #e2e8f0;
+    --border-map: rgba(255, 255, 255, 0.6);
+    --bg-map-btn: rgba(255, 255, 255, 0.75);
+    --bg-map-btn-hover: rgba(255, 255, 255, 0.95);
+    --text-nav-inactive: #94a3b8;
+    --border-dashed: rgba(0, 0, 0, 0.15);
+    --card-bg: rgba(0, 0, 0, 0.05);
+    --card-hover: rgba(0, 0, 0, 0.1);
+    --text-primary: #1f2937;
+    --text-light: #4b5563;
+}
+
+/* --- Przełącznik powłoki: który "shell" jest w ogóle w drzewie renderowania --- */
+
+#mobile-shell {
+    display: none;
+}
+
+html.is-mobile #app-root {
+    display: none !important;
+}
+
+html.is-mobile #mobile-shell {
+    display: flex;
+}
+
+html.is-desktop #mobile-shell {
+    display: none !important;
+}
+
+/* Bazowy reset wspólny dla obu trybów - reszta (overflow/height strategii) jest już
+   różna w style.css vs style-mobile.css, bo desktop i mobile scrollują inaczej. */
+body {
+    font-family: "Outfit";
+    color: var(--text-primary);
+    transition: var(--theme-transition);
+}

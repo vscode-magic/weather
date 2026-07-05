@@ -1,6 +1,6 @@
 // services/notifications.js
 
-// Import konfiguracji Firebase (dostosuj ścieżkę jeśli Twoja struktura jest inna, np. ../config/firebase.js)
+
 import { auth, db } from "../config/firebase.js";
 import { doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
@@ -34,7 +34,12 @@ export const SkyCastDatabase = {
         flood: '<i class="ph ph-waves font-bold"></i>',
         snow: '<i class="ph ph-snowflake font-bold"></i>',
         uv: '<i class="ph ph-sun font-bold"></i>',
-        humidity: '<i class="ph ph-drop font-bold"></i>'
+        humidity: '<i class="ph ph-drop font-bold"></i>',
+        aerospace: '<i class="ph ph-rocket-launch font-bold"></i>',
+        seismology: '<i class="ph ph-waveform font-bold"></i>',
+        physics: '<i class="ph ph-atom font-bold"></i>',
+        botanical: '<i class="ph ph-plant font-bold"></i>',
+        fauna: '<i class="ph ph-paw-print font-bold"></i>'
     },
     priorities: { CRITICAL: 0, HIGH_ALERT: 1, WARNING: 2, INFO: 3, NEWS: 4 },
 
@@ -91,12 +96,19 @@ export const SkyCastDatabase = {
             case 'storm': case 'tornado': case 'volcano': return "linear-gradient(135deg, #ff453a, #ff9f0a)";
             case 'wind': case 'snow': case 'pressure': return "linear-gradient(135deg, #64d2ff, #007aff)";
             case 'uv': case 'temperature': return "linear-gradient(135deg, #ff9f0a, #ff3b30)";
+            case 'aerospace': return "linear-gradient(135deg, #5e5ce6, #3634a3)";
+            case 'seismology': return "linear-gradient(135deg, #ff6482, #b8324a)";
+            case 'physics': return "linear-gradient(135deg, #bf5af2, #7c3aed)";
+            case 'botanical': return "linear-gradient(135deg, #34c759, #1f9e46)";
+            case 'fauna': return "linear-gradient(135deg, #ffb340, #d98a1f)";
             default: return "linear-gradient(135deg, #30d158, #249d41)";
         }
     },
 
-    analyzeWeatherMetrics(today, tomorrow) {
+    analyzeWeatherMetrics(today, tomorrow, cityName = "Unknown Location") {
         const alerts = [];
+        const P = this.priorities;
+
         const tTemp = today?.temp ?? today?.temperature ?? 24;
         const tWind = today?.windSpeed ?? today?.wind ?? 12;
         const tUv = today?.uvIndex ?? today?.uv ?? 7;
@@ -104,7 +116,28 @@ export const SkyCastDatabase = {
         const tSnow = today?.snowDepth ?? today?.snow ?? 0;
         const tomPress = tomorrow?.pressure ?? 991;
 
-        if (tTemp > 15) {
+        if (tTemp >= 30) {
+            alerts.push({
+                title: `Extreme Heatwave Alert: ${cityName}`,
+                desc: `Dangerous temperatures detected at ${tTemp}°C. Stay hydrated, avoid direct sunlight, and remain indoors if possible.`,
+                type: "temperature",
+                tag: "CRITICAL",
+                priority: P.CRITICAL
+            });
+        }
+
+        const pressureDrop = tPress - tomPress;
+        if (pressureDrop > 12 && tWind > 18) {
+            alerts.push({
+                title: `Severe Storm Warning: ${cityName}`,
+                desc: `Dangerous convective storm cell active over ${cityName}. Expect lightning discharges, heavy downpours, and destructive wind gusts.`,
+                type: "storm",
+                tag: "WEATHER",
+                priority: P.CRITICAL
+            });
+        }
+
+        if (tTemp > 15 && tTemp < 30) {
             alerts.push({
                 title: "Mild Weather Active",
                 desc: `Ambient temperature is ${tTemp}°C. It's a good day to go outside.`,
@@ -122,8 +155,8 @@ export const SkyCastDatabase = {
             });
         }
 
-        const pressureDrop = tPress - tomPress;
-        if (pressureDrop > 12) {
+
+        if (pressureDrop > 12 && tWind <= 18) {
             alerts.push({
                 title: "Rapid Barometric Drop",
                 desc: `Atmospheric pressure is falling sharply by ${pressureDrop.toFixed(0)} hPa. High probability of incoming severe storms.`,
@@ -165,7 +198,7 @@ export const SkyCastDatabase = {
 
         alerts.push({
             title: "Forecast Synchronized",
-            desc: "Next 24-hour meteorological models successfully updated via Open-Meteo hyper-local cluster.",
+            desc: `Next 24-hour meteorological models successfully updated for ${cityName} via Open-Meteo.`,
             type: "info",
             tag: "SKYCAST",
             priority: this.priorities.INFO
@@ -230,6 +263,150 @@ export const SkyCastDatabase = {
     },
 };
 
+
+// --- WSPÓLNA LOGIKA FORMATOWANIA CZASU DLA WSZYSTKICH POWIADOMIEŃ ---
+// Today -> godzina, Yesterday -> "Yesterday", 2-7 dni -> "X days ago",
+// powyżej tygodnia -> pełna data. Używane przez KAŻDE powiadomienie w systemie
+// (ServiceNotificationMapper, NotificationFactory oraz render listy w Notification Center),
+// dzięki czemu zachowanie jest identyczne niezależnie od źródła powiadomienia
+// i przeliczane na nowo przy każdym renderze (nie "zamraża się" w momencie utworzenia).
+export function formatRelativeTimestamp(input) {
+    if (!input) return '';
+    try {
+        const d = new Date(input);
+        if (isNaN(d.getTime())) return '';
+
+        const today = new Date();
+        const dClean = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        const todayClean = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const diffTime = todayClean - dClean;
+        const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+
+        if (diffDays <= 0) {
+            return d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+        } else if (diffDays === 1) {
+            return 'Yesterday';
+        } else if (diffDays > 1 && diffDays <= 7) {
+            return `${diffDays} days ago`;
+        } else {
+            return d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        }
+    } catch (_) { return ''; }
+}
+
+export const ServiceNotificationMapper = {
+    formatDate(dateStr) {
+        if (!dateStr) return '';
+        return formatRelativeTimestamp(dateStr);
+    },
+
+    truncate(str, max = 220) {
+        if (!str) return '';
+        const clean = String(str).trim();
+        return clean.length > max ? clean.substring(0, max).trim() + '…' : clean;
+    },
+
+    metaLine(text) {
+        return text ? `<span style="color: var(--notif-text-secondary); font-weight: 600;">${text}</span><br>` : '';
+    },
+
+    build(serviceId, payload) {
+        if (!payload) return null;
+        const P = SkyCastDatabase.priorities;
+
+        switch (serviceId) {
+            case "spacex_launch": {
+                const launchDate = this.formatDate(payload.date_utc);
+                const meta = [`Lot #${payload.flight_number ?? '—'}`, launchDate ? `Start: ${launchDate}` : null]
+                    .filter(Boolean).join(' • ');
+                return {
+                    id: `spacex_${payload.id || payload.flight_number || payload.name}`,
+                    title: payload.name || "SpaceX Launch",
+                    desc: `${this.metaLine(meta)}${this.truncate(payload.details || "Brak dodatkowych informacji o misji.")}`,
+                    type: "aerospace",
+                    tag: "SPACEX",
+                    priority: P.INFO
+                };
+            }
+
+            case "nasa_deep_space": {
+                const meta = payload.media_type ? `Typ mediów: ${payload.media_type}` : '';
+                return {
+                    id: `nasa_${payload.date || payload.title}`,
+                    title: payload.title || "NASA Astronomy Picture of the Day",
+                    desc: `${this.metaLine(meta)}${this.truncate(payload.explanation || "")}`,
+                    type: "aerospace",
+                    tag: "NASA APOD",
+                    priority: P.INFO
+                };
+            }
+
+            case "usgs_seismology": {
+                const when = this.formatDate(payload.time);
+                const magNum = typeof payload.mag === 'number' ? payload.mag : parseFloat(payload.mag);
+                const magVal = isFinite(magNum) ? magNum.toFixed(1) : (payload.mag ?? '—');
+                const hasTsunami = Number(payload.tsunami) === 1;
+                const isSevere = (isFinite(magNum) && magNum >= 6) || hasTsunami;
+                const tsunamiNote = hasTsunami ? ' ⚠️ Możliwe zagrożenie tsunami.' : '';
+                const meta = [`Magnituda ${magVal}`, when || null].filter(Boolean).join(' • ');
+                return {
+                    id: `usgs_${payload.code || payload.place || ''}_${payload.time || ''}`,
+                    title: `Trzęsienie ziemi: ${payload.place || "Nieznana lokalizacja"}`,
+                    desc: `${this.metaLine(meta)}${tsunamiNote || "Brak zgłoszonego zagrożenia tsunami."}`,
+                    type: "seismology",
+                    tag: "USGS",
+                    priority: isSevere ? P.HIGH_ALERT : P.INFO
+                };
+            }
+
+            case "cosmic_physics": {
+                const meta = payload.formula ? `Wzór: ${payload.formula}` : '';
+                return {
+                    id: `physics_${payload.id || payload.theorem}`,
+                    title: payload.theorem || "Fizyka Kwantowa",
+                    desc: `${this.metaLine(meta)}${this.truncate(payload.fact || "")}`,
+                    type: "physics",
+                    tag: "PHYSICS",
+                    priority: P.INFO
+                };
+            }
+
+            case "apple_ecosystem":
+            case "samsung_galaxy": {
+                const article = Array.isArray(payload) ? payload[0] : payload;
+                if (!article) return null;
+                const isApple = serviceId === "apple_ecosystem";
+                const meta = article.author ? `Autor: ${article.author}` : '';
+                return {
+                    id: `${serviceId}_${encodeURIComponent(article.link || article.title || '').substring(0, 60)}`,
+                    title: article.title || (isApple ? "Apple News" : "Samsung News"),
+                    desc: `${this.metaLine(meta)}${this.truncate(article.description || "")}`,
+                    type: "tech",
+                    tag: isApple ? "APPLE NEWS" : "SAMSUNG NEWS",
+                    priority: P.INFO
+                };
+            }
+
+            case "botanical_intel":
+            case "fauna_telemetry": {
+                const isBot = serviceId === "botanical_intel";
+                const meta = payload.sourceName ? `Źródło: ${payload.sourceName}` : '';
+                return {
+                    id: payload.id || `${serviceId}_${payload.title}`,
+                    title: payload.title || (isBot ? "Botanical Intelligence" : "Fauna Telemetry"),
+                    desc: `${this.metaLine(meta)}${this.truncate(payload.value || "")}`,
+                    type: isBot ? "botanical" : "fauna",
+                    tag: isBot ? "BOTANICAL" : "FAUNA",
+                    priority: P.INFO
+                };
+            }
+
+            default:
+                return null;
+        }
+    }
+};
+
 export const SkyCastSignalizer = {
     getComponent() { return document.getElementById('notificationBell'); },
     executeStart() {
@@ -262,11 +439,12 @@ export const NotificationFactory = {
         }
 
         const timestamp = raw.timestamp || Date.now();
-        const oneDayInMs = 24 * 60 * 60 * 1000;
-        const isOlderThanOneDay = (Date.now() - timestamp) > oneDayInMs;
-        const formattedTime = raw.formattedTime || (isOlderThanOneDay
-            ? new Date(timestamp).toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
-            : new Date(timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
+        // Uwaga: formattedTime jest liczone tylko jako wartość startowa/fallback.
+        // Faktyczne wyświetlanie w Notification Center przelicza się na nowo
+        // z timestamp przy KAŻDYM renderHistoryList (patrz EventDispatcher.renderHistoryList),
+        // więc "Today/Yesterday/X days ago/data" zawsze odpowiada aktualnemu dniu,
+        // nawet dla powiadomień wczytanych z localStorage/Firebase sprzed kilku dni.
+        const formattedTime = raw.formattedTime || formatRelativeTimestamp(timestamp);
 
         return {
             id: raw.id || `sc_${Math.abs(contentHash)}`,
@@ -398,7 +576,7 @@ export const EventDispatcher = {
                 style="width: 100%; height: 100%; display: flex; z-index: 2;">
             </dotlottie-wc>
 
-            <div id="notif-badge" class="absolute -top-1 -right-1 bg-[#0a84ff] text-white text-[10px] font-bold min-w-[18px] min-h-[18px] px-1 rounded-full flex items-center justify-center border-2 border-white dark:border-neutral-900 z-10 opacity-0 scale-0 box-border transition-all duration-150">0</div>
+            <div id="notif-badge" class="absolute -top-1 -right-1 bg-[#0a84ff] text-white text-[10px] font-bold min-w-[18px] min-h-[18px] px-1 rounded-full flex items-center justify-center z-10 opacity-0 scale-0 box-border transition-all duration-150">0</div>
         </div>
         `;
     },
@@ -673,6 +851,13 @@ export const EventDispatcher = {
                 ? `<div class="unread-dot-indicator" style="width: 6px; height: 6px; background: #0a84ff; border-radius: 99px; margin-left: 4px; flex-shrink: 0;"></div>`
                 : '';
 
+            // Przeliczamy etykietę czasu na bieżąco z timestamp (a nie ze statycznego,
+            // zapisanego kiedyś item.formattedTime), aby np. powiadomienie utworzone
+            // "dzisiaj" poprawnie zamieniło się na "Yesterday" / "X days ago" / datę
+            // po ponownym otwarciu panelu kolejnego dnia — dotyczy to WSZYSTKICH
+            // powiadomień, niezależnie od źródła (serwisy, pogoda, newsy, itd.).
+            const displayTime = formatRelativeTimestamp(item.timestamp) || item.formattedTime || '';
+
             row.innerHTML = `
                 <div style="width: 36px; height: 36px; background: ${itemColor}; border-radius: 10px; display: flex; items-center; justify-content: center; align-items: center; color: #fff; flex-shrink: 0; font-size: 18px; box-shadow: inset 0 -1px 2px rgba(0,0,0,0.2), 0 2px 4px rgba(0,0,0,0.12)">
                     ${SkyCastDatabase.icons[item.type] || SkyCastDatabase.icons.info}
@@ -680,7 +865,7 @@ export const EventDispatcher = {
                 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center;">
                     <div style="display: flex; align-items: baseline; justify-content: space-between;">
                         <h5 style="color: var(--notif-text-primary); font-size: 13.5px; font-weight: 500; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.1px;">${item.title}</h5>
-                        <span style="color: var(--notif-text-secondary); font-size: 11px; font-weight: 400; flex-shrink: 0; margin-left: 6px;">${item.formattedTime}</span>
+                        <span style="color: var(--notif-text-secondary); font-size: 11px; font-weight: 400; flex-shrink: 0; margin-left: 6px;">${displayTime}</span>
                     </div>
                     <p class="notif-desc-text" style="color: var(--notif-text-secondary); font-size: 12px; margin: 2px 0 0 0; line-height: 1.4; letter-spacing: -0.1px;">${item.desc}</p>
                 </div>
@@ -715,7 +900,6 @@ export const EventDispatcher = {
                     }
                 });
             });
-
             list.appendChild(row);
         });
     },
@@ -775,25 +959,45 @@ export const EventDispatcher = {
                 ease: "power2.in",
                 onComplete: () => {
                     manager.history = [];
-                    this.saveToStorage();
+                    // Czyścimy od razu localStorage i wywołujemy Firebase z flagą true
+                    localStorage.removeItem('skycast_notif_history');
+                    saveNotificationsToFirebase([], true);
+
                     this.renderHistoryList();
                     this.updateBadgeCount(true);
                 }
             });
+        } else {
+            // Zabezpieczenie, gdyby UI nie miało elementów, a tablica w pamięci coś zawierała
+            manager.history = [];
+            localStorage.removeItem('skycast_notif_history');
+            saveNotificationsToFirebase([], true);
+            this.renderHistoryList();
+            this.updateBadgeCount(true);
         }
     },
 
     saveToStorage() {
         const history = window.skycastManager.history;
         localStorage.setItem('skycast_notif_history', JSON.stringify(history));
+        // Przekazujemy true, aby Firebase pozwolił na zapis, nawet jeśli tablica jest pusta (np. po usunięciu ostatniego elementu)
         saveNotificationsToFirebase(history, true);
     }
 };
 
 // Globalny interfejs pomocniczy (używany w aplikacji przez skycast.notify)
 window.skycast = {
-    notify(title, desc, type = "info", tag = "Alerts", priority = 3, duration = 5000) {
-        EventDispatcher.pushToQueue({ title, desc, type, tag, priority, duration });
+    notify(title, desc, type = "info", tag = "Alerts", priority = 3, duration = 5000, id = undefined) {
+        EventDispatcher.pushToQueue({ title, desc, type, tag, priority, duration, id });
+    },
+    notifyFromService(serviceId, payload) {
+        try {
+            const built = ServiceNotificationMapper.build(serviceId, payload);
+            if (!built) return;
+            this.notify(built.title, built.desc, built.type, built.tag, built.priority, built.duration || 5000, built.id);
+        } catch (err) {
+            console.error(`❌ [SkyCast Notify Bridge] Błąd mapowania powiadomienia dla "${serviceId}":`, err.message);
+        }
     }
 };
 
@@ -832,8 +1036,13 @@ export async function loadNotificationsFromFirebase() {
 
         if (docSnap.exists() && docSnap.data().notifications) {
             const savedNotifs = docSnap.data().notifications;
+
             if (window.skycastManager) {
+
+                savedNotifs.sort((a, b) => b.timestamp - a.timestamp);
                 window.skycastManager.history = savedNotifs;
+                localStorage.setItem('skycast_notif_history', JSON.stringify(savedNotifs));
+
                 if (typeof EventDispatcher.renderHistoryList === 'function') {
                     EventDispatcher.renderHistoryList();
                     EventDispatcher.updateBadgeCount(false);
@@ -842,5 +1051,22 @@ export async function loadNotificationsFromFirebase() {
         }
     } catch (error) {
         console.error("❌ BŁĄD ODCZYTU powiadomień z Firebase:", error);
+    }
+}
+
+export async function syncNotificationsWithFirebase() {
+    if (!auth.currentUser || !window.skycastManager) return;
+
+    try {
+        const userRef = doc(db, "users", auth.currentUser.uid);
+
+        await setDoc(userRef, {
+            notifications: window.skycastManager.history || [],
+            updatedAt: new Date()
+        }, { merge: true });
+
+        console.log("💾 [Firebase] Powiadomienia pomyślnie zsynchronizowane z chmurą po modyfikacji.");
+    } catch (error) {
+        console.error("❌ BŁĄD synchronizacji powiadomień z Firebase:", error);
     }
 }

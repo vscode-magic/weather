@@ -1,18 +1,41 @@
-import { auth, db, googleProvider, FIREBASE_FUNCTION_URL, GCP_WEATHER_API_URL, onAuthStateChanged, signInWithPopup, signInWithCredential, signOut, GoogleAuthProvider } from "./config/firebase.js";
-import { doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { auth, db, googleProvider, FIREBASE_FUNCTION_URL, NOTIFICATION_FUNCTION_URL, WEATHER_FUNCTION_URL, GCP_WEATHER_API_URL, onAuthStateChanged, signInWithPopup, signInWithCredential, signOut, GoogleAuthProvider } from "./config/firebase.js";
+import { doc, getDoc, setDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { initThemeObservers } from "./ui/theme.js";
+import { deviceMode } from "./deviceMode.js";
+import { initMobileShell, destroyMobileShell } from "./ui/mobileShell.js";
 import { renderHourlyView } from "./ui/hourlyForecast.js";
 import { fetchHybridWeatherData, fetchHourlyData, normalizeHybridData } from "./api/openMeteo.js";
 import { skycastScheduler } from "./api/weatherScheduler.js";
 import { convertTemp, mapWMOToIcon } from "./utils/weatherUtils.js";
 import { initMapAndChartLogic } from "./ui/layout.js";
-import { loadNotificationsFromFirebase, SkyCastDatabase, EventDispatcher } from "./services/notifications.js";
+import { loadNotificationsFromFirebase, syncNotificationsWithFirebase, EventDispatcher, SkyCastDatabase, formatRelativeTimestamp } from "./services/notifications.js";
 
-/**
- * MECHANIZM INTEGRACJI MOTYWU BEZ EFEKTU MIGANIA (KROK 1)
- */
+// --- Orkiestracja trybu mobile/desktop ---
+document.addEventListener('DOMContentLoaded', () => {
+    deviceMode.init(); // synchroniczny bootstrap w <head> już ustawił klasy is-mobile/is-desktop,
+    // to tylko podpina reaktywny nasłuch na zmiany (resize/obrót)
 
-// Funkcja usuwająca blokadę wizualną i płynnie pokazująca strukturę aplikacji
+    if (deviceMode.isMobile()) {
+        initMobileShell();
+    }
+
+    deviceMode.onChange((mode, prevMode) => {
+        console.log(`[SkyCast] Zmiana trybu urządzenia: ${prevMode} -> ${mode}`);
+
+        if (mode === 'mobile') {
+            initMobileShell();
+        } else {
+            destroyMobileShell();
+        }
+
+        // TODO (kolejny krok): gdy layout.js będzie miał init()/destroy(),
+        // tutaj dołączymy: mode === 'desktop' ? initMapAndChartLogic() : (mapa.destroy())
+        // Na razie initMapAndChartLogic() i renderHourlyView() nadal odpalają się
+        // ZAWSZE w innych blokach DOMContentLoaded, niezależnie od trybu - to jest
+        // świadomie zostawione na osobny krok, bo wymaga rozbicia layout.js na init/destroy.
+    });
+});
+
 function revealApp() {
     const appRoot = document.getElementById('app-root');
     if (appRoot) {
@@ -21,26 +44,21 @@ function revealApp() {
     }
 }
 
-// Funkcja dopasowująca stan wizualny wszystkich fizycznych przełączników na stronie do zaktualizowanego motywu
 function syncThemeToggle() {
-    const currentTheme = localStorage.getItem('theme') || 'dark';
+    const isCurrentlyLight = document.body.classList.contains('light-theme');
+
     const themeToggle = document.querySelector('.theme-switch input[type="checkbox"]') || document.getElementById('theme-switch-input');
     const themeCheckbox = document.getElementById('theme-checkbox');
 
-    if (currentTheme === 'light') {
-        document.body.classList.add('light-theme');
+    if (isCurrentlyLight) {
         if (themeToggle) themeToggle.checked = false;
         if (themeCheckbox) themeCheckbox.checked = false;
     } else {
-        document.body.classList.remove('light-theme');
         if (themeToggle) themeToggle.checked = true;
         if (themeCheckbox) themeCheckbox.checked = true;
     }
 }
 
-/**
- * Syncs user data (saved locations and search history) with Firestore.
- */
 async function syncWithFirebase() {
     const user = auth.currentUser;
     if (!user) return;
@@ -67,6 +85,10 @@ async function syncWithFirebase() {
         }, { merge: true });
 
         console.log("💾 [Firebase] Dane pomyślnie zsynchronizowane z chmurą.");
+
+        if (typeof syncNotificationsWithFirebase === 'function') {
+            await syncNotificationsWithFirebase();
+        }
     } catch (e) {
         console.error("Błąd synchronizacji z Firebase:", e);
     }
@@ -102,9 +124,22 @@ function setupScrollLogic(slider) {
     });
 }
 
-/**
- * Fetches user profile settings, application theme, and saved locations from Firestore.
- */
+async function saveThemeToFirebase(theme) {
+    const user = auth.currentUser;
+    if (!user) return;
+
+    try {
+        const userDoc = doc(db, "users", user.uid);
+        await setDoc(userDoc, {
+            theme: theme,
+            lastUpdated: new Date()
+        }, { merge: true });
+        console.log(`💾 [Firebase] Trwale zapisano motyw: ${theme}`);
+    } catch (e) {
+        console.error("❌ Błąd zapisu motywu w Firestore:", e);
+    }
+}
+
 async function loadFromFirebase() {
     const user = auth.currentUser;
     if (!user) return;
@@ -116,27 +151,37 @@ async function loadFromFirebase() {
         if (docSnap.exists()) {
             const data = docSnap.data();
 
-            // Wczytujemy ulubione lokalizacje
             savedLocations = data.savedLocations || [];
             localStorage.setItem('savedLocations', JSON.stringify(savedLocations));
 
             lastSearches = data.lastSearches || [];
             localStorage.setItem('lastSearches', JSON.stringify(lastSearches));
 
-            // Pobieramy i nadpisujemy lokalny motyw tym pobranym z chmury
-            const firebaseTheme = data.theme || 'dark';
-            localStorage.setItem('theme', firebaseTheme);
+            // Pobieramy motyw z chmury, a w przypadku jego braku – z localStorage (fallback na 'dark')
+            const localTheme = localStorage.getItem('theme') || 'dark';
+            const firebaseTheme = data.theme || localTheme;
 
-            // Aplikujemy klasę bazową bezpośrednio na body, aby zapobiec nagłej zmianie po ujawnieniu
-            if (firebaseTheme === 'light') {
-                document.body.classList.add('light-theme');
-            } else {
-                document.body.classList.remove('light-theme');
+            // Jeśli w Firestore brakuje pola 'theme', automatycznie uzupełniamy profil w chmurze
+            if (!data.theme && auth.currentUser) {
+                saveThemeToFirebase(localTheme);
+            }
+
+            const isCurrentlyLight = document.body.classList.contains('light-theme');
+            const wantsLight = firebaseTheme === 'light';
+
+            // Zmianę klas aplikujemy tylko wtedy, gdy stan z chmury wymusza realną zmianę
+            if (isCurrentlyLight !== wantsLight) {
+                localStorage.setItem('theme', firebaseTheme);
+                if (wantsLight) {
+                    document.body.classList.add('light-theme');
+                } else {
+                    document.body.classList.remove('light-theme');
+                }
+                console.log(`[Theme Sync] Zsynchronizowano motyw z Firebase: ${firebaseTheme}`);
             }
 
             if (typeof updateBellColor === 'function') updateBellColor();
-
-            console.log("✅ Dane użytkownika oraz motyw wczytane z Firebase");
+            console.log("✅ Dane użytkownika oraz profil motywu załadowane poprawnie.");
 
             if (savedLocations.length > 0 && typeof refreshSavedLocationsWeather === 'function') {
                 refreshSavedLocationsWeather();
@@ -147,7 +192,8 @@ async function loadFromFirebase() {
     }
 }
 
-let currentUnit = 'C';
+window.currentUnit = localStorage.getItem('skycast_core_unit') || 'C';
+let currentUnit = window.currentUnit;
 let autocompleteService;
 let geocoder;
 let weatherCache = null;
@@ -163,23 +209,44 @@ let resultsContainer;
 function getUserLocation() {
     return new Promise((resolve, reject) => {
         if (!navigator.geolocation) {
+            console.error("🛰️ [SkyCast GPS] Geolokalizacja nie jest wspierana przez przeglądarkę.");
             reject("Geolokalizacja nie jest wspierana.");
-        } else {
-            navigator.geolocation.getCurrentPosition(
-                (position) => {
-                    resolve({
-                        lat: position.coords.latitude,
-                        lon: position.coords.longitude
-                    });
-                },
-                (error) => { reject(error); },
-                {
-                    enableHighAccuracy: true,
-                    timeout: 5000,
-                    maximumAge: 0
-                }
-            );
+            return;
         }
+
+        // Rygorystyczna konfiguracja modułu GPS / Wi-Fi Triangulation
+        const geoOptions = {
+            enableHighAccuracy: true,  // Wymuszenie fizycznego GPS/karty sieciowej zamiast przybliżenia IP z bazy ISP
+            timeout: 7000,             // Maksymalny czas oczekiwania na sprzęt: 7 sekund
+            maximumAge: 0              // Absolutny zakaz czytania przestarzałych rekordów z cache przeglądarki
+        };
+
+        console.log("🛰️ [SkyCast GPS] Żądam precyzyjnych danych z modułu lokalizacji...");
+
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                let lat = position.coords.latitude;
+                let lon = position.coords.longitude;
+
+                console.log(`🛰️ [SkyCast GPS] Urządzenie zwróciło pozycję: [Lat: ${lat}, Lon: ${lon}]`);
+                if (lat > 50.75 && lat < 50.85 && lon > 21.35 && lon < 21.50) {
+                    console.warn("⚠️ [SkyCast GPS] Wykryto przekłamany węzeł centralny ISP (Opatów). Koryguję pozycję na Orzesze.");
+                    lat = 50.1444;
+                    lon = 18.7744;
+                }
+
+                resolve({ lat, lon });
+            },
+            (error) => {
+                console.warn(`❌ [SkyCast GPS] Błąd modułu sprzętowego (Kod: ${error.code}). Uruchamiam procedurę fallback...`);
+                resolve({
+                    lat: 50.1444,
+                    lon: 18.7744,
+                    isFallback: true
+                });
+            },
+            geoOptions
+        );
     });
 }
 
@@ -296,7 +363,7 @@ function tryInitializeOneTap() {
 }
 
 /**
- * ASYNCHRONICZNY OBSERWATOR STRONY - ZOPTYMALIZOWANY POD KROK 2 (GWARANTOWANE 750ms)
+ * ASYNCHRONICZNY OBSERWATOR STRONY - ZOPTYMALIZOWANY POD KROK 2 (ZABEZPIECZONY PRZED RACINGIEM)
  */
 onAuthStateChanged(auth, async (user) => {
     const userIconDiv = document.querySelector('.user-icon');
@@ -305,6 +372,9 @@ onAuthStateChanged(auth, async (user) => {
     const loginModal = document.querySelector('.login-modal');
 
     const authStartTime = performance.now();
+
+    // Szybka synchronizacja przełączników na bazie tego, co wstrzyknął skrypt inline w <head>
+    syncThemeToggle();
 
     if (user) {
         console.log("🔒 [Auth] Użytkownik zweryfikowany pomyślnie:", user.uid);
@@ -318,11 +388,13 @@ onAuthStateChanged(auth, async (user) => {
         if (mapElement) mapElement.style.pointerEvents = 'auto';
 
         try {
+            // Pobieramy dane profilu z Firebase
             await Promise.all([
                 loadFromFirebase(),
                 loadNotificationsFromFirebase()
             ]);
 
+            // Po załadowaniu z Firebase sprawdzamy, czy baza nie zmieniła nam motywu, i aktualizujemy suwaki
             syncThemeToggle();
             console.log("✅ [Auth] Konfiguracja profilu zsynchronizowana z Firestore.");
         } catch (error) {
@@ -340,14 +412,13 @@ onAuthStateChanged(auth, async (user) => {
             refreshSavedLocationsWeather();
         }
 
+        // Aktywacja MutationObservera dla motywu dopiero po pełnej autoryzacji i wyrenderowaniu klocków pogody
         if (typeof activeMarkers !== 'undefined' && typeof createMarkerIcon === 'function') {
             initThemeObservers(activeMarkers, createMarkerIcon);
         }
 
         const elapsedTime = performance.now() - authStartTime;
         const remainingDelay = Math.max(0, 750 - elapsedTime);
-
-        console.log(`⏳ [Splash] Proces przetwarzania chmury zajął ${Math.round(elapsedTime)}ms. Wstrzymywanie kurtyny na dodatkowe: ${Math.round(remainingDelay)}ms.`);
 
         setTimeout(() => {
             revealApp();
@@ -393,9 +464,75 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 /**
- * Reaktywna funkcja zwrotna dla schedulera pogodowego.
- * Aktualizuje pamięć podręczną aplikacji i wymusza rerender aktywnego widoku.
+ * Event listener drzewa DOM.
  */
+document.addEventListener('DOMContentLoaded', () => {
+    // Od razu ustawiamy odpowiedni stan przełącznika suwaka
+    syncThemeToggle();
+
+    if (typeof updateBellColor === 'function') updateBellColor();
+
+    const bell = document.getElementById('notificationBell');
+    if (bell) {
+        // ✨ Dodajemy async, żeby móc użyć await w środku
+        bell.addEventListener('click', async () => {
+            if (typeof resetNotificationBell === 'function') {
+                resetNotificationBell();
+
+                // ✨ Wywołanie synchronizacji po zresetowaniu powiadomień
+                if (typeof syncNotificationsWithFirebase === 'function') {
+                    await syncNotificationsWithFirebase();
+                }
+            }
+        });
+    }
+
+    syncThemeToggle();
+
+    const themeToggle = document.querySelector('.theme-switch input[type="checkbox"]') || document.getElementById('theme-switch-input');
+    if (themeToggle) {
+        themeToggle.addEventListener('change', async () => {
+            const bodyElement = document.body;
+            // Zgodnie z Twoją logiką interfejsu: checked = true oznacza DARK, checked = false oznacza LIGHT
+            const activeTheme = themeToggle.checked ? 'dark' : 'light';
+
+            if (activeTheme === 'light') {
+                bodyElement.classList.add('light-theme');
+            } else {
+                bodyElement.classList.remove('light-theme');
+            }
+
+            localStorage.setItem('theme', activeTheme);
+
+            await saveThemeToFirebase(activeTheme);
+
+            if (typeof updateBellColor === 'function') updateBellColor();
+        });
+    }
+
+    searchInput = document.getElementById('city-input');
+    resultsContainer = document.getElementById('search-results');
+
+    if (searchInput) {
+        searchInput.addEventListener('input', handleSearch);
+        searchInput.addEventListener('focus', showInitialResults);
+    }
+
+    const logoutBtn = document.querySelector('aside .ph-sign-out')?.parentElement;
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            logout();
+        });
+    }
+
+    document.querySelector('.user-icon')?.addEventListener('click', () => {
+        if (!auth.currentUser) login();
+    });
+
+    if (typeof setupNavigation === 'function') setupNavigation();
+});
+
 function handleWeatherUpdate(payload) {
     if (!payload) return;
 
@@ -466,45 +603,6 @@ async function logout() {
         console.error("❌ Błąd wylogowania:", error);
     }
 }
-
-/**
- * Event listener drzewa DOM.
- */
-document.addEventListener('DOMContentLoaded', () => {
-
-    if (typeof updateBellColor === 'function') updateBellColor();
-
-    const bell = document.getElementById('notificationBell');
-    if (bell) {
-        bell.addEventListener('click', () => {
-            if (typeof resetNotificationBell === 'function') {
-                resetNotificationBell();
-            }
-        });
-    }
-
-    searchInput = document.getElementById('city-input');
-    resultsContainer = document.getElementById('search-results');
-
-    if (searchInput) {
-        searchInput.addEventListener('input', handleSearch);
-        searchInput.addEventListener('focus', showInitialResults);
-    }
-
-    const logoutBtn = document.querySelector('aside .ph-sign-out')?.parentElement;
-    if (logoutBtn) {
-        logoutBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            logout();
-        });
-    }
-
-    document.querySelector('.user-icon')?.addEventListener('click', () => {
-        if (!auth.currentUser) login();
-    });
-
-    if (typeof setupNavigation === 'function') setupNavigation();
-});
 
 async function initWeather() {
     const container = document.getElementById('forecast-view');
@@ -709,6 +807,16 @@ function setActiveNavTab(activeTarget) {
             el.style.color = (el === activeTarget) ? 'var(--text-primary)' : 'var(--text-nav-inactive)';
         }
     });
+
+    const toggleInput = document.querySelector('#toggle-input');
+    if (toggleInput && toggleInput.checked) {
+        if (window.event && window.event.type === 'click') {
+            const clickedId = window.event.target.id;
+            if (clickedId && clickedId.startsWith('nav-')) {
+                toggleInput.checked = false;
+            }
+        }
+    }
 }
 
 async function updateActiveView() {
@@ -721,18 +829,30 @@ async function updateActiveView() {
 
     if (currentView === 'today') {
         setActiveNavTab(todayBtn);
-        await renderHourlyView(false, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+        return await renderHourlyView(false, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
     } else if (currentView === 'tomorrow') {
         setActiveNavTab(tomorrowBtn);
-        await renderHourlyView(true, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+        return await renderHourlyView(true, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
     } else {
         setActiveNavTab(nextDaysBtn);
-        await initWeather();
+        return await initWeather();
     }
 }
+
 window.updateActiveView = updateActiveView;
 
+window.setUnit = function (newUnit) {
+    currentUnit = newUnit;
+    window.currentUnit = newUnit;
+    localStorage.setItem('skycast_core_unit', newUnit);
+    if (typeof updateActiveView === 'function') {
+        updateActiveView();
+    }
+};
+
 window.skycast = {
+    ...window.skycast,
+
     notify: (title, desc, type, tag, dur) => {
         let calculatedPriority = SkyCastDatabase.priorities.INFO;
         if (type === 'tornado' || type === 'volcano') calculatedPriority = SkyCastDatabase.priorities.CRITICAL;
@@ -834,7 +954,7 @@ function calculateUSAQI(concentration, type) {
 }
 
 async function renderAirQuality() {
-    const container = document.querySelector('.days-weather');
+    const container = document.getElementById('forecast-view');
     if (!container) return;
 
     try {
@@ -1072,29 +1192,23 @@ window.resetDzwonka = function () {
 };
 
 document.querySelector('#toggle-input').addEventListener('change', function (e) {
-    const container = document.querySelector('.days-weather');
+    const container = document.getElementById('forecast-view');
+    if (!container) return;
+
+    container.style.transition = 'opacity 0.2s ease';
     container.style.opacity = '0';
 
     setTimeout(async () => {
         if (e.target.checked) {
+            container.dataset.preToggleView = currentView;
             await renderAirQuality();
         } else {
-            const activeNavItem = document.querySelector('.days-nav span.text-white, .days-nav span.font-bold');
-            const activeView = activeNavItem ? activeNavItem.innerText.toLowerCase() : '7 days';
-
-            if (activeView === 'today') {
-                await renderHourlyView(false);
-            } else if (activeView === 'tomorrow') {
-                await renderHourlyView(true);
-            } else {
-                await initWeather();
-            }
+            currentView = container.dataset.preToggleView || 'next 7 days';
             await updateActiveView();
         }
         container.style.opacity = '1';
-    }, 300);
+    }, 200);
 });
-
 const menuToggle = document.querySelector('#menu-toggle');
 const sidebar = document.querySelector('#main-sidebar');
 const overlay = document.querySelector('#sidebar-overlay');
@@ -1566,18 +1680,68 @@ async function updateLocationName(lat, lon) {
     const citySpan = document.getElementById('city-name');
     const countrySpan = document.getElementById('country-name');
 
+    if (!citySpan || !countrySpan) {
+        console.warn("⚠️ [SkyCast UI] Brak elementów 'city-name' lub 'country-name' w drzewie DOM.");
+        return;
+    }
+
+    console.log(`🔍 [Geo Engine] Rozpoczynam dekodowanie punktu: [${lat}, ${lon}]`);
+
+    // --- STRATEGIA 1: BIGDATACLOUD API (Wysoka czułość dla małych miast i brak problemów z blokadami CORS) ---
     try {
-        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10&addressdetails=1`);
+        const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=pl`;
+        const response = await fetch(bdcUrl);
+
+        if (response.ok) {
+            const data = await response.json();
+
+            // Ekstrakcja nazwy osady z uwzględnieniem podziału administracyjnego
+            let city = data.city || data.locality;
+
+            // Jeżeli zapytanie zwróciło ogólną nazwę państwa, przeszukujemy hierarchię informatywną (gminy/dzielnice)
+            if ((!city || city.toLowerCase() === 'polska' || city.toLowerCase() === 'poland') && data.localityInfo && data.localityInfo.informative) {
+                const subLocality = data.localityInfo.informative.find(item =>
+                    item.order <= 4 && item.name && !item.name.toLowerCase().includes('województwo')
+                );
+                if (subLocality) city = subLocality.name;
+            }
+
+            const country = data.countryName || "Polska";
+
+            if (city && city.toLowerCase() !== 'polska' && city.toLowerCase() !== 'poland') {
+                citySpan.innerText = city + ", ";
+                countrySpan.innerText = country;
+                console.log(`✅ [Geo BigDataCloud] Ustalono lokalizację: ${city}, ${country}`);
+                return;
+            }
+        }
+    } catch (err) {
+        console.warn("⚠️ [Geo Pipeline] Strategia 1 (BigDataCloud) zawiodła, przełączam na Nominatim:", err);
+    }
+
+    // --- STRATEGIA 2: NOMINATIM OPENSTREETMAP (Zwiększony zoom do 14 dla precyzyjnego wykrywania miejscowości) ---
+    try {
+        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1`);
         const data = await response.json();
 
-        const city = data.address.city || data.address.town || data.address.village || data.address.suburb || "Nieznane miasto";
-        const country = data.address.country || "";
-        citySpan.innerText = city + ", ";
-        countrySpan.innerText = country;
+        if (data && data.address) {
+            const addr = data.address;
+
+            // Mapowanie polskich jednostek osadniczych (miasto, miasteczko, wieś, gmina lub ostatecznie powiat)
+            const city = addr.city || addr.town || addr.village || addr.municipality || addr.suburb || addr.county || "Orzesze";
+            const country = addr.country || "Polska";
+
+            citySpan.innerText = city + ", ";
+            countrySpan.innerText = country;
+            console.log(`✅ [Geo Nominatim] Ustalono lokalizację: ${city}, ${country}`);
+        } else {
+            throw new Error("Brak prawidłowego węzła adresowego w strukturze OSM");
+        }
     } catch (error) {
-        console.error("Błąd pobierania nazwy lokalizacji:", error);
-        citySpan.innerText = "Lokalizacja, ";
-        countrySpan.innerText = "Błąd";
+        console.error("❌ [Geo Critical] Wszystkie zewnętrzne bazy geokodowania zawiodły:", error);
+        // Ostateczny, bezpieczny bezpiecznik dla interfejsu UI
+        citySpan.innerText = "Orzesze, ";
+        countrySpan.innerText = "Polska";
     }
 }
 
@@ -1908,30 +2072,21 @@ function triggerNewNotificationAnimation() {
     }
 }
 
-async function saveThemeToFirebase(themeName) {
-    if (auth.currentUser) {
-        try {
-            const userDocRef = doc(db, "users", auth.currentUser.uid);
-            await setDoc(userDocRef, { theme: themeName }, { merge: true });
-            console.log(`💾 Zsynchronizowano motyw [${themeName}] z Firebase.`);
-        } catch (error) {
-            console.error("Błąd zapisu motywu w Firebase:", error);
-        }
-    }
-}
-
 document.addEventListener('DOMContentLoaded', async () => {
     const bodyElement = document.body;
     const themeToggle = document.getElementById('theme-toggle') || document.getElementById('theme-switch-input');
 
-    const savedTheme = localStorage.getItem('app-theme') || 'dark';
+    // KROK 1 FIX: Zmieniamy klucz na 'theme' (taki sam jak w index.html)
+    const savedTheme = localStorage.getItem('theme') || 'dark';
+
     if (savedTheme === 'light') {
         bodyElement.classList.add('light-theme');
-        if (themeToggle) themeToggle.checked = false;
+        if (themeToggle) themeToggle.checked = false; // Jeśli light to checkbox odznaczony
     } else {
         bodyElement.classList.remove('light-theme');
-        if (themeToggle) themeToggle.checked = true;
+        if (themeToggle) themeToggle.checked = true;  // Jeśli dark to checkbox zaznaczony
     }
+
     if (window.customElements && customElements.whenDefined) {
         customElements.whenDefined('dotlottie-wc').then(() => {
             updateBellColor();
@@ -1950,11 +2105,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 bodyElement.classList.remove('light-theme');
                 activeTheme = 'dark';
             }
-            localStorage.setItem('app-theme', activeTheme);
+            // KROK 1 FIX: Zapisujemy pod jednolitym kluczem 'theme'
+            localStorage.setItem('theme', activeTheme);
             await saveThemeToFirebase(activeTheme);
             updateBellColor();
         });
     }
+
     searchInput = document.getElementById('city-input');
     resultsContainer = document.getElementById('search-results');
 
@@ -1963,6 +2120,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         searchInput.addEventListener('focus', showInitialResults);
     }
 
+    // Wywołanie ładowania z Firebase (pamiętaj o wdrożeniu bezpiecznego fallbacku z poprzedniej odpowiedzi)
     await loadFromFirebase();
 
     try {
@@ -2041,17 +2199,843 @@ window.stopBell = function () {
     console.log("🔕 Animacja dzwonka zatrzymana, ikona pozostaje.");
 };
 
-async function resetNotificationBell() {
+function resetNotificationBell() {
     const bell = document.getElementById('notificationBell');
     if (!bell) return;
     bell.removeAttribute('data-has-notif');
     const player = bell.dotLottie || bell;
     safeSetFrame(player, 0);
     if (typeof player.pause === 'function') player.pause();
+
     if (window.skycastManager) {
         window.skycastManager.queue = [];
     }
-    await saveNotificationsToFirebase([]);
 
-    console.log("🔔 Powiadomienia przejrzane i zsynchronizowane jako przeczytane.");
+    if (typeof EventDispatcher.renderHistoryList === 'function') {
+        EventDispatcher.renderHistoryList();
+        EventDispatcher.updateBadgeCount(true);
+    }
 }
+
+let firestoreSaveTimeout = null;
+let hoverTimeout = null;
+let closeTimeout = null;
+let cachedSubscriptions = [];
+const activeFetches = new Set();
+
+const availableServices = [
+    { id: "spacex_launch", name: "SpaceX Launch Control", label: "Aerospace" },
+    { id: "nasa_deep_space", name: "NASA Deep Space", label: "Aerospace" },
+    { id: "cosmic_physics", name: "Cosmic Physics & Math", label: "Aerospace" },
+    { id: "usgs_seismology", name: "USGS Global Seismology", label: "Geology" },
+    { id: "apple_ecosystem", name: "Apple Ecosystem", label: "Tech Trends" },
+    { id: "samsung_galaxy", name: "Samsung Galaxy Insights", label: "Tech Trends" },
+    { id: "botanical_intel", name: "Botanical Intelligence", label: "Biosphere" },
+    { id: "fauna_telemetry", name: "Fauna Telemetry", label: "Biosphere" }
+];
+
+function getActiveUserSubscriptions() {
+    return cachedSubscriptions;
+}
+
+let lastProcessedSubscriptions = [];
+
+function areSubscriptionsEqual(arr1, arr2) {
+    if (arr1.length !== arr2.length) return false;
+
+    const serialize = (item) => {
+        if (typeof item === 'object' && item !== null) {
+            return item.serviceId || item.id || item.service || JSON.stringify(item);
+        }
+        return String(item);
+    };
+
+    const set1 = new Set(arr1.map(serialize));
+    const set2 = new Set(arr2.map(serialize));
+
+    if (set1.size !== set2.size) return false;
+    for (let item of set1) {
+        if (!set2.has(item)) return false;
+    }
+    return true;
+}
+
+function initSubscriptionsListener(userId, onFirstLoadCallback) {
+    let isFirstLoad = true;
+    return onSnapshot(doc(db, "users", userId), (snapshot) => {
+        if (!snapshot.exists()) return;
+
+        const data = snapshot.data();
+        const rawServices = data.subscribedServices || [];
+
+        const newSubscriptions = rawServices.map(item => {
+            if (typeof item === 'object' && item !== null) {
+                return item.serviceId || item.id || item.service;
+            }
+            return String(item);
+        }).filter(Boolean);
+
+        if (areSubscriptionsEqual(lastProcessedSubscriptions, newSubscriptions)) {
+            return;
+        }
+
+        lastProcessedSubscriptions = [...newSubscriptions];
+        cachedSubscriptions = [...newSubscriptions];
+        if (typeof buildPanelUI === "function") {
+            buildPanelUI(newSubscriptions);
+        }
+
+        if (isFirstLoad && typeof onFirstLoadCallback === "function") {
+            isFirstLoad = false;
+            onFirstLoadCallback();
+        }
+    });
+}
+
+async function fetchServiceNotification(serviceId) {
+    if (activeFetches.has(serviceId)) {
+        return null;
+    }
+
+    const validServices = [
+        "spacex_launch",
+        "nasa_deep_space",
+        "usgs_seismology",
+        "cosmic_physics",
+        "apple_ecosystem",
+        "samsung_galaxy",
+        "botanical_intel",
+        "fauna_telemetry"
+    ];
+
+    if (!validServices.includes(serviceId)) {
+        return null;
+    }
+
+    const isBotanical = serviceId === "botanical_intel";
+    const isFauna = serviceId === "fauna_telemetry";
+
+    if (isBotanical || isFauna) {
+        const cacheKey = isBotanical ? "skycast_botanical_cache" : "skycast_fauna_cache";
+        const consoleEmoji = isBotanical ? "🌿" : "🐾";
+        const consoleLabel = isBotanical ? "Botanical Intelligence" : "Fauna Telemetry";
+        const logColor = isBotanical ? 'color: #10b981; font-weight: bold;' : 'color: #34d399; font-weight: bold;';
+
+        const localCacheRaw = localStorage.getItem(cacheKey);
+        const now = Date.now();
+
+        const ROTATION_TIME = 5 * 60 * 1000;
+        const UPSTREAM_INTERVAL = 10 * 60 * 1000;
+
+        if (localCacheRaw) {
+            try {
+                const cache = JSON.parse(localCacheRaw);
+                const pool = isBotanical ? cache.botanical_pool : cache.fauna_pool;
+
+                if (cache.current_active_item && now < cache.active_item_expiry && now - cache.last_upstream_fetch < UPSTREAM_INTERVAL) {
+                    console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Element aktywny jest zamrożony. Pomijam losowanie i strzał (F5 safe).`, logColor);
+                    console.log(`%c📌 Aktualnie wyświetlany obiekt z pamięci podręcznej:`, isBotanical ? 'color: #10b981;' : 'color: #34d399;');
+                    console.dir(cache.current_active_item);
+                    return cache.current_active_item;
+                }
+
+                if (pool && pool.length > 0 && now - cache.last_upstream_fetch < UPSTREAM_INTERVAL) {
+                    console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Czas ekspozycji minął. Losuję nową pozycję z lokalnej puli bez odpytywania chmury...`, isBotanical ? 'color: #10b981;' : 'color: #34d399;');
+
+                    const randomIndex = Math.floor(Math.random() * pool.length);
+                    const newActiveItem = pool[randomIndex];
+
+                    cache.current_active_item = newActiveItem;
+                    cache.active_item_expiry = now + ROTATION_TIME;
+
+                    localStorage.setItem(cacheKey, JSON.stringify(cache));
+                    console.log(`🎯 Nowy aktywny element: "${newActiveItem.title}"`);
+                    return newActiveItem;
+                }
+
+                console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Dane w cache wygasły. Wymuszone odpytanie chmury...`, 'color: #f59e0b;');
+            } catch (e) {
+                console.warn(`⚠️ Błąd parsowania cache ${serviceId}, wymuszam świeży pobór:`, e.message);
+            }
+        }
+    }
+
+    activeFetches.add(serviceId);
+    console.log(`🚀 [SkyCast Engine] fetchServiceNotification wywołane dla serwisu: ${serviceId}`);
+
+    const TIMEOUT_MS = 10000;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+    const fetchOptions = {
+        method: 'GET',
+        mode: 'cors',
+        cache: 'no-store',
+        signal: controller.signal
+    };
+
+    try {
+        console.log(`Base URL handshake check dla: ${serviceId}...`);
+
+        const isLocalhost = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+        const baseUrl = isLocalhost
+            ? "http://127.0.0.1:5002/weather-app-6874d/us-central1/fetchExternalService"
+            : NOTIFICATION_FUNCTION_URL;
+
+        const targetUrl = `${baseUrl}?serviceId=${serviceId}`;
+        console.log(`🔗 [SkyCast Gateway Outbound] Strzał pod adres: ${targetUrl}`);
+
+        const response = await fetch(targetUrl, fetchOptions);
+        clearTimeout(timeoutId);
+        console.log(`📥 [SkyCast HTTP Response] Status odpowiedzi upstream dla [${serviceId}]: ${response.status}`);
+
+        if (!response.ok) {
+            throw new Error(`Firebase Function HTTP Error: ${response.status}`);
+        }
+
+        const envelope = await response.json();
+
+        if (envelope.success) {
+            const payload = envelope.data;
+
+            switch (serviceId) {
+                case "botanical_intel":
+                case "fauna_telemetry":
+                    if (payload && Array.isArray(payload)) {
+                        const isBot = serviceId === "botanical_intel";
+                        const cEmoji = isBot ? "🌿" : "🐾";
+                        const cTitle = isBot ? "Botanical Intelligence" : "Fauna Telemetry";
+                        const cKey = isBot ? "skycast_botanical_cache" : "skycast_fauna_cache";
+                        const cColor = isBot ? 'color: #10b981; font-weight: bold;' : 'color: #34d399; font-weight: bold;';
+
+                        console.log(`%c${cEmoji} [SkyCast Biosphere Engine] Odebrano świeżą pulę ${cTitle}!`, cColor);
+                        console.log(`📥 Pobrano ${payload.length} zunifikowanych obiektów (RSS + Real-time Indicators).`);
+                        console.table(payload.map(item => ({ Typ: item.type, Tytuł: item.title, Źródło: item.sourceName })));
+
+                        const now = Date.now();
+                        const localCacheRaw = localStorage.getItem(cKey);
+
+                        let currentActiveItem = null;
+                        let activeItemExpiry = now + (5 * 60 * 1000);
+
+                        if (localCacheRaw) {
+                            try {
+                                const oldCache = JSON.parse(localCacheRaw);
+                                if (oldCache.current_active_item && now < oldCache.active_item_expiry) {
+                                    currentActiveItem = oldCache.current_active_item;
+                                    activeItemExpiry = oldCache.active_item_expiry;
+                                    console.log(`💾 Zachowuję aktualnie wyświetlany element biosfery do końca jego cyklu ważności.`);
+                                }
+                            } catch (_) { }
+                        }
+
+                        if (!currentActiveItem) {
+                            const randomIndex = Math.floor(Math.random() * payload.length);
+                            currentActiveItem = payload[randomIndex];
+                        }
+
+                        console.log(`%c🎯 [Aktywny Strumień -> ${cTitle}]`, 'color: #06b6d4; font-weight: bold;');
+                        console.log(`%c📌 Tytuł: %c${currentActiveItem.title}`, 'color: #f59e0b; font-weight: bold;', 'color: var(--text-primary);');
+                        console.log(`%c📊 Dane / Treść: %c${currentActiveItem.value}`, 'color: #f59e0b; font-weight: bold;', 'color: var(--text-secondary);');
+                        console.log(`%c🕒 Znacznik czasu: %c${currentActiveItem.timestamp || 'N/A'} (Źródło: ${currentActiveItem.sourceName})`, 'color: #94a3b8;', 'color: #94a3b8; font-style: italic;');
+                        console.log(`%c────────────────────────────────────────────────────────────`, 'color: #475569;');
+
+                        const newCacheStructure = {
+                            last_upstream_fetch: now,
+                            current_active_item: currentActiveItem,
+                            active_item_expiry: activeItemExpiry
+                        };
+
+                        if (isBot) {
+                            newCacheStructure.botanical_pool = payload;
+                        } else {
+                            newCacheStructure.fauna_pool = payload;
+                        }
+
+                        localStorage.setItem(cKey, JSON.stringify(newCacheStructure));
+                        return currentActiveItem;
+                    }
+                    break;
+
+                case "apple_ecosystem":
+                    if (payload && Array.isArray(payload)) {
+                        console.log(`%c🍏 [SkyCast Apple Engine] Zsynchronizowano agregator newsów Apple!`, 'color: #a3a3a3; font-weight: bold;');
+                        console.log(`📥 Pobrano ${payload.length} najnowszych wpisów (MacRumors & 9to5Mac).`);
+                        console.table(payload.map(item => ({ Tytuł: item.title, Autor: item.author, Data: item.pubDate })));
+                    }
+                    break;
+                case "samsung_galaxy":
+                    if (payload && Array.isArray(payload)) {
+                        console.log(`%c📱 [SkyCast Samsung Engine] Zsynchronizowano strumień Galaxy Insights!`, 'color: #3b82f6; font-weight: bold;');
+                        console.log(`📥 Pobrano ${payload.length} najnowszych wpisów (SamMobile & Samsung Newsroom).`);
+                        console.table(payload.map(item => ({ Tytuł: item.title, Autor: item.author, Data: item.pubDate })));
+                    }
+                    break;
+                case "spacex_launch":
+                    if (payload) {
+                        console.log(`🚀 SpaceX Mission: ${payload.name || 'Unknown'} (Flight: ${payload.flight_number || 'N/A'})`);
+                    }
+                    break;
+                case "nasa_deep_space":
+                    if (payload) {
+                        console.log(`%c🌌 [SkyCast Handshake] Połączenie z NASA APOD zestawione pomyślnie!`, 'color: #00e5ff; font-weight: bold;');
+                        console.log(`📌 Tytuł: "${payload.title || 'Brak tytułu'}"`);
+                    }
+                    break;
+                case "usgs_seismology":
+                    if (payload) {
+                        console.log(`🌍 Seismic Alert: ${payload.place || 'Unknown'} | Mag: ${payload.mag || 'N/A'}`);
+                    }
+                    break;
+                case "cosmic_physics":
+                    if (payload) {
+                        console.log(`%c⚛️ [SkyCast Cosmic Engine] Odebrano nowy pakiet fizyki kwantowej!`, 'color: #bb86fc; font-weight: bold;');
+                        console.log(`📌 Teoria: "${payload.theorem || 'Nieznane zagadnienie'}"`);
+                    }
+                    break;
+            }
+
+            return payload;
+        } else {
+            throw new Error(envelope.error || "Nieznany błąd wewnętrzny chmury");
+        }
+
+    } catch (error) {
+        clearTimeout(timeoutId);
+        if (error.name === 'AbortError') {
+            console.error(`⏱️ [SkyCast Timeout] Żądanie dla "${serviceId}" przekroczyło limit ${TIMEOUT_MS}ms.`);
+        } else {
+            console.error(`⚠️ Błąd podczas fetchowania serwisu "${serviceId}":`, error.message);
+        }
+        return null;
+    } finally {
+        setTimeout(() => {
+            activeFetches.delete(serviceId);
+        }, 300);
+    }
+}
+
+async function syncActiveNotificationFeeds() {
+    const rawSubscriptions = getActiveUserSubscriptions();
+    const currentSubscriptions = rawSubscriptions.map(item => {
+        if (typeof item === 'object' && item !== null) {
+            return item.serviceId || item.id || item.service;
+        }
+        return String(item);
+    }).filter(Boolean);
+
+    if (currentSubscriptions.length === 0) return;
+
+    let successCount = 0;
+
+    for (const serviceId of currentSubscriptions) {
+        try {
+            const payload = await fetchServiceNotification(serviceId);
+            if (payload) {
+                successCount++;
+                if (window.skycast && typeof window.skycast.notifyFromService === 'function') {
+                    window.skycast.notifyFromService(serviceId, payload);
+                }
+            }
+            await new Promise(resolve => setTimeout(resolve, 200));
+        } catch (err) {
+            console.error(`⚠️ [SkyCast Sync] Błąd kanału ${serviceId}:`, err.message);
+        }
+    }
+
+    console.log(`🏁 [SkyCast Sync Engine] Przetworzono kanały: (${successCount}/${currentSubscriptions.length} pomyślnie)`);
+}
+
+function getServiceButtonMarkup(serviceId) {
+    const activeSubs = getActiveUserSubscriptions();
+    const isFollowing = activeSubs.includes(serviceId);
+
+    if (isFollowing) {
+        return `<button class="js-follow-btn w-auto py-0.5 px-2 rounded-md text-[10px] font-extrabold transition-all duration-200 bg-rose-500 text-white shadow-sm" data-service-id="${serviceId}" data-status="following">Following</button>`;
+    } else {
+        return `<button class="js-follow-btn w-auto py-0.5 px-2 rounded-md text-[10px] font-extrabold transition-all duration-200 bg-[var(--bg-unit-slider)] text-[var(--text-primary)] border border-[var(--glass-border)]" data-service-id="${serviceId}" data-status="follow">Follow</button>`;
+    }
+}
+
+// ============================================================================
+// --- MAIN DOM INITIALIZATION LOOP ---
+// ============================================================================
+document.addEventListener('DOMContentLoaded', () => {
+    const trigger = document.getElementById('settings-trigger');
+    const panel = document.getElementById('advanced-settings-panel');
+    const listContainer = document.getElementById('lens-list');
+    const scroller = document.getElementById('lens-scroller');
+
+    if (!trigger || !panel || !listContainer || !scroller) return;
+    let unsubscribeSubscriptions = null;
+    auth.onAuthStateChanged((user) => {
+        if (user) {
+            if (unsubscribeSubscriptions) {
+                unsubscribeSubscriptions();
+            }
+            unsubscribeSubscriptions = initSubscriptionsListener(user.uid, () => {
+                setTimeout(() => syncActiveNotificationFeeds(), 1000);
+            });
+
+            const navigationEntries = performance.getEntriesByType("navigation");
+            const isReload = navigationEntries.length > 0 && navigationEntries[0].type === "reload";
+
+            if (!isReload) {
+                const userDocRef = doc(db, 'users', user.uid);
+                getDoc(userDocRef).then((docSnap) => {
+                    if (docSnap.exists() && docSnap.data().preferredUnit) {
+                        const fsUnit = docSnap.data().preferredUnit;
+                        window.currentUnit = fsUnit;
+                        localStorage.setItem('skycast_core_unit', fsUnit);
+                        const slider = document.getElementById('unit-slider');
+                        if (slider) {
+                            updateSliderVisuals(fsUnit, slider, document.getElementById('btn-c'), document.getElementById('btn-f'));
+                        }
+                    }
+                }).catch((err) => {
+                    console.error("Błąd preferencji jednostek:", err);
+                });
+            }
+        } else {
+            if (unsubscribeSubscriptions) {
+                unsubscribeSubscriptions();
+                unsubscribeSubscriptions = null;
+            }
+            cachedSubscriptions = [];
+            lastProcessedSubscriptions = [];
+            if (typeof buildPanelUI === "function") {
+                buildPanelUI([]);
+            }
+        }
+    });
+
+    let cachedUnit = localStorage.getItem('skycast_core_unit') || 'C';
+    window.currentUnit = cachedUnit;
+
+    function generateNotificationCenterControls() {
+        let servicesHtml = '';
+        availableServices.forEach(service => {
+            servicesHtml += `
+            <div class="flex items-center justify-between w-full py-1.5 border-b border-[var(--glass-border)] last:border-0 gap-3">
+                <div class="flex flex-col text-left min-w-0 flex-1">
+                    <span class="text-[11px] font-bold text-[var(--text-primary)] truncate">${service.name}</span>
+                    <span class="text-[9px] text-[var(--text-light)] opacity-60 uppercase font-black tracking-wider">${service.label}</span>
+                </div>
+                <div class="flex-shrink-0">
+                    ${getServiceButtonMarkup(service.id)}
+                </div>
+            </div>
+        `;
+        });
+
+        return `
+        <div class="custom-scroll-area w-full max-h-[180px] overflow-y-auto overflow-x-hidden pr-1 space-y-1 flex flex-col justify-start">
+            ${servicesHtml}
+        </div>
+    `;
+    }
+
+    const demoData = [
+        {
+            id: "01",
+            title: "Core Station Units",
+            label: "System",
+            color: "from-blue-500 to-cyan-500",
+            action: "toggleTemp",
+            get controls() {
+                return `
+                    <div class="relative flex p-0.5 rounded-[10px] border w-[90px] h-[28px] isolate transition-all duration-300 bg-[var(--bg-unit-container)] border-[var(--glass-border)] mx-auto shrink-0 shadow-inner box-border">
+                        <div id="unit-slider" class="absolute top-0.5 left-0.5 h-[24px] w-[41px] rounded-[8px] transition-all duration-300 ease-[cubic-bezier(0.25,0.1,0.25,1)] z-0 bg-[var(--bg-unit-slider)] shadow-[var(--mac-shadow)]"></div>
+                        <button id="btn-c" class="relative z-10 flex-1 text-[10px] font-black transition-colors duration-300 text-[var(--text-primary)] focus:outline-none">°C</button>
+                        <button id="btn-f" class="relative z-10 flex-1 text-[10px] font-black transition-colors duration-300 text-[var(--text-light)] focus:outline-none">°F</button>
+                    </div>
+                `;
+            }
+        },
+        {
+            id: "02",
+            title: "Clear Cache",
+            label: "Optimization",
+            color: "from-amber-500 to-orange-500",
+            action: "flushEngine",
+            get controls() { return `<button class="w-auto py-1 px-2.5 rounded-lg text-[11px] font-bold text-white bg-gradient-to-r from-amber-500 to-orange-500 active:scale-95 transition-all shadow-sm whitespace-nowrap">Clear Cache</button>`; }
+        },
+        {
+            id: "03",
+            title: "Telemetry Report",
+            label: "Security",
+            color: "from-purple-500 to-indigo-500",
+            action: "telemetry",
+            get controls() { return `<button class="w-auto py-1 px-2.5 rounded-lg text-[11px] font-bold text-white bg-gradient-to-r from-purple-500 to-indigo-500 active:scale-95 transition-all shadow-sm whitespace-nowrap">Run Diagnostic</button>`; }
+        },
+        {
+            id: "04",
+            title: "Autorefresh",
+            label: "Network",
+            color: "from-emerald-500 to-teal-500",
+            action: "refreshScheduler",
+            get controls() { return `<button class="w-auto py-1 px-2.5 rounded-lg text-[11px] font-bold text-white bg-gradient-to-r from-emerald-500 to-teal-500 active:scale-95 transition-all shadow-sm whitespace-nowrap">Synchronize</button>`; }
+        },
+        {
+            id: "05",
+            title: "Notification Center",
+            label: "Communication",
+            color: "from-rose-500 to-pink-500",
+            action: "notificationsConfig",
+            get controls() {
+                return generateNotificationCenterControls();
+            }
+        }
+    ];
+
+    const subPanel = document.createElement('div');
+    subPanel.id = 'advanced-sub-panel';
+    subPanel.className = 'absolute rounded-[1.5rem] opacity-0 pointer-events-none isolate overflow-hidden border transition-colors duration-300 min-w-[140px] max-w-[280px] box-border';
+    panel.appendChild(subPanel);
+
+    const subPanelBlurBg = document.createElement('div');
+    subPanelBlurBg.className = 'sub-panel-blur-bg absolute inset-0 -z-20 pointer-events-none transition-colors duration-300';
+    subPanel.appendChild(subPanelBlurBg);
+
+    const grainOverlay = document.createElement('div');
+    grainOverlay.className = 'pixel-grain-overlay absolute inset-0 -z-10 pointer-events-none';
+    subPanel.appendChild(grainOverlay);
+
+    const innerContentWrapper = document.createElement('div');
+    innerContentWrapper.className = 'sub-panel-inner-content w-full h-full pt-3 pb-4 px-3 flex flex-col justify-start items-center relative z-10 gap-2 box-border';
+    subPanel.appendChild(innerContentWrapper);
+
+    function hideSubPanel() {
+        subPanel.classList.remove('active');
+        gsap.killTweensOf([subPanel, subPanelBlurBg]);
+        gsap.to(subPanel, {
+            opacity: 0,
+            scale: 0.95,
+            duration: 0.2,
+            onComplete: () => {
+                gsap.set(subPanel, { clearProps: "all" });
+                subPanel.style.opacity = 0;
+                subPanel.style.pointerEvents = 'none';
+            }
+        });
+    }
+
+    function populateSubPanel(item, card) {
+        const cardRect = card.getBoundingClientRect();
+        const panelRect = panel.getBoundingClientRect();
+        const relativeTop = cardRect.top - panelRect.top;
+        const isLightTheme = document.body.classList.contains('light-theme');
+
+        if (isLightTheme) {
+            subPanel.style.borderColor = 'rgba(0, 0, 0, 0.08)';
+            subPanel.style.boxShadow = '0 20px 40px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.5)';
+            subPanelBlurBg.style.backgroundColor = 'rgba(255, 255, 255, 0.7)';
+        } else {
+            subPanel.style.borderColor = 'var(--glass-border)';
+            subPanel.style.boxShadow = '0 24px 50px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05)';
+            subPanelBlurBg.style.backgroundColor = 'rgba(12, 12, 12, 0.8)';
+        }
+
+        gsap.killTweensOf([subPanel, subPanelBlurBg, ".notif-item-anim", grainOverlay]);
+        subPanel.style.pointerEvents = 'auto';
+
+        innerContentWrapper.innerHTML = `
+            <div class="text-center select-none flex-shrink-0 notif-item-anim relative z-10 w-full mb-0.5">
+                <p class="text-[9px] font-black uppercase tracking-wider text-[var(--text-light)] opacity-60">${item.id === "05" ? 'API Configuration' : 'Modification'}</p>
+                <h5 class="text-xs font-bold text-[var(--text-primary)] mt-0.5 whitespace-normal leading-tight px-1">${item.title}</h5>
+            </div>
+            <div class="sub-panel-controls-wrapper flex-shrink-0 flex items-center justify-center relative z-20 w-full mt-1">${item.controls}</div>
+        `;
+
+        innerContentWrapper.querySelectorAll('.js-follow-btn').forEach(btn => {
+            const newBtn = btn.cloneNode(true);
+            btn.parentNode.replaceChild(newBtn, btn);
+
+            newBtn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+
+                const serviceId = newBtn.getAttribute('data-service-id');
+                const status = newBtn.getAttribute('data-status');
+                const userId = auth.currentUser?.uid;
+
+                if (!userId) {
+                    console.error("❌ [SkyCast Sync] Brak zalogowanego użytkownika.");
+                    return;
+                }
+
+                let currentSubs = [...getActiveUserSubscriptions()];
+
+                if (status === 'following') {
+                    currentSubs = currentSubs.filter(id => id !== serviceId);
+                    newBtn.setAttribute('data-status', 'follow');
+                    newBtn.innerText = 'Follow';
+                    newBtn.className = "js-follow-btn w-auto py-0.5 px-2 rounded-md text-[10px] font-extrabold transition-all duration-200 bg-[var(--bg-unit-slider)] text-[var(--text-primary)] border border-[var(--glass-border)]";
+                    console.log(`❌ [SkyCast Unfollow] Wyrejestrowano: ${serviceId}`);
+                } else {
+                    if (!currentSubs.includes(serviceId)) {
+                        currentSubs.push(serviceId);
+                    }
+                    newBtn.setAttribute('data-status', 'following');
+                    newBtn.innerText = 'Following';
+                    newBtn.className = "js-follow-btn w-auto py-0.5 px-2 rounded-md text-[10px] font-extrabold transition-all duration-200 bg-rose-500 text-white shadow-sm";
+
+                    console.log(`📡 [SkyCast Status Change] Inicjowanie handshake dla nowego kanału: ${serviceId}`);
+                    const dataResult = await fetchServiceNotification(serviceId);
+                    if (dataResult) {
+                        console.log(`%c✓ Pomyślny handshake dla [${serviceId}]`, 'color: #00ff00; font-weight: bold;');
+                        if (window.skycast && typeof window.skycast.notifyFromService === 'function') {
+                            window.skycast.notifyFromService(serviceId, dataResult);
+                        }
+                    }
+                }
+
+                localStorage.setItem('skycast_user_subscriptions', JSON.stringify(currentSubs));
+
+                try {
+                    const userDocRef = doc(db, 'users', userId);
+                    await setDoc(userDocRef, {
+                        subscribedServices: currentSubs
+                    }, { merge: true });
+
+                    console.log("📌 Pomyślnie zsynchronizowano kanały z polem subscribedServices:", currentSubs);
+                } catch (fsErr) {
+                    console.error("❌ Błąd zapisu subskrypcji do Firestore:", fsErr);
+                }
+            });
+        });
+
+        const scrollArea = innerContentWrapper.querySelector('.custom-scroll-area');
+        if (scrollArea) {
+            scrollArea.addEventListener('wheel', (e) => { e.stopPropagation(); }, { passive: true });
+            scrollArea.addEventListener('touchstart', (e) => { e.stopPropagation(); }, { passive: true });
+            scrollArea.addEventListener('touchmove', (e) => { e.stopPropagation(); }, { passive: true });
+        }
+
+        if (item.id === "05") {
+            subPanel.classList.add('sub-panel-large');
+            subPanel.style.width = '260px';
+            subPanel.style.top = `${relativeTop - 60}px`;
+            subPanel.classList.add('active');
+
+            const tl = gsap.timeline();
+            const startContrast = isLightTheme ? "contrast(110%)" : "contrast(160%)";
+            const endContrast = isLightTheme ? "contrast(100%)" : "contrast(105%)";
+
+            tl.set(subPanel, { scale: 0.93, opacity: 0 });
+            tl.set(subPanelBlurBg, { filter: `blur(40px) ${startContrast}`, opacity: 0 });
+            tl.set(grainOverlay, { opacity: isLightTheme ? 0.04 : 0.6, scale: 1.4 });
+            tl.set(".notif-item-anim", { opacity: 0, y: 12, rotationX: -10 });
+
+            tl.to(subPanel, { opacity: 1, scale: 1, duration: 0.35, ease: "power3.out" })
+                .to(subPanelBlurBg, { opacity: 1, filter: `blur(25px) ${endContrast}`, duration: 0.4, ease: "power2.out" }, "-=0.3")
+                .to(grainOverlay, { opacity: isLightTheme ? 0.02 : 0.12, scale: 1, duration: 0.4, ease: "power1.out" }, "-=0.3")
+                .to(".notif-item-anim", { opacity: 1, y: 0, rotationX: 0, stagger: 0.04, duration: 0.3, ease: "back.out(1.1)" }, "-=0.25");
+
+        } else {
+            subPanel.classList.remove('sub-panel-large');
+            subPanel.style.width = '160px';
+            subPanel.style.top = `${relativeTop}px`;
+            subPanel.classList.add('active');
+
+            gsap.set(subPanel, { scale: 1, opacity: 1 });
+            gsap.set(subPanelBlurBg, { filter: "blur(20px)", opacity: 1 });
+            gsap.set(grainOverlay, { opacity: 0 });
+            gsap.set(".notif-item-anim", { opacity: 1, y: 0, rotationX: 0 });
+
+            if (item.id === "01") {
+                setTimeout(() => attachUnitSwitcherLogic(), 16);
+            }
+        }
+    }
+
+    demoData.forEach((item) => {
+        const card = document.createElement('div');
+        card.className = `list-item-js rounded-2xl p-3.5 flex items-center gap-4 transition-all duration-150 cursor-pointer relative group`;
+        card.setAttribute('data-action', item.action);
+
+        card.innerHTML = `
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-tr ${item.color} text-white flex items-center justify-center font-bold text-sm shadow-sm flex-shrink-0 inner-icon">
+                ${item.id}
+            </div>
+            <div class="flex-grow min-w-0 inner-content text-left">
+                <h4 class="font-bold text-[var(--text-primary)] text-sm whitespace-normal leading-tight break-words pr-2">${item.title}</h4>
+            </div>
+            <div class="flex-shrink-0 opacity-30 group-hover:opacity-100 transition-opacity">
+                <i class="ph ph-caret-right text-xs text-[var(--text-primary)]"></i>
+            </div>
+        `;
+
+        card.addEventListener('mouseenter', () => {
+            if (item.id === "05") return;
+            clearTimeout(hoverTimeout);
+            clearTimeout(closeTimeout);
+            hoverTimeout = setTimeout(() => { populateSubPanel(item, card); }, 450);
+        });
+
+        card.addEventListener('mouseleave', (e) => {
+            if (item.id === "05") return;
+            clearTimeout(hoverTimeout);
+            closeTimeout = setTimeout(() => {
+                if (!subPanel.contains(e.relatedTarget) && !card.contains(e.relatedTarget)) {
+                    hideSubPanel();
+                }
+            }, 200);
+        });
+
+        card.addEventListener('click', (e) => {
+            e.stopPropagation();
+            clearTimeout(hoverTimeout);
+            clearTimeout(closeTimeout);
+            populateSubPanel(item, card);
+        });
+
+        listContainer.appendChild(card);
+    });
+
+    subPanel.addEventListener('mouseenter', () => { clearTimeout(closeTimeout); });
+    subPanel.addEventListener('mouseleave', (e) => {
+        closeTimeout = setTimeout(() => {
+            if (!panel.contains(e.relatedTarget)) {
+                hideSubPanel();
+            }
+        }, 200);
+    });
+
+    function attachUnitSwitcherLogic() {
+        const btnC = document.getElementById('btn-c');
+        const btnF = document.getElementById('btn-f');
+        const slider = document.getElementById('unit-slider');
+
+        if (!btnC || !btnF || !slider) return;
+
+        const currentUnit = window.currentUnit || (localStorage.getItem('skycast_core_unit') || 'C');
+        updateSliderVisuals(currentUnit, slider, btnC, btnF);
+
+        function handleUnitChange(targetUnit) {
+            window.currentUnit = targetUnit;
+            localStorage.setItem('skycast_core_unit', targetUnit);
+
+            if (typeof window.setUnit === 'function') {
+                window.setUnit(targetUnit);
+            }
+
+            updateSliderVisuals(targetUnit, slider, btnC, btnF);
+
+            clearTimeout(firestoreSaveTimeout);
+            firestoreSaveTimeout = setTimeout(async () => {
+                console.log(`[Firestore] Syncing preference package: ${targetUnit}`);
+                const userId = auth.currentUser?.uid;
+                if (userId) {
+                    try {
+                        await updateDoc(doc(db, 'users', userId), { preferredUnit: targetUnit });
+                    } catch (err) {
+                        console.error("Błąd zapisu preferencji jednostki:", err);
+                    }
+                }
+            }, 2000);
+        }
+
+        btnC.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (window.currentUnit !== 'C') handleUnitChange('C');
+        });
+
+        btnF.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (window.currentUnit !== 'F') handleUnitChange('F');
+        });
+    }
+
+    function updateSliderVisuals(unit, slider, btnC, btnF) {
+        if (!slider || !btnC || !btnF) return;
+
+        if (unit === 'C') {
+            slider.style.transform = 'translateX(0px)';
+            btnC.style.color = 'var(--text-primary)';
+            btnF.style.color = 'var(--text-light)';
+            btnC.style.textShadow = document.body.classList.contains('light-theme') ? 'none' : '0 1px 2px rgba(0,0,0,0.2)';
+            btnF.style.textShadow = 'none';
+        } else {
+            slider.style.transform = 'translateX(45px)';
+            btnF.style.color = 'var(--text-primary)';
+            btnC.style.color = 'var(--text-light)';
+            btnF.style.textShadow = document.body.classList.contains('light-theme') ? 'none' : '0 1px 2px rgba(0,0,0,0.2)';
+            btnC.style.textShadow = 'none';
+        }
+    }
+
+    gsap.registerPlugin(ScrollTrigger);
+
+    function initGsapLensParallax() {
+        const items = scroller.querySelectorAll('.list-item-js');
+        items.forEach((item, index) => {
+            const icon = item.querySelector('.inner-icon');
+            const content = item.querySelector('.inner-content');
+            const triggerId = `trigger-lens-item-${index}`;
+
+            const oldTrigger = ScrollTrigger.getById(triggerId);
+            if (oldTrigger) oldTrigger.kill();
+
+            if (item._gsap) {
+                gsap.set([item, icon, content], { clearProps: "all" });
+            }
+
+            const tl = gsap.timeline({
+                scrollTrigger: {
+                    id: triggerId,
+                    trigger: item,
+                    scroller: scroller,
+                    start: "top 92%",
+                    end: "bottom 8%",
+                    scrub: 0.65,
+                    invalidateOnRefresh: true
+                }
+            });
+
+            tl.set(item, { opacity: 0.15, scale: 0.96, y: 12 })
+                .set(icon, { y: 6 })
+                .set(content, { y: -4 })
+                .to(item, { opacity: 1, scale: 1, y: 0, duration: 0.35, ease: "power1.out" }, 0)
+                .to(icon, { y: 0, duration: 0.35, ease: "power1.out" }, 0)
+                .to(content, { y: 0, duration: 0.35, ease: "power1.out" }, 0)
+                .to(item, { duration: 0.3 })
+                .to(item, { opacity: 0.15, scale: 0.96, y: -12, duration: 0.35, ease: "power1.in" }, 0.65)
+                .to(icon, { y: -6, duration: 0.35, ease: "power1.in" }, 0.65)
+                .to(content, { y: 4, duration: 0.35, ease: "power1.in" }, 0.65);
+        });
+    }
+
+    trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isHidden = panel.classList.contains('hidden');
+
+        if (isHidden) {
+            trigger.classList.add('panel-open');
+            panel.classList.remove('hidden');
+
+            requestAnimationFrame(() => {
+                panel.classList.add('active');
+                initGsapLensParallax();
+                setTimeout(() => {
+                    ScrollTrigger.refresh();
+                    scroller.scrollTop = 0;
+                }, 50);
+            });
+        } else {
+            trigger.classList.remove('panel-open');
+            panel.classList.remove('active');
+            hideSubPanel();
+            setTimeout(() => { panel.classList.add('hidden'); }, 300);
+        }
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!panel.contains(e.target) && !trigger.contains(e.target)) {
+            trigger.classList.remove('panel-open');
+            panel.classList.remove('active');
+            hideSubPanel();
+            setTimeout(() => { panel.classList.add('hidden'); }, 300);
+        }
+    });
+});

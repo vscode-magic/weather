@@ -1,0 +1,282 @@
+/**
+ * style-mobile.css
+ * Layout mobilny SkyCast, inspirowany Samsung Weather (One UI 8.5):
+ * jedna kolumna, pionowy scroll, duże karty, dolna nawigacja.
+ * Ten plik NIE dziedziczy niczego z style.css - kolory bierzemy z core.css
+ * (te same zmienne --bg-card, --text-primary itd. co na desktopie),
+ * ale cały layout piszemy tu od zera.
+ */
+
+html.is-mobile,
+html.is-mobile body {
+    height: auto;
+    min-height: 100vh;
+    width: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+#mobile-shell {
+    flex-direction: column;
+    width: 100%;
+    min-height: 100vh;
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+    transition: var(--theme-transition);
+    background: blue;
+}
+
+/* ---------- Header ---------- */
+
+.m-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    padding: 1.1rem 1.25rem 0.75rem;
+    background-color: var(--bg-main);
+}
+
+.m-header-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.m-icon-btn {
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: none;
+    background-color: var(--bg-header-element);
+    color: var(--text-primary);
+    font-size: 1.15rem;
+}
+
+.m-location {
+    flex: 1;
+    text-align: center;
+    font-size: 1.05rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Chowany pasek wyszukiwania - pojawia się pod headerem po kliknięciu lupy */
+.m-search-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+    padding: 0.6rem 1rem;
+    border-radius: 999px;
+    background-color: var(--bg-header-element);
+    color: var(--text-icon);
+}
+
+.m-search-bar.hidden {
+    display: none;
+}
+
+.m-search-bar input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+}
+
+.m-icon-btn--ghost {
+    width: 32px;
+    height: 32px;
+    font-size: 0.95rem;
+    background-color: transparent;
+}
+
+/* Panele przełączane przez bottom-nav (Pogoda / Mapa / Powiadomienia) */
+.m-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.m-panel.hidden {
+    display: none;
+}
+
+/* ---------- Content ---------- */
+
+.m-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 0.5rem 1.25rem 6rem;
+    /* dolny padding = miejsce na bottom-nav */
+}
+
+/* Duża hero-karta dzisiejszej pogody, w stylu One UI: temperatura na pierwszym planie */
+.m-today-card {
+    border-radius: 2rem;
+    padding: 2rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    background-color: var(--bg-card);
+    box-shadow: var(--mac-shadow);
+}
+
+.m-today-temp {
+    font-size: 4.5rem;
+    font-weight: 200;
+    line-height: 1;
+}
+
+.m-today-desc {
+    font-size: 1rem;
+    color: var(--text-light);
+}
+
+.m-today-minmax {
+    font-size: 0.9rem;
+    color: var(--text-light);
+    margin-top: 0.25rem;
+}
+
+/* Ogólna karta sekcji (godzinowa, 7-dniowa itd.) */
+.m-card {
+    border-radius: 1.75rem;
+    padding: 1.25rem 1.1rem;
+    background-color: var(--bg-card);
+    box-shadow: var(--mac-shadow);
+}
+
+.m-card-title {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-light);
+    margin-bottom: 0.85rem;
+}
+
+/* Godzinowa prognoza - wąski, poziomy pasek (nie kafelki 80px jak na desktopie) */
+.m-hourly-track {
+    display: flex;
+    overflow-x: auto;
+    gap: 1.1rem;
+    scrollbar-width: none;
+}
+
+.m-hourly-track::-webkit-scrollbar {
+    display: none;
+}
+
+.m-hourly-item {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 44px;
+}
+
+.m-hourly-item .m-hourly-time {
+    font-size: 0.7rem;
+    color: var(--text-light);
+}
+
+.m-hourly-item .m-hourly-temp {
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+/* 7-dniowa prognoza - pionowa lista wierszy */
+.m-daily-items {
+    display: flex;
+    flex-direction: column;
+}
+
+.m-daily-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.65rem 0.1rem;
+    border-bottom: 1px solid var(--glass-border);
+}
+
+.m-daily-row:last-child {
+    border-bottom: none;
+}
+
+.m-daily-day {
+    flex: 1;
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+.m-daily-icon {
+    flex: 0 0 32px;
+    display: flex;
+    justify-content: center;
+}
+
+.m-daily-range {
+    flex: 0 0 90px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.m-daily-range .m-daily-max {
+    font-weight: 600;
+}
+
+.m-daily-range .m-daily-min {
+    color: var(--text-light);
+}
+
+/* ---------- Bottom navigation ---------- */
+
+.m-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    padding: 0.6rem 0.5rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
+    background-color: var(--bg-header-element);
+    border-top: 1px solid var(--glass-border);
+}
+
+.m-nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    border: none;
+    background: transparent;
+    color: var(--text-nav-inactive);
+    font-size: 0.65rem;
+    padding: 0.3rem 0.9rem;
+}
+
+.m-nav-item i {
+    font-size: 1.35rem;
+}
+
+.m-nav-item.active {
+    color: var(--active-blue);
+}

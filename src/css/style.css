@@ -1,100 +1,8 @@
-@import url(https://fonts.googleapis.com/css?family=Outfit:100,200,300,regular,500,600,700,800,900);
-
-@font-face {
-    font-family: 'KardustCustom';
-    src: url('../assets/fonts/Kardust\ Bold.otf') format('opentype');
-    font-display: swap;
-    font-weight: bold;
-    font-style: normal;
-}
-
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-}
-
-:root {
-    --bg-main: #0d1117;
-    --bg-lottle: #0d1117;
-    --bg-sidebar: #0d1117;
-    --bg-card: #1e1e20;
-    --bg-card-compact: #1a1a1c;
-    --text-primary: #ffffff;
-    --toggle-bg: #1e1e20;
-    --active-blue: #bde0fe;
-    --text-dark: #000000;
-    --text-light: #9ca3af;
-    --icon-size: 20px;
-    --gap-size: 2px;
-    --win-top: #00adef;
-    --win-bottom: #0078d4;
-
-    --glass-bg: rgba(30, 30, 32, 0.75);
-    --glass-border: rgba(255, 255, 255, 0.08);
-    --glass-blur: blur(20px);
-    --mac-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
-
-    --theme-transition: background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1), color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
-    --bg-overlay: rgba(0, 0, 0, 0.6);
-    --bg-header-element: #27272a;
-    --bg-search-results: rgba(24, 24, 27, 0.95);
-    --bg-unit-container: #161618;
-    --bg-unit-slider: #2a2a2d;
-    --bg-system-row-hover: rgba(255, 255, 255, 0.05);
-    --text-muted: #d1d5db;
-    --text-icon: #9ca3af;
-    --bg-map-container: #0f0f0f;
-    --border-map: #1f2937;
-    --bg-map-btn: rgba(42, 42, 42, 0.9);
-    --bg-map-btn-hover: #3a3a3a;
-    --text-nav-inactive: #6b7280;
-    --border-dashed: rgba(255, 255, 255, 0.1);
-    --toggle-bg: #1e1e20;
-    --active-blue: #bde0fe;
-    --text-dark: #000000;
-    --text-light: #9ca3af;
-    --card-bg: #1e1e20;
-    --card-hover: #252528;
-    --text-primary: #ffffff;
-    --text-light: #9ca3af;
-
-}
-
-body.light-theme {
-    --bg-main: #f4f5f8;
-    --bg-lottle: rgb(154, 133, 133);
-    --bg-sidebar: rgba(152, 145, 145, 0.4);
-    --bg-card: rgba(255, 255, 255, 0.9);
-    --bg-card-compact: rgba(255, 255, 255, 0.55);
-    --text-primary: #1c1c1e;
-    --text-light: #64748b;
-    --toggle-bg: rgba(0, 0, 0, 0.06);
-    --glass-bg: rgba(255, 255, 255, 0.45);
-    --glass-border: rgba(255, 255, 255, 0.6);
-    --glass-blur: blur(25px) saturate(190%);
-    --mac-shadow: 0 10px 40px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
-
-    --active-blue: #a2d2ff;
-    --bg-overlay: rgba(0, 0, 0, 0.2);
-    --bg-header-element: rgba(255, 255, 255, 0.5);
-    --bg-search-results: rgba(255, 255, 255, 0.85);
-    --bg-unit-container: rgba(0, 0, 0, 0.05);
-    --bg-unit-slider: #ffffff;
-    --bg-system-row-hover: rgba(0, 0, 0, 0.03);
-    --text-muted: #334155;
-    --text-icon: #64748b;
-    --bg-map-container: #e2e8f0;
-    --border-map: rgba(255, 255, 255, 0.6);
-    --bg-map-btn: rgba(255, 255, 255, 0.75);
-    --bg-map-btn-hover: rgba(255, 255, 255, 0.95);
-    --text-nav-inactive: #94a3b8;
-    --border-dashed: rgba(0, 0, 0, 0.15);
-    --card-bg: rgba(0, 0, 0, 0.05);
-    --card-hover: rgba(0, 0, 0, 0.1);
-    --text-primary: #1f2937;
-    --text-light: #4b5563;
-}
+/**
+ * style.css - reguły WYŁĄCZNIE dla trybu desktop.
+ * Zmienne motywu (--bg-main, --text-primary itd.) i przełączanie powłok
+ * żyją teraz w core.css, który jest ładowany zawsze, przed tym plikiem.
+ */
 
 html,
 body {
@@ -682,4 +590,276 @@ svg:not(.transition-allowed) {
 */
 svg.transition-all * {
     transition: all 0.3s ease;
+}
+
+#advanced-settings-panel {
+    /* Nadpisujemy tło na idealny, głęboki grafit z przezroczystością Alpha */
+    background: rgba(30, 30, 30, 0.45) !important;
+
+    /* Dodanie prefiksu -webkit- jest kluczowe dla pełnego wsparcia w Safari i niektórych wersjach Chrome */
+    backdrop-filter: blur(24px) saturate(130%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(130%) !important;
+
+    z-index: 99999 !important;
+    box-shadow: 0 30px 60px -15px rgba(0, 0, 0, 0.3),
+        0 0 0 1px rgba(255, 255, 255, 0.08);
+
+    opacity: 0;
+    pointer-events: none;
+
+    /* Gwarancja zachowania kontekstu renderowania efektów pod spodem panelu: */
+    transform-style: preserve-3d;
+    will-change: transform, opacity;
+
+    transform: translateX(200px) translateY(-200px) scale(0.9);
+    transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    width: 350px;
+}
+
+/* Stan aktywny */
+#advanced-settings-panel.active {
+    transform: translateX(200px) translateY(-200px) scale(1) !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+}
+
+/* KARTY ELEMENTÓW - Zoptymalizowana wysokość i kompozycja */
+.list-item-js {
+    background: rgba(255, 255, 255, 0.04) !important;
+    border: 1px solid rgba(255, 255, 255, 0.05) !important;
+    box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.1);
+
+    /* Zapobieganie migotaniu pikseli podczas agresywnego przewijania */
+    will-change: transform, opacity;
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    contain: layout style paint;
+}
+
+.list-item-js:hover {
+    background: rgba(255, 255, 255, 0.09) !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Adaptacja panelu pod dedykowany jasny motyw aplikacji (Light Theme) */
+.light-theme #advanced-settings-panel {
+    background: rgba(245, 245, 247, 0.6) !important;
+    backdrop-filter: blur(25px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(25px) saturate(140%) !important;
+    box-shadow: 0 30px 60px -15px rgba(0, 0, 0, 0.12),
+        0 0 0 1px rgba(0, 0, 0, 0.03);
+}
+
+.light-theme .list-item-js {
+    background: rgba(255, 255, 255, 0.55) !important;
+    border: 1px solid rgba(0, 0, 0, 0.04) !important;
+}
+
+.light-theme .list-item-js:hover {
+    background: rgba(255, 255, 255, 0.85) !important;
+}
+
+/* ==========================================================================
+   ADVANCED SUB-PANEL CONFIG (DARK & LIGHT THEME SYNC)
+   ========================================================================== */
+
+#advanced-sub-panel {
+    position: absolute !important;
+    left: 101% !important;
+    /* Wyrzuca sub-panel idealnie na prawo poza krawędź głównego panelu (350px) */
+    width: 140px !important;
+    padding: 1rem !important;
+    border-radius: 1.5rem !important;
+
+    /* STYLIZACJA DLA TRYBU CIEMNEGO (DARK THEME - DOMYŚLNY) */
+    background: rgba(30, 30, 30, 0.45) !important;
+    /* Idealny głęboki grafit, taki sam jak panel główny */
+    backdrop-filter: blur(24px) saturate(130%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(130%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    /* Subtelna, jasna krawędź szkła */
+
+    /* Głęboki, kinowy cień w przestrzeni 3D */
+    box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.5),
+        0 0 0 1px rgba(255, 255, 255, 0.02) !important;
+
+    z-index: 100000 !important;
+    /* Nad panelem głównym */
+
+    /* Początkowy stan ukryty z subtelnym zmniejszeniem i przesunięciem */
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transform: scale(0.95) translateX(-5px) !important;
+
+    /* Płynna zmiana pozycji w pionie (top) przy przechodzeniu między kafelkami oraz płynne otwieranie */
+    transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+        visibility 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+        top 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+
+    will-change: transform, opacity, top;
+}
+
+/* WIRTUALNY MOST: Niewidzialna strefa hover łącząca oba panele, zapobiegająca zamykaniu okna */
+#advanced-sub-panel::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -15px;
+    /* Rozciąga strefę wykrywania myszy w lewo, zakrywając szczelinę */
+    width: 15px;
+    height: 100%;
+    background: transparent !important;
+    pointer-events: auto !important;
+}
+
+/* Stan aktywny (Hover zatwierdzony) */
+#advanced-sub-panel.active {
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    transform: scale(1) translateX(0px) !important;
+    /* Miękki powrót na pozycję zero względem left: 101% */
+}
+
+/* ==========================================================================
+   ULTRA-SMOOTH APPLE ACCELERATED SWITCHER WITH GSAP KINETICS
+   ========================================================================== */
+
+/* Podstawowy kontener sub-panelu z zachowaniem perspektywy 3D dla kaskadowych wierszy */
+#advanced-sub-panel {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box !important;
+    width: 160px;
+    height: 120px;
+    background: rgba(20, 20, 20, 0.55);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    z-index: 60;
+    transform-style: preserve-3d;
+    perspective: 1000px;
+    overflow: hidden;
+    will-change: transform, filter, opacity;
+}
+
+/* Dokładne nadpisanie wymiarów kafelka powiadomień zgodnie z Twoją zmianą */
+#advanced-sub-panel.sub-panel-large {
+    width: 250px !important;
+    height: 300px !important;
+}
+
+#advanced-sub-panel.active {
+    pointer-events: auto !important;
+}
+
+/* Warstwa cząsteczek szumu pikseli (Digital Pixels/Grain Blend Mechanism) */
+#advanced-sub-panel .pixel-grain-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+    opacity: 0;
+    will-change: opacity, transform;
+}
+
+/* Wewnętrzne elementy kaskadowe */
+.notif-item-anim {
+    will-change: transform, opacity;
+    transform-origin: top center;
+}
+
+#advanced-sub-panel .sub-panel-controls-wrapper div {
+    box-sizing: border-box !important;
+}
+
+/* Kontener przełącznika jednostek core */
+#advanced-sub-panel .isolate {
+    background: var(--bg-unit-container) !important;
+    border-color: var(--glass-border) !important;
+}
+
+#advanced-sub-panel #unit-slider {
+    position: absolute !important;
+    top: 0px !important;
+    left: 4px !important;
+    width: 41px !important;
+    height: 26.5px !important;
+    border-radius: 11px !important;
+    transition: transform 0.28s cubic-bezier(0.25, 1, 0.5, 1) !important;
+    will-change: transform;
+    background: var(--bg-unit-slider) !important;
+    box-shadow: var(--mac-shadow) !important;
+}
+
+#advanced-sub-panel button {
+    transition: color 0.25s ease, text-shadow 0.25s ease !important;
+    outline: none !important;
+}
+
+/* Customowy minimalistyczny scroller dla listy serwisów */
+#advanced-sub-panel .custom-scroll-area::-webkit-scrollbar {
+    width: 3px;
+}
+
+#advanced-sub-panel .custom-scroll-area::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#advanced-sub-panel .custom-scroll-area::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+}
+
+.light-theme #advanced-sub-panel .custom-scroll-area::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.12);
+}
+
+/* INTEGRACJA Z TRYBEM JASHYM (LIGHT THEME INTEGRATION) */
+.light-theme #advanced-sub-panel {
+    background: rgba(255, 255, 255, 0.45) !important;
+    backdrop-filter: blur(25px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(25px) saturate(160%) !important;
+    border: 1px solid rgba(0, 0, 0, 0.06) !important;
+    box-shadow: 0 15px 35px -10px rgba(0, 0, 0, 0.08),
+        0 0 0 1px rgba(0, 0, 0, 0.01) !important;
+}
+
+.light-theme #advanced-sub-panel [id="unit-slider"] {
+    background: #ffffff !important;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06), 0 0.5px 1.5px rgba(0, 0, 0, 0.04) !important;
+}
+
+.light-theme #advanced-sub-panel .isolate {
+    background: rgba(0, 0, 0, 0.04) !important;
+    border-color: rgba(0, 0, 0, 0.04) !important;
+}
+
+/* ==========================================================================
+   GEAR ICON ADVANCED ROTATION ANIMATION
+   ========================================================================== */
+
+#gear-icon {
+    /* Wymuszenie sprzętowej akceleracji dla obrotu */
+    will-change: transform;
+    transform: rotate(0deg);
+    /* Krzywa cubic-bezier(0.16, 1, 0.3, 1) to natywny profil Apple (ease-out power4) */
+    transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+/* Stan 1: Obrót podczas hoveru na wiersz triggera */
+#settings-trigger:hover #gear-icon {
+    transform: rotate(45deg);
+}
+
+/* Stan 2: Blokada obrotu, gdy panel jest aktywny (nadpisuje hover i stan spoczynku) */
+#settings-trigger.panel-open #gear-icon {
+    transform: rotate(45deg) !important;
 }
