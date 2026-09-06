@@ -1,52 +1,57 @@
 /**
- * SkyCast Device Mode Manager
- * Jedno źródło prawdy o tym, czy aplikacja działa w trybie 'mobile' czy 'desktop'.
- * Wykrywa próg przez matchMedia (łapie też obrót telefonu), pozwala widokom
- * subskrybować zmianę trybu i zajmuje się leniwym prefetchem drugiego zestawu
- * zasobów (CSS/JS), żeby przełączenie na żywo nie powodowało zauważalnego opóźnienia.
+ * @file deviceMode.js
+ * @module SkyCast/DeviceMode
  *
+ * Single source of truth for runtime viewport classification ('mobile' | 'desktop') and responsive state orchestration.
+ *
+ * Core Architecture & Operational Lifecycle:
+ * 1. Viewport Reconciliation: Monitors `window.matchMedia` query state changes to catch orientation shifts and resizes without triggering forced synchronous reflows or layout thrashing.
+ * 2. Dynamic Asset Swapping & Prefetching: Swaps stylesheet availability via link element toggling and speculatively loads alternate viewport assets during `requestIdleCallback` periods to ensure instant transitions.
+ * 3. Lazy Dependency Hydration: Code-splits animation dependencies (GSAP / ScrollTrigger) via dynamic ESM imports on mobile viewports, enforcing strict lifecycle teardown and inline style restoration when returning to desktop.
+ * 4. State Subscriptions & DOM Mutations: Exposes an observer pattern interface (`onChange`) for decoupled view updates alongside direct node mutation helpers for mobile weather hero elements.
  */
 
-const BREAKPOINT_PX = 768; // próg mobile/desktop - do ustalenia razem z designem
+import { convertTemp } from "./utils/weatherUtils.js";
+
+const BREAKPOINT_PX = 768;
+// Prevents layout thrashing by querying internal matchMedia state instead of innerWidth
 const MEDIA_QUERY = `(max-width: ${BREAKPOINT_PX}px)`;
 
 const listeners = new Set();
-let currentMode = null; // 'mobile' | 'desktop'
+let currentMode = null;
 let mql = null;
 let prefetched = false;
+let mobileScrollTriggerInstance = null;
 
-/** Odczytuje aktualny tryb na podstawie matchMedia (nie na sztywno innerWidth, żeby złapać rotację). */
 function resolveMode() {
     return mql.matches ? 'mobile' : 'desktop';
 }
 
-/** Ustawia klasy na <html>, globalną flagę oraz włącza/wyłącza odpowiednie arkusze CSS. */
 function applyModeToDocument(mode) {
     const root = document.documentElement;
     root.classList.toggle('is-mobile', mode === 'mobile');
     root.classList.toggle('is-desktop', mode === 'desktop');
     window.SKYCAST_DEVICE = mode;
 
-    // Znajdujemy tagi <link> z index.html za pomocą ich ID
     const desktopStyles = document.getElementById('theme-desktop-styles');
     const mobileStyles = document.getElementById('theme-mobile-styles');
 
     if (desktopStyles && mobileStyles) {
         if (mode === 'mobile') {
-            desktopStyles.disabled = true;  // Wyłączamy style desktopowe
-            mobileStyles.disabled = false;  // Aktywujemy style mobilne
+            desktopStyles.disabled = true;
+            mobileStyles.disabled = false;
         } else {
-            desktopStyles.disabled = false; // Aktywujemy style desktopowe
-            mobileStyles.disabled = true;   // Wyłączamy style mobilne
+            desktopStyles.disabled = false;
+            mobileStyles.disabled = true;
         }
     }
 }
 
-/** Doładowuje w tle zasoby DRUGIEGO trybu (ten, w którym aktualnie NIE jesteśmy). */
 function prefetchOppositeAssets() {
     if (prefetched) return;
     prefetched = true;
 
+    // Yields asset prefetching to main-thread idle periods
     const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1500));
     idle(() => {
         const oppositeCss = currentMode === 'mobile' ? 'css/style.css' : 'css/style-mobile.css';
@@ -57,13 +62,54 @@ function prefetchOppositeAssets() {
         link.href = oppositeCss;
         document.head.appendChild(link);
 
-        // Widoki JS dla przeciwnego trybu doładują się przez dynamic import()
-        // w momencie pierwszej zmiany trybu - moduły ES są cache'owane przez
-        // przeglądarkę, więc kolejne przełączenia są już natychmiastowe.
         document.dispatchEvent(new CustomEvent('skycast:prefetch-opposite', {
             detail: { opposite: currentMode === 'mobile' ? 'desktop' : 'mobile' }
         }));
     });
+}
+
+// Dynamic ESM code-splitting for GSAP with explicit ScrollTrigger lifecycle teardown
+async function handleMobileScrollEffects(mode) {
+    if (mode === 'mobile') {
+        try {
+            const { default: gsap } = await import("https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js");
+            const { ScrollTrigger } = await import("https://cdn.jsdelivr.net/npm/gsap@3.12.5/ScrollTrigger.js");
+
+            gsap.registerPlugin(ScrollTrigger);
+
+            const mainContent = document.querySelector('main');
+            if (!mainContent) return;
+
+            gsap.set(mainContent, { clearProps: "all" });
+
+            mobileScrollTriggerInstance = ScrollTrigger.create({
+                trigger: document.body,
+                start: "top top",
+                end: "bottom center",
+                scrub: 1,
+                invalidateOnRefresh: true,
+                animation: gsap.to(mainContent, {
+                    opacity: 0.12,
+                    scale: 0.95,
+                    y: -25,
+                    ease: "power1.out"
+                })
+            });
+        } catch (error) {
+            console.error('[SkyCast][deviceMode] Dynamic GSAP import failed:', error);
+        }
+    } else {
+        if (mobileScrollTriggerInstance) {
+            mobileScrollTriggerInstance.kill(true);
+            mobileScrollTriggerInstance = null;
+        }
+
+        const mainContent = document.querySelector('main');
+        if (mainContent) {
+            mainContent.style.opacity = '';
+            mainContent.style.transform = '';
+        }
+    }
 }
 
 function handleChange() {
@@ -74,30 +120,30 @@ function handleChange() {
     currentMode = newMode;
     applyModeToDocument(currentMode);
 
+    handleMobileScrollEffects(currentMode);
+
     listeners.forEach((cb) => {
         try {
             cb(currentMode, prevMode);
         } catch (err) {
-            console.error('[SkyCast][deviceMode] Błąd w subskrybencie zmiany trybu:', err);
+            console.error('[SkyCast][deviceMode] Isolated subscriber execution error:', err);
         }
     });
 }
 
 export const deviceMode = {
-    /** Wywołać raz, jak najwcześniej (przed init() innych modułów widoku). */
     init() {
-        if (mql) return currentMode; // już zainicjalizowane
+        if (mql) return currentMode;
 
         mql = window.matchMedia(MEDIA_QUERY);
         currentMode = resolveMode();
         applyModeToDocument(currentMode);
 
-        // addEventListener('change') łapie też obrót ekranu na telefonie,
-        // w odróżnieniu od samego 'resize'.
+        handleMobileScrollEffects(currentMode);
+
         if (mql.addEventListener) {
             mql.addEventListener('change', handleChange);
         } else {
-            // Fallback dla starszych silników
             mql.addListener(handleChange);
         }
 
@@ -105,7 +151,6 @@ export const deviceMode = {
         return currentMode;
     },
 
-    /** Zwraca aktualny tryb: 'mobile' | 'desktop'. */
     get() {
         return currentMode;
     },
@@ -118,12 +163,43 @@ export const deviceMode = {
         return currentMode === 'desktop';
     },
 
-    /**
-     * Subskrybuje zmianę trybu. Callback dostaje (newMode, prevMode).
-     * Zwraca funkcję do odsubskrybowania.
-     */
     onChange(callback) {
         listeners.add(callback);
         return () => listeners.delete(callback);
+    },
+
+    updateMobileWeatherHero(locationName, tempC, weatherDescription, extra = {}) {
+        const activeUnit = window.currentUnit || 'C';
+
+        const mobileCity = document.getElementById('m-city-name');
+        if (mobileCity && locationName) {
+            mobileCity.innerText = locationName;
+        }
+
+        const mobileTemp = document.getElementById('m-current-temperature');
+        if (mobileTemp && tempC !== undefined) {
+            const displayTemp = convertTemp(tempC, activeUnit);
+            mobileTemp.innerText = `${displayTemp}°`;
+        }
+
+        const mobileDesc = document.getElementById('m-current-description');
+        if (mobileDesc && weatherDescription) {
+            mobileDesc.innerText = weatherDescription;
+        }
+
+        const maxEl = document.getElementById('m-temp-max');
+        if (maxEl && extra.maxC !== undefined) {
+            maxEl.innerText = `${convertTemp(extra.maxC, activeUnit)}°`;
+        }
+
+        const minEl = document.getElementById('m-temp-min');
+        if (minEl && extra.minC !== undefined) {
+            minEl.innerText = `${convertTemp(extra.minC, activeUnit)}°`;
+        }
+
+        const feelsEl = document.getElementById('m-feels-like');
+        if (feelsEl && extra.feelsLikeC !== undefined) {
+            feelsEl.innerText = `${convertTemp(extra.feelsLikeC, activeUnit)}°`;
+        }
     }
 };

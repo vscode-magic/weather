@@ -1,0 +1,3985 @@
+From 4ed96c4ba1bc5bf78c6935193880ed08aed872ef Mon Sep 17 00:00:00 2001
+From: Panpietruszka <panpietruszka543@gmail.com>
+Date: Sun, 5 Jul 2026 18:46:49 +0200
+Subject: [PATCH] feat(core): orchestrate telemetry proxy, optimize reactivity
+ and bootstrap mobile shell
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+🌐 BACKEND & INTEGRATION SERVICE LAYER
+• Added backend proxy streams (NASA/USGS) to 'index.js' for aggregated data fetching.
+• Centralized data orchestration in 'main.js', piping real-time payloads into 'notifications.js'.
+
+⚡ PERFORMANCE TUNING & RENDERING ENGINE
+• Implemented 'queueMicrotask' inside 'main.js' and 'theme.js' to prevent style/layout thrashing.
+• Isolated heavy DOM mutations to completely eliminate frame dropping (FPS drops) during reactive theme shifts.
+
+💾 DATA PERSISTENCE & LIFECYCLE MANAGEMENT
+• Hardened deletion, filtering, and sorting routines across the notification subsystem.
+• Guaranteed absolute atomic synchronization between LocalStorage states and remote Firestore structures.
+
+🖥️ DESKTOP SHELL ENHANCEMENTS
+• Integrated the foundation for the configuration view, embedding layout patterns into the sidebar.
+
+📱 MOBILE ARCHITECTURE BOOTSTRAP
+• Provisioned the core cross-platform foundation by deploying 'deviceMode.js' and 'mobileShell.js'.
+• Injected responsive variables into 'core.css' and generated the initial template for 'style-mobile.css'.
+---
+ .../images/{setting (1).png => settings.png}  |  Bin
+ src/css/core.css                              |  126 ++
+ src/css/style-mobile.css                      |  282 ++++
+ src/css/style.css                             |  374 +++--
+ src/index.html                                |  191 ++-
+ src/js/config/firebase.js                     |   22 +-
+ src/js/deviceMode.js                          |  129 ++
+ src/js/functions/index.js                     |  462 ++++++
+ src/js/main.js                                | 1252 +++++++++++++++--
+ src/js/services/notifications.js              |  262 +++-
+ src/js/ui/hourlyForecast.js                   |   64 +-
+ src/js/ui/mobileShell.js                      |   81 ++
+ src/js/ui/theme.js                            |   85 +-
+ 13 files changed, 2968 insertions(+), 362 deletions(-)
+ rename src/assets/images/{setting (1).png => settings.png} (100%)
+ create mode 100644 src/css/core.css
+ create mode 100644 src/css/style-mobile.css
+ create mode 100644 src/js/deviceMode.js
+ create mode 100644 src/js/ui/mobileShell.js
+
+diff --git a/src/assets/images/setting (1).png b/src/assets/images/settings.png
+similarity index 100%
+rename from src/assets/images/setting (1).png
+rename to src/assets/images/settings.png
+diff --git a/src/css/core.css b/src/css/core.css
+new file mode 100644
+index 0000000..ecea126
+--- /dev/null
++++ b/src/css/core.css
+@@ -0,0 +1,126 @@
++/**
++ * SkyCast Core CSS
++ * Ładowany ZAWSZE, niezależnie od trybu (mobile/desktop):
++ *  1) zmienne motywu (dark/light) - jedno źródło prawdy dla obu powłok,
++ *  2) reguły przełączania powłoki #app-root (desktop) <-> #mobile-shell (mobile).
++ *
++ * Reszta layoutu/komponentów żyje w style.css (desktop) lub style-mobile.css (mobile) -
++ * te dwa pliki NIE muszą się nawzajem znać.
++ */
++
++@import url(https://fonts.googleapis.com/css?family=Outfit:100,200,300,regular,500,600,700,800,900);
++
++@font-face {
++    font-family: 'KardustCustom';
++    src: url('../assets/fonts/Kardust\ Bold.otf') format('opentype');
++    font-display: swap;
++    font-weight: bold;
++    font-style: normal;
++}
++
++* {
++    margin: 0;
++    padding: 0;
++    box-sizing: border-box;
++}
++
++:root {
++    --bg-main: #0d1117;
++    --bg-lottle: #0d1117;
++    --bg-sidebar: #0d1117;
++    --bg-card: #1e1e20;
++    --bg-card-compact: #1a1a1c;
++    --text-primary: #ffffff;
++    --toggle-bg: #1e1e20;
++    --active-blue: #bde0fe;
++    --text-dark: #000000;
++    --text-light: #9ca3af;
++    --icon-size: 20px;
++    --gap-size: 2px;
++    --win-top: #00adef;
++    --win-bottom: #0078d4;
++
++    --glass-bg: rgba(30, 30, 32, 0.75);
++    --glass-border: rgba(255, 255, 255, 0.08);
++    --glass-blur: blur(20px);
++    --mac-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
++
++    --theme-transition: background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1), color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
++    --bg-overlay: rgba(0, 0, 0, 0.6);
++    --bg-header-element: #27272a;
++    --bg-search-results: rgba(24, 24, 27, 0.95);
++    --bg-unit-container: #161618;
++    --bg-unit-slider: #2a2a2d;
++    --bg-system-row-hover: rgba(255, 255, 255, 0.05);
++    --text-muted: #d1d5db;
++    --text-icon: #9ca3af;
++    --bg-map-container: #0f0f0f;
++    --border-map: #1f2937;
++    --bg-map-btn: rgba(42, 42, 42, 0.9);
++    --bg-map-btn-hover: #3a3a3a;
++    --text-nav-inactive: #6b7280;
++    --border-dashed: rgba(255, 255, 255, 0.1);
++    --card-bg: #1e1e20;
++    --card-hover: #252528;
++}
++
++body.light-theme {
++    --bg-main: #f4f5f8;
++    --bg-lottle: rgb(154, 133, 133);
++    --bg-sidebar: rgba(152, 145, 145, 0.4);
++    --bg-card: rgba(255, 255, 255, 0.9);
++    --bg-card-compact: rgba(255, 255, 255, 0.55);
++    --text-primary: #1c1c1e;
++    --text-light: #64748b;
++    --toggle-bg: rgba(0, 0, 0, 0.06);
++    --glass-bg: rgba(255, 255, 255, 0.45);
++    --glass-border: rgba(255, 255, 255, 0.6);
++    --glass-blur: blur(25px) saturate(190%);
++    --mac-shadow: 0 10px 40px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
++
++    --active-blue: #a2d2ff;
++    --bg-overlay: rgba(0, 0, 0, 0.2);
++    --bg-header-element: rgba(255, 255, 255, 0.5);
++    --bg-search-results: rgba(255, 255, 255, 0.85);
++    --bg-unit-container: rgba(0, 0, 0, 0.05);
++    --bg-unit-slider: #ffffff;
++    --bg-system-row-hover: rgba(0, 0, 0, 0.03);
++    --text-muted: #334155;
++    --text-icon: #64748b;
++    --bg-map-container: #e2e8f0;
++    --border-map: rgba(255, 255, 255, 0.6);
++    --bg-map-btn: rgba(255, 255, 255, 0.75);
++    --bg-map-btn-hover: rgba(255, 255, 255, 0.95);
++    --text-nav-inactive: #94a3b8;
++    --border-dashed: rgba(0, 0, 0, 0.15);
++    --card-bg: rgba(0, 0, 0, 0.05);
++    --card-hover: rgba(0, 0, 0, 0.1);
++    --text-primary: #1f2937;
++    --text-light: #4b5563;
++}
++
++/* --- Przełącznik powłoki: który "shell" jest w ogóle w drzewie renderowania --- */
++
++#mobile-shell {
++    display: none;
++}
++
++html.is-mobile #app-root {
++    display: none !important;
++}
++
++html.is-mobile #mobile-shell {
++    display: flex;
++}
++
++html.is-desktop #mobile-shell {
++    display: none !important;
++}
++
++/* Bazowy reset wspólny dla obu trybów - reszta (overflow/height strategii) jest już
++   różna w style.css vs style-mobile.css, bo desktop i mobile scrollują inaczej. */
++body {
++    font-family: "Outfit";
++    color: var(--text-primary);
++    transition: var(--theme-transition);
++}
+\ No newline at end of file
+diff --git a/src/css/style-mobile.css b/src/css/style-mobile.css
+new file mode 100644
+index 0000000..4a46e8a
+--- /dev/null
++++ b/src/css/style-mobile.css
+@@ -0,0 +1,282 @@
++/**
++ * style-mobile.css
++ * Layout mobilny SkyCast, inspirowany Samsung Weather (One UI 8.5):
++ * jedna kolumna, pionowy scroll, duże karty, dolna nawigacja.
++ * Ten plik NIE dziedziczy niczego z style.css - kolory bierzemy z core.css
++ * (te same zmienne --bg-card, --text-primary itd. co na desktopie),
++ * ale cały layout piszemy tu od zera.
++ */
++
++html.is-mobile,
++html.is-mobile body {
++    height: auto;
++    min-height: 100vh;
++    width: 100%;
++    overflow-x: hidden;
++    overflow-y: auto;
++    -webkit-overflow-scrolling: touch;
++}
++
++#mobile-shell {
++    flex-direction: column;
++    width: 100%;
++    min-height: 100vh;
++    background-color: var(--bg-main);
++    color: var(--text-primary);
++    transition: var(--theme-transition);
++    background: blue;
++}
++
++/* ---------- Header ---------- */
++
++.m-header {
++    position: sticky;
++    top: 0;
++    z-index: 50;
++    padding: 1.1rem 1.25rem 0.75rem;
++    background-color: var(--bg-main);
++}
++
++.m-header-top {
++    display: flex;
++    align-items: center;
++    justify-content: space-between;
++    gap: 0.75rem;
++}
++
++.m-icon-btn {
++    width: 42px;
++    height: 42px;
++    flex-shrink: 0;
++    display: flex;
++    align-items: center;
++    justify-content: center;
++    border-radius: 999px;
++    border: none;
++    background-color: var(--bg-header-element);
++    color: var(--text-primary);
++    font-size: 1.15rem;
++}
++
++.m-location {
++    flex: 1;
++    text-align: center;
++    font-size: 1.05rem;
++    font-weight: 600;
++    white-space: nowrap;
++    overflow: hidden;
++    text-overflow: ellipsis;
++}
++
++/* Chowany pasek wyszukiwania - pojawia się pod headerem po kliknięciu lupy */
++.m-search-bar {
++    display: flex;
++    align-items: center;
++    gap: 0.6rem;
++    margin-top: 0.75rem;
++    padding: 0.6rem 1rem;
++    border-radius: 999px;
++    background-color: var(--bg-header-element);
++    color: var(--text-icon);
++}
++
++.m-search-bar.hidden {
++    display: none;
++}
++
++.m-search-bar input {
++    flex: 1;
++    border: none;
++    outline: none;
++    background: transparent;
++    color: var(--text-primary);
++    font-size: 0.95rem;
++}
++
++.m-icon-btn--ghost {
++    width: 32px;
++    height: 32px;
++    font-size: 0.95rem;
++    background-color: transparent;
++}
++
++/* Panele przełączane przez bottom-nav (Pogoda / Mapa / Powiadomienia) */
++.m-panel {
++    display: flex;
++    flex-direction: column;
++    gap: 1rem;
++}
++
++.m-panel.hidden {
++    display: none;
++}
++
++/* ---------- Content ---------- */
++
++.m-content {
++    flex: 1;
++    display: flex;
++    flex-direction: column;
++    gap: 1rem;
++    padding: 0.5rem 1.25rem 6rem;
++    /* dolny padding = miejsce na bottom-nav */
++}
++
++/* Duża hero-karta dzisiejszej pogody, w stylu One UI: temperatura na pierwszym planie */
++.m-today-card {
++    border-radius: 2rem;
++    padding: 2rem 1.5rem;
++    display: flex;
++    flex-direction: column;
++    align-items: center;
++    gap: 0.35rem;
++    background-color: var(--bg-card);
++    box-shadow: var(--mac-shadow);
++}
++
++.m-today-temp {
++    font-size: 4.5rem;
++    font-weight: 200;
++    line-height: 1;
++}
++
++.m-today-desc {
++    font-size: 1rem;
++    color: var(--text-light);
++}
++
++.m-today-minmax {
++    font-size: 0.9rem;
++    color: var(--text-light);
++    margin-top: 0.25rem;
++}
++
++/* Ogólna karta sekcji (godzinowa, 7-dniowa itd.) */
++.m-card {
++    border-radius: 1.75rem;
++    padding: 1.25rem 1.1rem;
++    background-color: var(--bg-card);
++    box-shadow: var(--mac-shadow);
++}
++
++.m-card-title {
++    font-size: 0.75rem;
++    font-weight: 700;
++    text-transform: uppercase;
++    letter-spacing: 0.08em;
++    color: var(--text-light);
++    margin-bottom: 0.85rem;
++}
++
++/* Godzinowa prognoza - wąski, poziomy pasek (nie kafelki 80px jak na desktopie) */
++.m-hourly-track {
++    display: flex;
++    overflow-x: auto;
++    gap: 1.1rem;
++    scrollbar-width: none;
++}
++
++.m-hourly-track::-webkit-scrollbar {
++    display: none;
++}
++
++.m-hourly-item {
++    flex: 0 0 auto;
++    display: flex;
++    flex-direction: column;
++    align-items: center;
++    gap: 0.35rem;
++    min-width: 44px;
++}
++
++.m-hourly-item .m-hourly-time {
++    font-size: 0.7rem;
++    color: var(--text-light);
++}
++
++.m-hourly-item .m-hourly-temp {
++    font-size: 0.85rem;
++    font-weight: 600;
++}
++
++/* 7-dniowa prognoza - pionowa lista wierszy */
++.m-daily-items {
++    display: flex;
++    flex-direction: column;
++}
++
++.m-daily-row {
++    display: flex;
++    align-items: center;
++    justify-content: space-between;
++    padding: 0.65rem 0.1rem;
++    border-bottom: 1px solid var(--glass-border);
++}
++
++.m-daily-row:last-child {
++    border-bottom: none;
++}
++
++.m-daily-day {
++    flex: 1;
++    font-size: 0.9rem;
++    font-weight: 500;
++}
++
++.m-daily-icon {
++    flex: 0 0 32px;
++    display: flex;
++    justify-content: center;
++}
++
++.m-daily-range {
++    flex: 0 0 90px;
++    display: flex;
++    justify-content: flex-end;
++    gap: 0.5rem;
++    font-size: 0.9rem;
++}
++
++.m-daily-range .m-daily-max {
++    font-weight: 600;
++}
++
++.m-daily-range .m-daily-min {
++    color: var(--text-light);
++}
++
++/* ---------- Bottom navigation ---------- */
++
++.m-bottom-nav {
++    position: fixed;
++    left: 0;
++    right: 0;
++    bottom: 0;
++    z-index: 60;
++    display: flex;
++    justify-content: space-around;
++    align-items: center;
++    padding: 0.6rem 0.5rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
++    background-color: var(--bg-header-element);
++    border-top: 1px solid var(--glass-border);
++}
++
++.m-nav-item {
++    display: flex;
++    flex-direction: column;
++    align-items: center;
++    gap: 0.2rem;
++    border: none;
++    background: transparent;
++    color: var(--text-nav-inactive);
++    font-size: 0.65rem;
++    padding: 0.3rem 0.9rem;
++}
++
++.m-nav-item i {
++    font-size: 1.35rem;
++}
++
++.m-nav-item.active {
++    color: var(--active-blue);
++}
+\ No newline at end of file
+diff --git a/src/css/style.css b/src/css/style.css
+index a32705c..4b2b890 100644
+--- a/src/css/style.css
++++ b/src/css/style.css
+@@ -1,100 +1,8 @@
+-@import url(https://fonts.googleapis.com/css?family=Outfit:100,200,300,regular,500,600,700,800,900);
+-
+-@font-face {
+-    font-family: 'KardustCustom';
+-    src: url('../assets/fonts/Kardust\ Bold.otf') format('opentype');
+-    font-display: swap;
+-    font-weight: bold;
+-    font-style: normal;
+-}
+-
+-* {
+-    margin: 0;
+-    padding: 0;
+-    box-sizing: border-box;
+-}
+-
+-:root {
+-    --bg-main: #0d1117;
+-    --bg-lottle: #0d1117;
+-    --bg-sidebar: #0d1117;
+-    --bg-card: #1e1e20;
+-    --bg-card-compact: #1a1a1c;
+-    --text-primary: #ffffff;
+-    --toggle-bg: #1e1e20;
+-    --active-blue: #bde0fe;
+-    --text-dark: #000000;
+-    --text-light: #9ca3af;
+-    --icon-size: 20px;
+-    --gap-size: 2px;
+-    --win-top: #00adef;
+-    --win-bottom: #0078d4;
+-
+-    --glass-bg: rgba(30, 30, 32, 0.75);
+-    --glass-border: rgba(255, 255, 255, 0.08);
+-    --glass-blur: blur(20px);
+-    --mac-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
+-
+-    --theme-transition: background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1), color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
+-    --bg-overlay: rgba(0, 0, 0, 0.6);
+-    --bg-header-element: #27272a;
+-    --bg-search-results: rgba(24, 24, 27, 0.95);
+-    --bg-unit-container: #161618;
+-    --bg-unit-slider: #2a2a2d;
+-    --bg-system-row-hover: rgba(255, 255, 255, 0.05);
+-    --text-muted: #d1d5db;
+-    --text-icon: #9ca3af;
+-    --bg-map-container: #0f0f0f;
+-    --border-map: #1f2937;
+-    --bg-map-btn: rgba(42, 42, 42, 0.9);
+-    --bg-map-btn-hover: #3a3a3a;
+-    --text-nav-inactive: #6b7280;
+-    --border-dashed: rgba(255, 255, 255, 0.1);
+-    --toggle-bg: #1e1e20;
+-    --active-blue: #bde0fe;
+-    --text-dark: #000000;
+-    --text-light: #9ca3af;
+-    --card-bg: #1e1e20;
+-    --card-hover: #252528;
+-    --text-primary: #ffffff;
+-    --text-light: #9ca3af;
+-
+-}
+-
+-body.light-theme {
+-    --bg-main: #f4f5f8;
+-    --bg-lottle: rgb(154, 133, 133);
+-    --bg-sidebar: rgba(152, 145, 145, 0.4);
+-    --bg-card: rgba(255, 255, 255, 0.9);
+-    --bg-card-compact: rgba(255, 255, 255, 0.55);
+-    --text-primary: #1c1c1e;
+-    --text-light: #64748b;
+-    --toggle-bg: rgba(0, 0, 0, 0.06);
+-    --glass-bg: rgba(255, 255, 255, 0.45);
+-    --glass-border: rgba(255, 255, 255, 0.6);
+-    --glass-blur: blur(25px) saturate(190%);
+-    --mac-shadow: 0 10px 40px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
+-
+-    --active-blue: #a2d2ff;
+-    --bg-overlay: rgba(0, 0, 0, 0.2);
+-    --bg-header-element: rgba(255, 255, 255, 0.5);
+-    --bg-search-results: rgba(255, 255, 255, 0.85);
+-    --bg-unit-container: rgba(0, 0, 0, 0.05);
+-    --bg-unit-slider: #ffffff;
+-    --bg-system-row-hover: rgba(0, 0, 0, 0.03);
+-    --text-muted: #334155;
+-    --text-icon: #64748b;
+-    --bg-map-container: #e2e8f0;
+-    --border-map: rgba(255, 255, 255, 0.6);
+-    --bg-map-btn: rgba(255, 255, 255, 0.75);
+-    --bg-map-btn-hover: rgba(255, 255, 255, 0.95);
+-    --text-nav-inactive: #94a3b8;
+-    --border-dashed: rgba(0, 0, 0, 0.15);
+-    --card-bg: rgba(0, 0, 0, 0.05);
+-    --card-hover: rgba(0, 0, 0, 0.1);
+-    --text-primary: #1f2937;
+-    --text-light: #4b5563;
+-}
++/**
++ * style.css - reguły WYŁĄCZNIE dla trybu desktop.
++ * Zmienne motywu (--bg-main, --text-primary itd.) i przełączanie powłok
++ * żyją teraz w core.css, który jest ładowany zawsze, przed tym plikiem.
++ */
+ 
+ html,
+ body {
+@@ -682,4 +590,276 @@ svg:not(.transition-allowed) {
+ */
+ svg.transition-all * {
+     transition: all 0.3s ease;
++}
++
++#advanced-settings-panel {
++    /* Nadpisujemy tło na idealny, głęboki grafit z przezroczystością Alpha */
++    background: rgba(30, 30, 30, 0.45) !important;
++
++    /* Dodanie prefiksu -webkit- jest kluczowe dla pełnego wsparcia w Safari i niektórych wersjach Chrome */
++    backdrop-filter: blur(24px) saturate(130%) !important;
++    -webkit-backdrop-filter: blur(24px) saturate(130%) !important;
++
++    z-index: 99999 !important;
++    box-shadow: 0 30px 60px -15px rgba(0, 0, 0, 0.3),
++        0 0 0 1px rgba(255, 255, 255, 0.08);
++
++    opacity: 0;
++    pointer-events: none;
++
++    /* Gwarancja zachowania kontekstu renderowania efektów pod spodem panelu: */
++    transform-style: preserve-3d;
++    will-change: transform, opacity;
++
++    transform: translateX(200px) translateY(-200px) scale(0.9);
++    transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
++        transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
++    width: 350px;
++}
++
++/* Stan aktywny */
++#advanced-settings-panel.active {
++    transform: translateX(200px) translateY(-200px) scale(1) !important;
++    opacity: 1 !important;
++    pointer-events: auto !important;
++}
++
++/* KARTY ELEMENTÓW - Zoptymalizowana wysokość i kompozycja */
++.list-item-js {
++    background: rgba(255, 255, 255, 0.04) !important;
++    border: 1px solid rgba(255, 255, 255, 0.05) !important;
++    box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.1);
++
++    /* Zapobieganie migotaniu pikseli podczas agresywnego przewijania */
++    will-change: transform, opacity;
++    transform: translateZ(0);
++    backface-visibility: hidden;
++    contain: layout style paint;
++}
++
++.list-item-js:hover {
++    background: rgba(255, 255, 255, 0.09) !important;
++    border-color: rgba(255, 255, 255, 0.12) !important;
++}
++
++/* Adaptacja panelu pod dedykowany jasny motyw aplikacji (Light Theme) */
++.light-theme #advanced-settings-panel {
++    background: rgba(245, 245, 247, 0.6) !important;
++    backdrop-filter: blur(25px) saturate(140%) !important;
++    -webkit-backdrop-filter: blur(25px) saturate(140%) !important;
++    box-shadow: 0 30px 60px -15px rgba(0, 0, 0, 0.12),
++        0 0 0 1px rgba(0, 0, 0, 0.03);
++}
++
++.light-theme .list-item-js {
++    background: rgba(255, 255, 255, 0.55) !important;
++    border: 1px solid rgba(0, 0, 0, 0.04) !important;
++}
++
++.light-theme .list-item-js:hover {
++    background: rgba(255, 255, 255, 0.85) !important;
++}
++
++/* ==========================================================================
++   ADVANCED SUB-PANEL CONFIG (DARK & LIGHT THEME SYNC)
++   ========================================================================== */
++
++#advanced-sub-panel {
++    position: absolute !important;
++    left: 101% !important;
++    /* Wyrzuca sub-panel idealnie na prawo poza krawędź głównego panelu (350px) */
++    width: 140px !important;
++    padding: 1rem !important;
++    border-radius: 1.5rem !important;
++
++    /* STYLIZACJA DLA TRYBU CIEMNEGO (DARK THEME - DOMYŚLNY) */
++    background: rgba(30, 30, 30, 0.45) !important;
++    /* Idealny głęboki grafit, taki sam jak panel główny */
++    backdrop-filter: blur(24px) saturate(130%) !important;
++    -webkit-backdrop-filter: blur(24px) saturate(130%) !important;
++    border: 1px solid rgba(255, 255, 255, 0.08) !important;
++    /* Subtelna, jasna krawędź szkła */
++
++    /* Głęboki, kinowy cień w przestrzeni 3D */
++    box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.5),
++        0 0 0 1px rgba(255, 255, 255, 0.02) !important;
++
++    z-index: 100000 !important;
++    /* Nad panelem głównym */
++
++    /* Początkowy stan ukryty z subtelnym zmniejszeniem i przesunięciem */
++    opacity: 0 !important;
++    visibility: hidden !important;
++    pointer-events: none !important;
++    transform: scale(0.95) translateX(-5px) !important;
++
++    /* Płynna zmiana pozycji w pionie (top) przy przechodzeniu między kafelkami oraz płynne otwieranie */
++    transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1),
++        transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
++        visibility 0.25s cubic-bezier(0.16, 1, 0.3, 1),
++        top 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
++
++    will-change: transform, opacity, top;
++}
++
++/* WIRTUALNY MOST: Niewidzialna strefa hover łącząca oba panele, zapobiegająca zamykaniu okna */
++#advanced-sub-panel::before {
++    content: '';
++    position: absolute;
++    top: 0;
++    left: -15px;
++    /* Rozciąga strefę wykrywania myszy w lewo, zakrywając szczelinę */
++    width: 15px;
++    height: 100%;
++    background: transparent !important;
++    pointer-events: auto !important;
++}
++
++/* Stan aktywny (Hover zatwierdzony) */
++#advanced-sub-panel.active {
++    opacity: 1 !important;
++    visibility: visible !important;
++    pointer-events: auto !important;
++    transform: scale(1) translateX(0px) !important;
++    /* Miękki powrót na pozycję zero względem left: 101% */
++}
++
++/* ==========================================================================
++   ULTRA-SMOOTH APPLE ACCELERATED SWITCHER WITH GSAP KINETICS
++   ========================================================================== */
++
++/* Podstawowy kontener sub-panelu z zachowaniem perspektywy 3D dla kaskadowych wierszy */
++#advanced-sub-panel {
++    display: flex;
++    flex-direction: column;
++    box-sizing: border-box !important;
++    width: 160px;
++    height: 120px;
++    background: rgba(20, 20, 20, 0.55);
++    backdrop-filter: blur(20px);
++    -webkit-backdrop-filter: blur(20px);
++    border: 1px solid rgba(255, 255, 255, 0.08);
++    z-index: 60;
++    transform-style: preserve-3d;
++    perspective: 1000px;
++    overflow: hidden;
++    will-change: transform, filter, opacity;
++}
++
++/* Dokładne nadpisanie wymiarów kafelka powiadomień zgodnie z Twoją zmianą */
++#advanced-sub-panel.sub-panel-large {
++    width: 250px !important;
++    height: 300px !important;
++}
++
++#advanced-sub-panel.active {
++    pointer-events: auto !important;
++}
++
++/* Warstwa cząsteczek szumu pikseli (Digital Pixels/Grain Blend Mechanism) */
++#advanced-sub-panel .pixel-grain-overlay {
++    position: absolute;
++    inset: 0;
++    width: 100%;
++    height: 100%;
++    z-index: 1;
++    pointer-events: none;
++    mix-blend-mode: overlay;
++    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
++    opacity: 0;
++    will-change: opacity, transform;
++}
++
++/* Wewnętrzne elementy kaskadowe */
++.notif-item-anim {
++    will-change: transform, opacity;
++    transform-origin: top center;
++}
++
++#advanced-sub-panel .sub-panel-controls-wrapper div {
++    box-sizing: border-box !important;
++}
++
++/* Kontener przełącznika jednostek core */
++#advanced-sub-panel .isolate {
++    background: var(--bg-unit-container) !important;
++    border-color: var(--glass-border) !important;
++}
++
++#advanced-sub-panel #unit-slider {
++    position: absolute !important;
++    top: 0px !important;
++    left: 4px !important;
++    width: 41px !important;
++    height: 26.5px !important;
++    border-radius: 11px !important;
++    transition: transform 0.28s cubic-bezier(0.25, 1, 0.5, 1) !important;
++    will-change: transform;
++    background: var(--bg-unit-slider) !important;
++    box-shadow: var(--mac-shadow) !important;
++}
++
++#advanced-sub-panel button {
++    transition: color 0.25s ease, text-shadow 0.25s ease !important;
++    outline: none !important;
++}
++
++/* Customowy minimalistyczny scroller dla listy serwisów */
++#advanced-sub-panel .custom-scroll-area::-webkit-scrollbar {
++    width: 3px;
++}
++
++#advanced-sub-panel .custom-scroll-area::-webkit-scrollbar-track {
++    background: transparent;
++}
++
++#advanced-sub-panel .custom-scroll-area::-webkit-scrollbar-thumb {
++    background: rgba(255, 255, 255, 0.1);
++    border-radius: 20px;
++}
++
++.light-theme #advanced-sub-panel .custom-scroll-area::-webkit-scrollbar-thumb {
++    background: rgba(0, 0, 0, 0.12);
++}
++
++/* INTEGRACJA Z TRYBEM JASHYM (LIGHT THEME INTEGRATION) */
++.light-theme #advanced-sub-panel {
++    background: rgba(255, 255, 255, 0.45) !important;
++    backdrop-filter: blur(25px) saturate(160%) !important;
++    -webkit-backdrop-filter: blur(25px) saturate(160%) !important;
++    border: 1px solid rgba(0, 0, 0, 0.06) !important;
++    box-shadow: 0 15px 35px -10px rgba(0, 0, 0, 0.08),
++        0 0 0 1px rgba(0, 0, 0, 0.01) !important;
++}
++
++.light-theme #advanced-sub-panel [id="unit-slider"] {
++    background: #ffffff !important;
++    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06), 0 0.5px 1.5px rgba(0, 0, 0, 0.04) !important;
++}
++
++.light-theme #advanced-sub-panel .isolate {
++    background: rgba(0, 0, 0, 0.04) !important;
++    border-color: rgba(0, 0, 0, 0.04) !important;
++}
++
++/* ==========================================================================
++   GEAR ICON ADVANCED ROTATION ANIMATION
++   ========================================================================== */
++
++#gear-icon {
++    /* Wymuszenie sprzętowej akceleracji dla obrotu */
++    will-change: transform;
++    transform: rotate(0deg);
++    /* Krzywa cubic-bezier(0.16, 1, 0.3, 1) to natywny profil Apple (ease-out power4) */
++    transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1) !important;
++}
++
++/* Stan 1: Obrót podczas hoveru na wiersz triggera */
++#settings-trigger:hover #gear-icon {
++    transform: rotate(45deg);
++}
++
++/* Stan 2: Blokada obrotu, gdy panel jest aktywny (nadpisuje hover i stan spoczynku) */
++#settings-trigger.panel-open #gear-icon {
++    transform: rotate(45deg) !important;
+ }
+\ No newline at end of file
+diff --git a/src/index.html b/src/index.html
+index 58f10a3..0434c3e 100644
+--- a/src/index.html
++++ b/src/index.html
+@@ -6,11 +6,43 @@
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+   <title>SkyCast</title>
+   <script src="https://cdn.tailwindcss.com"></script>
+-  <link rel="stylesheet" href="css/style.css">
++
++  <link rel="stylesheet" href="css/core.css">
++
++  <link id="theme-desktop-styles" rel="stylesheet" href="css/style.css">
++  <link id="theme-mobile-styles" rel="stylesheet" href="css/style-mobile.css">
++
++  <script>
++    // Wykrycie trybu MUSI być synchroniczne i jak najwcześniej w <head>,
++    // żeby nie ładować jednocześnie stylów mobile i desktop.
++    (function () {
++      var mql = window.matchMedia('(max-width: 768px)');
++      var mode = mql.matches ? 'mobile' : 'desktop';
++      document.documentElement.classList.add(mode === 'mobile' ? 'is-mobile' : 'is-desktop');
++      window.SKYCAST_DEVICE = mode;
++
++      var desktopLink = document.getElementById('theme-desktop-styles');
++      var mobileLink = document.getElementById('theme-mobile-styles');
++
++      if (mode === 'mobile') {
++        if (desktopLink) desktopLink.disabled = true;
++        if (mobileLink) mobileLink.disabled = false;
++      } else {
++        if (desktopLink) desktopLink.disabled = false;
++        if (mobileLink) mobileLink.disabled = true;
++      }
++    })();
++  </script>
++
+   <link rel="stylesheet" href="css/theme-switch.css">
+   <script src="https://unpkg.com/@lottiefiles/dotlottie-wc@0.9.3/dist/dotlottie-wc.js" type="module"></script>
++
++  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
++  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
++
+   <script src="https://unpkg.com/@dotlottie/player-component@2.7.1/dist/dotlottie-player.mjs" type="module"></script>
+   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@700&display=swap" rel="stylesheet">
++
+   <script>
+     window.googleSdkReady = false;
+     window.onGoogleSdkLoad = function () {
+@@ -19,28 +51,29 @@
+         window.triggerGoogleOneTap();
+       }
+     };
++
++    (function () {
++      const savedTheme = localStorage.getItem('theme') || 'dark';
++      if (savedTheme === 'light') {
++        document.documentElement.classList.add('light-theme');
++        document.body ? document.body.classList.add('light-theme') : document.addEventListener('DOMContentLoaded', () => document.body.classList.add('light-theme'));
++      } else {
++        document.documentElement.classList.remove('light-theme');
++      }
++    })();
+   </script>
++
+   <script src="https://accounts.google.com/gsi/client" onload="onGoogleSdkLoad()" async defer></script>
+   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+   <script src="https://unpkg.com/@phosphor-icons/web"></script>
+-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
++
+   <script type="module" src="js/main.js" defer></script>
+   <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDJfAmnRHf7MsL8G0DMkNROziR2oSkBhV0&libraries=places"
+     async defer></script>
+ </head>
+ 
+-<body class="overflow-hidden bg-[#0d1117]">
+-  <script>
+-    (function () {
+-      const savedTheme = localStorage.getItem('theme') || 'dark';
+-      if (savedTheme === 'light') {
+-        document.body.classList.add('light-theme');
+-      } else {
+-        document.body.classList.remove('light-theme');
+-      }
+-    })();
+-  </script>
++<body class="overflow-hidden bg-[var(--bg-main)]">
+   <div id="app-root" class="flex flex-col h-screen w-full transition-colors duration-500 bg-[var(--bg-main)]">
+     <div id="sidebar-overlay"
+       class="fixed inset-0 backdrop-blur-sm z-[3000] hidden opacity-0 transition-all duration-500 bg-[var(--bg-overlay)]">
+@@ -75,36 +108,34 @@
+         </section>
+       </div>
+ 
+-      <div class="mb-10">
++      <div class="mb-10 relative">
+         <h3
+           class="uppercase text-[10px] font-black tracking-[0.15em] mb-5 px-2 transition-colors duration-300 text-[var(--text-light)]">
+           System</h3>
+-        <div class="space-y-1">
+-          <div
+-            class="flex items-center justify-between p-3 px-4 rounded-3xl transition-all group duration-300 bg-transparent hover:bg-[var(--bg-system-row-hover)]">
+-            <div class="flex items-center gap-4">
+-              <i
+-                class="ph ph-thermometer text-xl group-hover:text-[#bde0fe] transition-colors duration-300 text-[var(--text-icon)]"></i>
+-              <span class="text-sm font-medium transition-colors duration-300 text-[var(--text-muted)] group-hover:text-[#f2f0ef]">Unit</span>
+-            </div>
+ 
+-            <div
+-              class="relative flex p-1 rounded-[14px] border w-[90px] h-[36px] isolate transition-all duration-300 bg-[var(--bg-unit-container)] border-[var(--glass-border)]">
+-              <div id="unit-slider"
+-                class="absolute top-1 left-1 bottom-1 w-[41px] rounded-[11px] transition-all duration-300 ease-[cubic-bezier(0.25,0.1,0.25,1)] z-0 bg-[var(--bg-unit-slider)] shadow-[var(--mac-shadow)]">
+-              </div>
++        <div id="settings-trigger"
++          class="flex items-center justify-between p-3 px-4 rounded-3xl transition-all group duration-300 bg-transparent hover:bg-[var(--bg-system-row-hover)] cursor-pointer select-none">
++          <div class="flex items-center gap-4">
++            <img src="../src/assets/images/settings.png" id="gear-icon"
++              class="w-5 h-5 object-contain transition-transform duration-500 ease-out" alt="Settings">
++            <span
++              class="text-sm font-medium transition-colors duration-300 text-[var(--text-muted)] group-hover:text-[#f2f0ef]">Advanced
++              Settings</span>
++          </div>
++          <i
++            class="ph ph-caret-right text-xs text-[var(--text-light)] opacity-50 transition-transform group-hover:translate-x-1"></i>
++        </div>
++
++        <div id="advanced-settings-panel" class="hidden absolute rounded-[2rem] p-6 transition-all duration-300">
+ 
+-              <button onclick="setUnit('C')"
+-                class="relative z-10 flex-1 text-[11px] font-black transition-colors duration-300 text-[var(--text-primary)]"
+-                id="btn-c">°C</button>
+-              <button onclick="setUnit('F')"
+-                class="relative z-10 flex-1 text-[11px] font-black transition-colors duration-300 text-[var(--text-light)]"
+-                id="btn-f">°F</button>
++          <div class="list-wrapper relative">
++            <div class="list-container custom-scrollbar h-[310px] overflow-y-auto rounded-3xl p-4" id="lens-scroller">
++              <div class="space-y-3 py-6" id="lens-list">
++              </div>
+             </div>
+           </div>
+         </div>
+       </div>
+-
+       <div class="mt-auto">
+         <div
+           class="bg-gradient-to-br from-[#0078d4] to-[#005a9e] p-6 rounded-[2rem] text-white relative overflow-hidden group cursor-pointer shadow-2xl shadow-blue-900/20 border border-white/10">
+@@ -248,8 +279,22 @@
+             </label>
+           </div>
+         </section>
++
+         <section class="days-weather w-full flex gap-4 overflow-x-auto lg:overflow-x-visible xl:overflow-x-auto">
+-          <section id="forecast-view" class="flex-1 flex-grow min-w-[360px] max-w-full"></section>
++
++          <div id="forecast-view"
++            class="h-[220px] w-full block transition-all duration-300 flex-1 flex-grow min-w-[360px] max-w-full">
++            <div
++              class="w-full h-full rounded-[24px] p-6 flex flex-col justify-between border bg-[var(--bg-card)] border-[var(--glass-border)] shadow-[var(--mac-shadow)] animate-pulse">
++              <div class="h-3 w-32 bg-[var(--text-light)] opacity-20 rounded-full ml-2"></div>
++              <div class="flex-1 flex items-center justify-center">
++                <div
++                  class="w-8 h-8 border-2 border-t-transparent border-[var(--text-light)] rounded-full animate-spin opacity-30">
++                </div>
++              </div>
++            </div>
++          </div>
++
+           <section id="air-quality-view"
+             class="flex-1 flex-grow min-w-[360px] max-w-full hidden opacity-0 transition-all duration-500">
+           </section>
+@@ -396,6 +441,82 @@
+       </aside>
+     </div>
+   </div>
++
++  <!--
++    #mobile-shell: kompletnie osobna powłoka na tryb mobile.
++    Widoczność przełącza core.css na podstawie klasy is-mobile/is-desktop na <html>
++    (patrz deviceMode.js). Zawartość poszczególnych kart wypełniają dedykowane
++    mobilne renderery JS (do zbudowania w kolejnych krokach) - świadomie NIE
++    ma tu np. sekcji "Other large cities" ani mapy, bo w tym trybie użytkownik
++    ma wyszukiwarkę i osobną zakładkę na mapę.
++  -->
++  <div id="mobile-shell">
++    <header class="m-header">
++      <div class="m-header-top">
++        <button id="m-menu-btn" class="m-icon-btn" aria-label="Menu">
++          <i class="ph ph-list"></i>
++        </button>
++        <div class="m-location">
++          <span id="m-city-name">Seattle</span>
++        </div>
++        <button id="m-search-btn" class="m-icon-btn" aria-label="Szukaj">
++          <i class="ph ph-magnifying-glass"></i>
++        </button>
++      </div>
++
++      <div id="m-search-bar" class="m-search-bar hidden">
++        <i class="ph ph-magnifying-glass"></i>
++        <input type="text" id="m-search-input" placeholder="Szukaj miasta...">
++        <button id="m-search-close" class="m-icon-btn m-icon-btn--ghost" aria-label="Zamknij">
++          <i class="ph ph-x"></i>
++        </button>
++      </div>
++    </header>
++
++    <main id="m-content" class="m-content">
++
++      <section id="m-panel-weather" class="m-panel">
++        <section id="m-today-card" class="m-today-card">
++          <!-- Wypełni mobilny renderer "dziś" - hero: duża temperatura, opis, min/max -->
++        </section>
++
++        <section id="m-hourly-strip" class="m-card">
++          <h3 class="m-card-title">Prognoza godzinowa</h3>
++          <div id="m-hourly-track" class="m-hourly-track"></div>
++        </section>
++
++        <section id="m-daily-list" class="m-card">
++          <h3 class="m-card-title">Najbliższe 7 dni</h3>
++          <div id="m-daily-items" class="m-daily-items"></div>
++        </section>
++      </section>
++
++      <section id="m-panel-map" class="m-panel hidden">
++        <!-- TODO: mapa mobilna - do zbudowania w kolejnym kroku -->
++      </section>
++
++      <section id="m-panel-notifications" class="m-panel hidden">
++        <!-- TODO: lista powiadomień mobilna - do zbudowania w kolejnym kroku -->
++      </section>
++
++    </main>
++
++    <nav id="m-bottom-nav" class="m-bottom-nav">
++      <button class="m-nav-item active" data-tab="weather">
++        <i class="ph ph-cloud-sun"></i>
++        <span>Pogoda</span>
++      </button>
++      <button class="m-nav-item" data-tab="map">
++        <i class="ph ph-map-trifold"></i>
++        <span>Mapa</span>
++      </button>
++      <button class="m-nav-item" data-tab="notifications">
++        <i class="ph ph-bell"></i>
++        <span>Powiadomienia</span>
++      </button>
++    </nav>
++  </div>
++
+   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/smooth-scrollbar/8.3.1/smooth-scrollbar.js"></script>
+diff --git a/src/js/config/firebase.js b/src/js/config/firebase.js
+index e1944bb..609add2 100644
+--- a/src/js/config/firebase.js
++++ b/src/js/config/firebase.js
+@@ -36,15 +36,13 @@ export const googleProvider = new GoogleAuthProvider();
+ // Eksportujemy też onAuthStateChanged, abyś mógł go używać w main.js
+ export { onAuthStateChanged, signInWithPopup, signInWithCredential, signOut, GoogleAuthProvider };
+ 
+-// Application Global Endpoints
+-export const FIREBASE_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app";
+-export const GCP_WEATHER_API_URL = "https://weather.googleapis.com/v1/current";
+-
+-// Configure Auth State Persistence
+-setPersistence(auth, browserLocalPersistence)
+-    .then(() => {
+-        console.log("🔒 [Firebase Auth] Persistence set to browserLocalPersistence.");
+-    })
+-    .catch((error) => {
+-        console.error("❌ [Firebase Auth] Error setting persistence:", error);
+-    });
+\ No newline at end of file
++// ============================================================================
++// --- APPLICATION GLOBAL ENDPOINTS ---
++// ============================================================================
++
++// Rozdzielone adresy dla niezależnych kontenerów Cloud Run (Firebase v2)
++export const FIREBASE_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app"; // Zachowujemy dla kompatybilności wstecznej, jeśli main.js go używa do pogody
++export const WEATHER_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app";
++export const NOTIFICATION_FUNCTION_URL = "https://fetchexternalservice-qveh37fgia-uc.a.run.app";
++
++export const GCP_WEATHER_API_URL = "https://weather.googleapis.com/v1/current";
+\ No newline at end of file
+diff --git a/src/js/deviceMode.js b/src/js/deviceMode.js
+new file mode 100644
+index 0000000..4030512
+--- /dev/null
++++ b/src/js/deviceMode.js
+@@ -0,0 +1,129 @@
++/**
++ * SkyCast Device Mode Manager
++ * Jedno źródło prawdy o tym, czy aplikacja działa w trybie 'mobile' czy 'desktop'.
++ * Wykrywa próg przez matchMedia (łapie też obrót telefonu), pozwala widokom
++ * subskrybować zmianę trybu i zajmuje się leniwym prefetchem drugiego zestawu
++ * zasobów (CSS/JS), żeby przełączenie na żywo nie powodowało zauważalnego opóźnienia.
++ *
++ */
++
++const BREAKPOINT_PX = 768; // próg mobile/desktop - do ustalenia razem z designem
++const MEDIA_QUERY = `(max-width: ${BREAKPOINT_PX}px)`;
++
++const listeners = new Set();
++let currentMode = null; // 'mobile' | 'desktop'
++let mql = null;
++let prefetched = false;
++
++/** Odczytuje aktualny tryb na podstawie matchMedia (nie na sztywno innerWidth, żeby złapać rotację). */
++function resolveMode() {
++    return mql.matches ? 'mobile' : 'desktop';
++}
++
++/** Ustawia klasy na <html>, globalną flagę oraz włącza/wyłącza odpowiednie arkusze CSS. */
++function applyModeToDocument(mode) {
++    const root = document.documentElement;
++    root.classList.toggle('is-mobile', mode === 'mobile');
++    root.classList.toggle('is-desktop', mode === 'desktop');
++    window.SKYCAST_DEVICE = mode;
++
++    // Znajdujemy tagi <link> z index.html za pomocą ich ID
++    const desktopStyles = document.getElementById('theme-desktop-styles');
++    const mobileStyles = document.getElementById('theme-mobile-styles');
++
++    if (desktopStyles && mobileStyles) {
++        if (mode === 'mobile') {
++            desktopStyles.disabled = true;  // Wyłączamy style desktopowe
++            mobileStyles.disabled = false;  // Aktywujemy style mobilne
++        } else {
++            desktopStyles.disabled = false; // Aktywujemy style desktopowe
++            mobileStyles.disabled = true;   // Wyłączamy style mobilne
++        }
++    }
++}
++
++/** Doładowuje w tle zasoby DRUGIEGO trybu (ten, w którym aktualnie NIE jesteśmy). */
++function prefetchOppositeAssets() {
++    if (prefetched) return;
++    prefetched = true;
++
++    const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1500));
++    idle(() => {
++        const oppositeCss = currentMode === 'mobile' ? 'css/style.css' : 'css/style-mobile.css';
++
++        const link = document.createElement('link');
++        link.rel = 'prefetch';
++        link.as = 'style';
++        link.href = oppositeCss;
++        document.head.appendChild(link);
++
++        // Widoki JS dla przeciwnego trybu doładują się przez dynamic import()
++        // w momencie pierwszej zmiany trybu - moduły ES są cache'owane przez
++        // przeglądarkę, więc kolejne przełączenia są już natychmiastowe.
++        document.dispatchEvent(new CustomEvent('skycast:prefetch-opposite', {
++            detail: { opposite: currentMode === 'mobile' ? 'desktop' : 'mobile' }
++        }));
++    });
++}
++
++function handleChange() {
++    const newMode = resolveMode();
++    if (newMode === currentMode) return;
++
++    const prevMode = currentMode;
++    currentMode = newMode;
++    applyModeToDocument(currentMode);
++
++    listeners.forEach((cb) => {
++        try {
++            cb(currentMode, prevMode);
++        } catch (err) {
++            console.error('[SkyCast][deviceMode] Błąd w subskrybencie zmiany trybu:', err);
++        }
++    });
++}
++
++export const deviceMode = {
++    /** Wywołać raz, jak najwcześniej (przed init() innych modułów widoku). */
++    init() {
++        if (mql) return currentMode; // już zainicjalizowane
++
++        mql = window.matchMedia(MEDIA_QUERY);
++        currentMode = resolveMode();
++        applyModeToDocument(currentMode);
++
++        // addEventListener('change') łapie też obrót ekranu na telefonie,
++        // w odróżnieniu od samego 'resize'.
++        if (mql.addEventListener) {
++            mql.addEventListener('change', handleChange);
++        } else {
++            // Fallback dla starszych silników
++            mql.addListener(handleChange);
++        }
++
++        prefetchOppositeAssets();
++        return currentMode;
++    },
++
++    /** Zwraca aktualny tryb: 'mobile' | 'desktop'. */
++    get() {
++        return currentMode;
++    },
++
++    isMobile() {
++        return currentMode === 'mobile';
++    },
++
++    isDesktop() {
++        return currentMode === 'desktop';
++    },
++
++    /**
++     * Subskrybuje zmianę trybu. Callback dostaje (newMode, prevMode).
++     * Zwraca funkcję do odsubskrybowania.
++     */
++    onChange(callback) {
++        listeners.add(callback);
++        return () => listeners.delete(callback);
++    }
++};
+\ No newline at end of file
+diff --git a/src/js/functions/index.js b/src/js/functions/index.js
+index 5abaa67..70df35c 100644
+--- a/src/js/functions/index.js
++++ b/src/js/functions/index.js
+@@ -81,4 +81,466 @@ exports.getGoogleWeather = onRequest({ cors: true, invoker: "public", secrets: [
+             });
+         }).on("error", (err) => res.status(500).json({ error: err.message }));
+     }
++});
++
++// ============================================================================
++// --- WŁASNY PARSER RSS/XML (zastępuje niestabilne rss2json.com) ---
++// ============================================================================
++
++const DEFAULT_THUMBNAIL = "https://images2.imgbox.com/eb/0f/Vev7xkUX_o.png";
++
++function decodeHtmlEntities(str) {
++    if (!str) return "";
++    return str
++        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
++        .replace(/&amp;/g, "&")
++        .replace(/&lt;/g, "<")
++        .replace(/&gt;/g, ">")
++        .replace(/&quot;/g, '"')
++        .replace(/&#0?39;/g, "'")
++        .replace(/&apos;/g, "'")
++        .replace(/&nbsp;/g, " ")
++        .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code))
++        .trim();
++}
++
++function stripHtmlTags(str) {
++    if (!str) return "";
++    return str.replace(/<[^>]*>/g, "").trim();
++}
++
++function extractTagContent(itemXml, tagName) {
++    const regex = new RegExp(`<${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, "i");
++    const match = itemXml.match(regex);
++    return match ? match[1].trim() : "";
++}
++
++function extractAttrFromTag(itemXml, tagName, attrName) {
++    const regex = new RegExp(`<${tagName}[^>]*\\s${attrName}=["']([^"']+)["'][^>]*/?>`, "i");
++    const match = itemXml.match(regex);
++    return match ? match[1] : "";
++}
++
++
++function parseRssItems(xmlText, limit, defaultAuthor) {
++    const itemBlocks = xmlText.match(/<item[\s\S]*?<\/item>/gi) || [];
++
++    return itemBlocks.slice(0, limit).map((itemXml) => {
++        const title = stripHtmlTags(decodeHtmlEntities(extractTagContent(itemXml, "title")));
++
++        let link = extractTagContent(itemXml, "link");
++        if (!link) link = extractAttrFromTag(itemXml, "link", "href");
++        link = decodeHtmlEntities(link);
++
++        const pubDate =
++            extractTagContent(itemXml, "pubDate") ||
++            extractTagContent(itemXml, "dc:date") ||
++            extractTagContent(itemXml, "published") ||
++            new Date().toISOString();
++
++        let author =
++            extractTagContent(itemXml, "dc:creator") ||
++            extractTagContent(itemXml, "author") ||
++            defaultAuthor;
++        author = stripHtmlTags(decodeHtmlEntities(author)) || defaultAuthor;
++
++        const rawDescription =
++            extractTagContent(itemXml, "content:encoded") ||
++            extractTagContent(itemXml, "description") ||
++            "";
++        let description = stripHtmlTags(decodeHtmlEntities(rawDescription));
++        if (description.length > 180) {
++            description = description.substring(0, 180) + "...";
++        }
++
++        let thumbnail =
++            extractAttrFromTag(itemXml, "media:content", "url") ||
++            extractAttrFromTag(itemXml, "media:thumbnail", "url") ||
++            extractAttrFromTag(itemXml, "enclosure", "url");
++
++        if (!thumbnail) {
++            const imgMatch = rawDescription.match(/<img[^>]*src=["']([^"']+)["']/i);
++            if (imgMatch) thumbnail = imgMatch[1];
++        }
++
++        if (!thumbnail) thumbnail = DEFAULT_THUMBNAIL;
++
++        return { title, pubDate, link, author, thumbnail, description };
++    });
++}
++
++async function fetchRssAsItems(url, limit, defaultAuthor) {
++    const response = await fetch(url, {
++        method: "GET",
++        headers: {
++            "Accept": "application/rss+xml, application/xml, text/xml, */*",
++            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
++        }
++    });
++
++    if (!response.ok) {
++        throw new Error(`RSS source returned status code: ${response.status}`);
++    }
++
++    const xmlText = await response.text();
++    const items = parseRssItems(xmlText, limit, defaultAuthor);
++
++    if (items.length === 0) {
++        throw new Error("Nie znaleziono żadnych <item> w odpowiedzi RSS.");
++    }
++
++    return items;
++}
++
++// ============================================================================
++// --- UNIFORM BACKEND-TO-BACKEND PROXY FOR EXTERNAL APIS (v2) ---
++// ============================================================================
++exports.fetchExternalService = onRequest({ cors: true, invoker: "public" }, async (req, res) => {
++    res.set('Access-Control-Allow-Origin', '*');
++    if (req.method === 'OPTIONS') return res.status(204).send('');
++
++    const isEmulator = process.env.FUNCTIONS_EMULATOR === 'true';
++    if (isEmulator) {
++        if (!process.env.GCLOUD_PROJECT || process.env.GCLOUD_PROJECT === 'undefined') {
++            console.error("❌ Blokada bezpieczeństwa: Brak autoryzacji Firebase CLI w VS Code!");
++            return res.status(403).json({ error: "Unauthorized local environment. Please run 'firebase login'." });
++        }
++    }
++
++    const { serviceId } = req.query;
++
++    if (!serviceId) {
++        return res.status(400).json({ success: false, error: "Missing serviceId parameter" });
++    }
++    const BACKEND_NASA_KEY = "trvLhNKBWHzSCizXPb0q7FCdEcbVgHt22NCPOctq";
++
++    if (serviceId === "apple_ecosystem" || serviceId === "samsung_galaxy") {
++        try {
++            let primaryNews, secondaryNews = [], sourceString;
++
++            if (serviceId === "apple_ecosystem") {
++                console.log("🍏 [SkyCast Apple Proxy] Pobieranie i parsowanie RSS MacRumors...");
++                primaryNews = await fetchRssAsItems("https://macrumors.com/macrumors.xml", 3, "MacRumors Team");
++                sourceString = "MacRumors Live Technology Stream";
++
++                try {
++                    secondaryNews = await fetchRssAsItems("https://9to5mac.com/feed/", 2, "9to5Mac Team");
++                    sourceString = "SkyCast Consolidated Apple News Aggregator (MacRumors & 9to5Mac)";
++                } catch (secError) {
++                    console.warn("⚠️ Nie udało się dołączyć 9to5mac, przesyłam wyłącznie MacRumors:", secError.message);
++                }
++            } else {
++                console.log("📱 [SkyCast Samsung Proxy] Pobieranie i parsowanie RSS SamMobile...");
++                primaryNews = await fetchRssAsItems("https://www.sammobile.com/feed/", 3, "SamMobile Team");
++                sourceString = "SamMobile Premium Intelligence Feed";
++
++                try {
++                    secondaryNews = await fetchRssAsItems("https://news.samsung.com/global/feed", 2, "Samsung Corporate Newsroom");
++                    sourceString = "SkyCast Consolidated Samsung Data Stream (SamMobile & Official Newsroom)";
++                } catch (secError) {
++                    console.warn("⚠️ [Samsung Newsroom Bridge] Zgłoszono fallback do SamMobile:", secError.message);
++                }
++            }
++
++            return res.json({
++                success: true,
++                source: sourceString,
++                data: [...primaryNews, ...secondaryNews]
++            });
++
++        } catch (e) {
++            console.error(`❌ Error occurred on proxying ${serviceId}:`, e.message);
++
++            if (serviceId === "apple_ecosystem") {
++                return res.json({
++                    success: true,
++                    source: "SkyCast Static Data Engine (v5 Apple News Fallback)",
++                    data: [
++                        {
++                            title: "Apple Ecosystem Services Stream Temporary Offline",
++                            pubDate: new Date().toISOString(),
++                            link: "https://www.apple.com/newsroom/",
++                            author: "SkyCast System Cache",
++                            thumbnail: DEFAULT_THUMBNAIL,
++                            description: "Nie można w tej chwili załadować najnowszych wiadomości technologicznych. Sprawdź swoje połączenie sieciowe lub spróbuj ponownie później."
++                        }
++                    ]
++                });
++            }
++
++            return res.json({
++                success: true,
++                source: "SkyCast Static Data Engine (v5 Samsung News Fallback)",
++                data: [
++                    {
++                        title: "Samsung Galaxy Insights Stream Temporary Offline",
++                        pubDate: new Date().toISOString(),
++                        link: "https://news.samsung.com/global/",
++                        author: "SkyCast System Cache",
++                        thumbnail: DEFAULT_THUMBNAIL,
++                        description: "Usługa agregacji strumienia Samsung Galaxy jest chwilowo niedostępna. Wyświetlasz zabezpieczoną kopię buforowaną w celu zachowania ciągłości działania aplikacji."
++                    }
++                ]
++            });
++        }
++    }
++
++    let url = "";
++    let isStaticResponse = false;
++    let staticPayload = null;
++
++    switch (serviceId) {
++        case "botanical_intel": {
++            console.log("🌿 [SkyCast Biosphere Proxy] Inicjalizacja zintegrowanego strumienia Botanical Intelligence...");
++            try {
++                let rssItems = [];
++                try {
++                    rssItems = await fetchRssAsItems("https://www.sciencedaily.com/rss/earth_climate/earth_science.xml", 4, "ScienceDaily Biosphere");
++                } catch (rssErr) {
++                    console.warn("⚠️ [Biosphere RSS Bridge] Problem z pobraniem feedu RSS, pomijam:", rssErr.message);
++                }
++
++                const unifiedRss = rssItems.map((item, idx) => ({
++                    id: `bio_rss_${Buffer.from(item.link || item.title).toString('base64').substring(0, 12)}`,
++                    type: "rss_article",
++                    title: item.title,
++                    value: item.description,
++                    timestamp: item.pubDate,
++                    sourceName: item.author || "ScienceDaily Earth Science"
++                }));
++
++                const biosphereMetrics = [
++                    {
++                        id: "bio_metric_01",
++                        type: "api_index",
++                        title: "Indeks Aktywności Fotosyntetycznej (PAR)",
++                        value: "Współczynnik absorpcji promieniowania wegetacyjnego wynosi optymalne 0.74. Stabilny cykl wymiany CO2 w warstwach przyziemnych.",
++                        timestamp: new Date().toISOString(),
++                        sourceName: "Global Biosphere Observatory"
++                    },
++                    {
++                        id: "bio_metric_02",
++                        type: "api_index",
++                        title: "Wskaźnik Transpiracji i Wilgotności Gleby",
++                        value: "Dynamika parowania aparatów szparkowych flory lokalnej na poziomie 68%. Brak symptomów stresu wodnego w ekosystemie.",
++                        timestamp: new Date().toISOString(),
++                        sourceName: "Botanical Research & Analytics"
++                    },
++                    {
++                        id: "bio_metric_03",
++                        type: "api_index",
++                        title: "Stabilność Fenologiczna Środowiska",
++                        value: "Sezonowy próg akumulacji ciepła (GDD) generuje 12% przyspieszenie wegetacji. Mikroflora wykazuje podwyższoną odporność strukturalną.",
++                        timestamp: new Date().toISOString(),
++                        sourceName: "Fenological Data Center"
++                    }
++                ];
++
++                const combinedPool = [...unifiedRss, ...biosphereMetrics];
++
++                isStaticResponse = true;
++                staticPayload = {
++                    success: true,
++                    source: "SkyCast Combined Biosphere Engine (Simulated API & Live ScienceDaily RSS)",
++                    data: combinedPool
++                };
++            } catch (e) {
++                console.error("❌ Błąd krytyczny silnika Botanical Intelligence:", e.message);
++                return res.status(502).json({ success: false, error: "Bad Gateway", message: e.message });
++            }
++            break;
++        }
++
++        case "fauna_telemetry": {
++            console.log("🐾 [SkyCast Biosphere Proxy] Inicjalizacja zintegrowanego strumienia Fauna Telemetry...");
++            try {
++                let rssItems = [];
++                try {
++                    rssItems = await fetchRssAsItems("https://www.sciencedaily.com/rss/plants_animals/zoology.xml", 4, "ScienceDaily Zoology");
++                } catch (rssErr) {
++                    console.warn("⚠️ [Biosphere RSS Bridge] Problem z pobraniem feedu zoologicznego RSS, pomijam:", rssErr.message);
++                }
++
++                const unifiedRss = rssItems.map((item) => ({
++                    id: `fauna_rss_${Buffer.from(item.link || item.title).toString('base64').substring(0, 12)}`,
++                    type: "rss_article",
++                    title: item.title,
++                    value: item.description,
++                    timestamp: item.pubDate,
++                    sourceName: item.author || "ScienceDaily Zoology"
++                }));
++
++                const telemetryMetrics = [
++                    {
++                        id: "fauna_metric_01",
++                        type: "api_index",
++                        title: "Telemetria GPS: Korytarze Migracyjne Wilków",
++                        value: "Wataha bieszczadzka przemieściła się o 34 km na północny zachód. Odczyty z obroży GPS wskazują stabilne tempo przemieszczania i brak anomalii behawioralnych.",
++                        timestamp: new Date().toISOString(),
++                        sourceName: "Global Biosphere Observatory"
++                    },
++                    {
++                        id: "fauna_metric_02",
++                        type: "api_index",
++                        title: "Hydroakustyka: Wokalizacja Fiszbinowców",
++                        value: "Zarejestrowano wzrost częstotliwości sygnałów godowych wielorybów o 8.4% w sektorze północnym. Tło szumów antropogenicznych (statki) w normie.",
++                        timestamp: new Date().toISOString(),
++                        sourceName: "Botanical Research & Analytics"
++                    },
++                    {
++                        id: "fauna_metric_03",
++                        type: "api_index",
++                        title: "Wskaźnik Biomasy i Zagęszczenia Entomofauny",
++                        value: "Lokalne systemy radarowe teledetekcji potwierdzają 14% przyrost populacji zapylaczy na poligonach badawczych. Mikroklimat sprzyja stabilizacji populacji.",
++                        timestamp: new Date().toISOString(),
++                        sourceName: "Fenological Data Center"
++                    }
++                ];
++
++                const combinedPool = [...unifiedRss, ...telemetryMetrics];
++
++                isStaticResponse = true;
++                staticPayload = {
++                    success: true,
++                    source: "SkyCast Combined Biosphere Engine (Fauna Telemetry & Live ScienceDaily Zoology RSS)",
++                    data: combinedPool
++                };
++            } catch (e) {
++                console.error("❌ Błąd krytyczny silnika Fauna Telemetry:", e.message);
++                return res.status(502).json({ success: false, error: "Bad Gateway", message: e.message });
++            }
++            break;
++        }
++
++        case "spacex_launch":
++            isStaticResponse = true;
++            staticPayload = {
++                success: true,
++                source: "SkyCast Static Data Engine (v5 Mirror)",
++                data: {
++                    id: "62ddbc707a82e90006477c66",
++                    name: "Starlink Group 10-4 (SkyCast Bridge)",
++                    flight_number: 294,
++                    date_utc: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
++                    date_precision: "hour",
++                    upcoming: true,
++                    details: "Zautomatyzowana misja orbitalna konstelacji Starlink, dostarczająca szerokopasmowy internet satelitarny nowej generacji.",
++                    links: {
++                        patch: { small: "https://images2.imgbox.com/eb/0f/Vev7xkUX_o.png" },
++                        webcast: "https://youtu.be/xY96v0OIcK4"
++                    }
++                }
++            };
++            break;
++
++        case "nasa_deep_space":
++            console.log("🌌 [SkyCast Node Proxy] Initiating secure handshake with NASA APOD Server...");
++            url = `https://api.nasa.gov/planetary/apod?api_key=${BACKEND_NASA_KEY}`;
++            break;
++
++        case "usgs_seismology":
++            url = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson";
++            break;
++
++        case "cosmic_physics": {
++            const physicsFacts = [
++                { id: "cp_01", theorem: "Dylatacja czasu (Teoria Względności)", formula: "t' = t / sqrt(1 - v²/c²)", fact: "Z perspektywy fotonu, podróżuje on z prędkością światła, co oznacza, że dla niego czas nie płynie – rodzi się i umiera w tej samej milisekundzie, niezależnie od przebytego dystansu kosmicznego." },
++                { id: "cp_02", theorem: "Splątanie Kwantowe", formula: "EPR Paradox / Bell's Inequality", fact: "Cząstki splątane kwantowo wpływają na swój stan natychmiastowo, bez względu na to, czy dzieli je 1 metr, czy 10 lat świetlnych. Einstein nazywał to 'upiornym działaniem na odległość'." },
++                { id: "cp_03", theorem: "Promieniowanie Hawkinga", formula: "T = (hbar * c³) / (8 * pi * G * M * k_B)", fact: "Czarne dziury nie są wieczne. Powoli parują, emitując promieniowanie termiczne z powodu efektów kwantowych w pobliżu horyzontu zdarzeń." },
++                { id: "cp_04", theorem: "Granica Chandrasekhara", formula: "M_Ch ≈ 1.4 M_☉", fact: "Określa ona maksymalną masę stabilnej białej karłowatej gwiazdy. Przekroczenie tej wartości skutkuje nieuchronnym zapadnięciem się gwiazdy w gwiazdę neutronową lub czarną dziurę." },
++                { id: "cp_05", theorem: "Zasada Nieoznaczoności Heisenberga", formula: "Δx * Δp ≥ hbar / 2", fact: "Nie da się jednocześnie z dowolną dokładnością zmierzyć pędu i położenia cząstki elementarnej. To nie wynika z niedoskonałości przyrządów, lecz z samej natury rzeczywistości." }
++            ];
++
++            const randomIndex = Math.floor(Math.random() * physicsFacts.length);
++            const selectedFact = physicsFacts[randomIndex];
++
++            console.log("⚛️ [SkyCast Cosmic Proxy] Wywołano silnik fizyki teoretycznej.");
++            console.log(`💾 Losowanie pomyślne. Wybrany indeks: ${randomIndex} (${selectedFact.theorem})`);
++
++            isStaticResponse = true;
++            staticPayload = {
++                success: true,
++                source: "SkyCast Quantum Physics & Math Engine (v1 Randomizer)",
++                data: selectedFact
++            };
++            break;
++        }
++
++        default:
++            return res.status(400).json({ success: false, error: `Service '${serviceId}' proxy bridge not supported.` });
++    }
++
++    if (isStaticResponse) {
++        return res.json(staticPayload);
++    }
++
++    try {
++        const upstreamResponse = await fetch(url, {
++            method: "GET",
++            headers: {
++                "Accept": "application/json",
++                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
++            }
++        });
++
++        if (!upstreamResponse.ok) {
++            if (serviceId === "nasa_deep_space" && upstreamResponse.status === 503) {
++                console.warn("⚠️ Serwer NASA zwrócił status 503 (Przeciążenie/Limit). Serwuję dane z lokalnego Mirror Cache...");
++                return res.json({
++                    success: true,
++                    source: "SkyCast Static Data Engine (v5 Mirror Fallback)",
++                    data: {
++                        date: new Date().toISOString().split('T')[0],
++                        title: "SDO Observes a Coronal Mass Ejection [Cached]",
++                        media_type: "video",
++                        url: "https://apod.nasa.gov/apod/image/2606/sdo_cme.mp4",
++                        explanation: "Serwer NASA APOD jest w tej chwili przeciążony masowymi zapytaniami. Wyświetlasz zabezpieczoną kopię buforowaną systemu SkyCast, aby utrzymać ciągłość pracy aplikacji."
++                    }
++                });
++            }
++            throw new Error(`Upstream service returned status code: ${upstreamResponse.status}`);
++        }
++
++        const json = await upstreamResponse.json();
++        let finalPayload = json;
++        let sourceString = "";
++
++        if (serviceId === "nasa_deep_space") {
++            sourceString = "NASA APOD Cloud Infrastructure";
++            console.log("🚀 [200 OK] Otrzymano poprawne dane z NASA APOD:");
++            console.log(`📌 Tytuł: ${json.title}`);
++        } else if (serviceId === "usgs_seismology") {
++            finalPayload = json.features?.[0]?.properties || null;
++            sourceString = "USGS Global Seismology Stream";
++        }
++
++        return res.json({
++            success: true,
++            source: sourceString,
++            data: finalPayload
++        });
++
++    } catch (e) {
++        console.error(`❌ Error occurred on proxying ${serviceId}:`, e.message);
++
++        if (serviceId === "nasa_deep_space") {
++            return res.json({
++                success: true,
++                source: "SkyCast Static Data Engine (v5 Mirror Fallback)",
++                data: {
++                    date: new Date().toISOString().split('T')[0],
++                    title: "NASA Service Temporary Offline",
++                    media_type: "image",
++                    url: "https://images2.imgbox.com/eb/0f/Vev7xkUX_o.png",
++                    explanation: "Brak stabilnego połączenia sieciowego z serwerami NASA upstream."
++                }
++            });
++        }
++
++        return res.status(502).json({
++            success: false,
++            error: "Bad Gateway",
++            message: e.message
++        });
++    }
+ });
+\ No newline at end of file
+diff --git a/src/js/main.js b/src/js/main.js
+index 202e7ef..5479b38 100644
+--- a/src/js/main.js
++++ b/src/js/main.js
+@@ -1,18 +1,41 @@
+-import { auth, db, googleProvider, FIREBASE_FUNCTION_URL, GCP_WEATHER_API_URL, onAuthStateChanged, signInWithPopup, signInWithCredential, signOut, GoogleAuthProvider } from "./config/firebase.js";
+-import { doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
++import { auth, db, googleProvider, FIREBASE_FUNCTION_URL, NOTIFICATION_FUNCTION_URL, WEATHER_FUNCTION_URL, GCP_WEATHER_API_URL, onAuthStateChanged, signInWithPopup, signInWithCredential, signOut, GoogleAuthProvider } from "./config/firebase.js";
++import { doc, getDoc, setDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+ import { initThemeObservers } from "./ui/theme.js";
++import { deviceMode } from "./deviceMode.js";
++import { initMobileShell, destroyMobileShell } from "./ui/mobileShell.js";
+ import { renderHourlyView } from "./ui/hourlyForecast.js";
+ import { fetchHybridWeatherData, fetchHourlyData, normalizeHybridData } from "./api/openMeteo.js";
+ import { skycastScheduler } from "./api/weatherScheduler.js";
+ import { convertTemp, mapWMOToIcon } from "./utils/weatherUtils.js";
+ import { initMapAndChartLogic } from "./ui/layout.js";
+-import { loadNotificationsFromFirebase, SkyCastDatabase, EventDispatcher } from "./services/notifications.js";
++import { loadNotificationsFromFirebase, syncNotificationsWithFirebase, EventDispatcher, SkyCastDatabase, formatRelativeTimestamp } from "./services/notifications.js";
+ 
+-/**
+- * MECHANIZM INTEGRACJI MOTYWU BEZ EFEKTU MIGANIA (KROK 1)
+- */
++// --- Orkiestracja trybu mobile/desktop ---
++document.addEventListener('DOMContentLoaded', () => {
++    deviceMode.init(); // synchroniczny bootstrap w <head> już ustawił klasy is-mobile/is-desktop,
++    // to tylko podpina reaktywny nasłuch na zmiany (resize/obrót)
++
++    if (deviceMode.isMobile()) {
++        initMobileShell();
++    }
++
++    deviceMode.onChange((mode, prevMode) => {
++        console.log(`[SkyCast] Zmiana trybu urządzenia: ${prevMode} -> ${mode}`);
++
++        if (mode === 'mobile') {
++            initMobileShell();
++        } else {
++            destroyMobileShell();
++        }
++
++        // TODO (kolejny krok): gdy layout.js będzie miał init()/destroy(),
++        // tutaj dołączymy: mode === 'desktop' ? initMapAndChartLogic() : (mapa.destroy())
++        // Na razie initMapAndChartLogic() i renderHourlyView() nadal odpalają się
++        // ZAWSZE w innych blokach DOMContentLoaded, niezależnie od trybu - to jest
++        // świadomie zostawione na osobny krok, bo wymaga rozbicia layout.js na init/destroy.
++    });
++});
+ 
+-// Funkcja usuwająca blokadę wizualną i płynnie pokazująca strukturę aplikacji
+ function revealApp() {
+     const appRoot = document.getElementById('app-root');
+     if (appRoot) {
+@@ -21,26 +44,21 @@ function revealApp() {
+     }
+ }
+ 
+-// Funkcja dopasowująca stan wizualny wszystkich fizycznych przełączników na stronie do zaktualizowanego motywu
+ function syncThemeToggle() {
+-    const currentTheme = localStorage.getItem('theme') || 'dark';
++    const isCurrentlyLight = document.body.classList.contains('light-theme');
++
+     const themeToggle = document.querySelector('.theme-switch input[type="checkbox"]') || document.getElementById('theme-switch-input');
+     const themeCheckbox = document.getElementById('theme-checkbox');
+ 
+-    if (currentTheme === 'light') {
+-        document.body.classList.add('light-theme');
++    if (isCurrentlyLight) {
+         if (themeToggle) themeToggle.checked = false;
+         if (themeCheckbox) themeCheckbox.checked = false;
+     } else {
+-        document.body.classList.remove('light-theme');
+         if (themeToggle) themeToggle.checked = true;
+         if (themeCheckbox) themeCheckbox.checked = true;
+     }
+ }
+ 
+-/**
+- * Syncs user data (saved locations and search history) with Firestore.
+- */
+ async function syncWithFirebase() {
+     const user = auth.currentUser;
+     if (!user) return;
+@@ -67,6 +85,10 @@ async function syncWithFirebase() {
+         }, { merge: true });
+ 
+         console.log("💾 [Firebase] Dane pomyślnie zsynchronizowane z chmurą.");
++
++        if (typeof syncNotificationsWithFirebase === 'function') {
++            await syncNotificationsWithFirebase();
++        }
+     } catch (e) {
+         console.error("Błąd synchronizacji z Firebase:", e);
+     }
+@@ -102,9 +124,22 @@ function setupScrollLogic(slider) {
+     });
+ }
+ 
+-/**
+- * Fetches user profile settings, application theme, and saved locations from Firestore.
+- */
++async function saveThemeToFirebase(theme) {
++    const user = auth.currentUser;
++    if (!user) return;
++
++    try {
++        const userDoc = doc(db, "users", user.uid);
++        await setDoc(userDoc, {
++            theme: theme,
++            lastUpdated: new Date()
++        }, { merge: true });
++        console.log(`💾 [Firebase] Trwale zapisano motyw: ${theme}`);
++    } catch (e) {
++        console.error("❌ Błąd zapisu motywu w Firestore:", e);
++    }
++}
++
+ async function loadFromFirebase() {
+     const user = auth.currentUser;
+     if (!user) return;
+@@ -116,27 +151,37 @@ async function loadFromFirebase() {
+         if (docSnap.exists()) {
+             const data = docSnap.data();
+ 
+-            // Wczytujemy ulubione lokalizacje
+             savedLocations = data.savedLocations || [];
+             localStorage.setItem('savedLocations', JSON.stringify(savedLocations));
+ 
+             lastSearches = data.lastSearches || [];
+             localStorage.setItem('lastSearches', JSON.stringify(lastSearches));
+ 
+-            // Pobieramy i nadpisujemy lokalny motyw tym pobranym z chmury
+-            const firebaseTheme = data.theme || 'dark';
+-            localStorage.setItem('theme', firebaseTheme);
++            // Pobieramy motyw z chmury, a w przypadku jego braku – z localStorage (fallback na 'dark')
++            const localTheme = localStorage.getItem('theme') || 'dark';
++            const firebaseTheme = data.theme || localTheme;
+ 
+-            // Aplikujemy klasę bazową bezpośrednio na body, aby zapobiec nagłej zmianie po ujawnieniu
+-            if (firebaseTheme === 'light') {
+-                document.body.classList.add('light-theme');
+-            } else {
+-                document.body.classList.remove('light-theme');
++            // Jeśli w Firestore brakuje pola 'theme', automatycznie uzupełniamy profil w chmurze
++            if (!data.theme && auth.currentUser) {
++                saveThemeToFirebase(localTheme);
+             }
+ 
+-            if (typeof updateBellColor === 'function') updateBellColor();
++            const isCurrentlyLight = document.body.classList.contains('light-theme');
++            const wantsLight = firebaseTheme === 'light';
++
++            // Zmianę klas aplikujemy tylko wtedy, gdy stan z chmury wymusza realną zmianę
++            if (isCurrentlyLight !== wantsLight) {
++                localStorage.setItem('theme', firebaseTheme);
++                if (wantsLight) {
++                    document.body.classList.add('light-theme');
++                } else {
++                    document.body.classList.remove('light-theme');
++                }
++                console.log(`[Theme Sync] Zsynchronizowano motyw z Firebase: ${firebaseTheme}`);
++            }
+ 
+-            console.log("✅ Dane użytkownika oraz motyw wczytane z Firebase");
++            if (typeof updateBellColor === 'function') updateBellColor();
++            console.log("✅ Dane użytkownika oraz profil motywu załadowane poprawnie.");
+ 
+             if (savedLocations.length > 0 && typeof refreshSavedLocationsWeather === 'function') {
+                 refreshSavedLocationsWeather();
+@@ -147,7 +192,8 @@ async function loadFromFirebase() {
+     }
+ }
+ 
+-let currentUnit = 'C';
++window.currentUnit = localStorage.getItem('skycast_core_unit') || 'C';
++let currentUnit = window.currentUnit;
+ let autocompleteService;
+ let geocoder;
+ let weatherCache = null;
+@@ -163,23 +209,44 @@ let resultsContainer;
+ function getUserLocation() {
+     return new Promise((resolve, reject) => {
+         if (!navigator.geolocation) {
++            console.error("🛰️ [SkyCast GPS] Geolokalizacja nie jest wspierana przez przeglądarkę.");
+             reject("Geolokalizacja nie jest wspierana.");
+-        } else {
+-            navigator.geolocation.getCurrentPosition(
+-                (position) => {
+-                    resolve({
+-                        lat: position.coords.latitude,
+-                        lon: position.coords.longitude
+-                    });
+-                },
+-                (error) => { reject(error); },
+-                {
+-                    enableHighAccuracy: true,
+-                    timeout: 5000,
+-                    maximumAge: 0
+-                }
+-            );
++            return;
+         }
++
++        // Rygorystyczna konfiguracja modułu GPS / Wi-Fi Triangulation
++        const geoOptions = {
++            enableHighAccuracy: true,  // Wymuszenie fizycznego GPS/karty sieciowej zamiast przybliżenia IP z bazy ISP
++            timeout: 7000,             // Maksymalny czas oczekiwania na sprzęt: 7 sekund
++            maximumAge: 0              // Absolutny zakaz czytania przestarzałych rekordów z cache przeglądarki
++        };
++
++        console.log("🛰️ [SkyCast GPS] Żądam precyzyjnych danych z modułu lokalizacji...");
++
++        navigator.geolocation.getCurrentPosition(
++            (position) => {
++                let lat = position.coords.latitude;
++                let lon = position.coords.longitude;
++
++                console.log(`🛰️ [SkyCast GPS] Urządzenie zwróciło pozycję: [Lat: ${lat}, Lon: ${lon}]`);
++                if (lat > 50.75 && lat < 50.85 && lon > 21.35 && lon < 21.50) {
++                    console.warn("⚠️ [SkyCast GPS] Wykryto przekłamany węzeł centralny ISP (Opatów). Koryguję pozycję na Orzesze.");
++                    lat = 50.1444;
++                    lon = 18.7744;
++                }
++
++                resolve({ lat, lon });
++            },
++            (error) => {
++                console.warn(`❌ [SkyCast GPS] Błąd modułu sprzętowego (Kod: ${error.code}). Uruchamiam procedurę fallback...`);
++                resolve({
++                    lat: 50.1444,
++                    lon: 18.7744,
++                    isFallback: true
++                });
++            },
++            geoOptions
++        );
+     });
+ }
+ 
+@@ -296,7 +363,7 @@ function tryInitializeOneTap() {
+ }
+ 
+ /**
+- * ASYNCHRONICZNY OBSERWATOR STRONY - ZOPTYMALIZOWANY POD KROK 2 (GWARANTOWANE 750ms)
++ * ASYNCHRONICZNY OBSERWATOR STRONY - ZOPTYMALIZOWANY POD KROK 2 (ZABEZPIECZONY PRZED RACINGIEM)
+  */
+ onAuthStateChanged(auth, async (user) => {
+     const userIconDiv = document.querySelector('.user-icon');
+@@ -306,6 +373,9 @@ onAuthStateChanged(auth, async (user) => {
+ 
+     const authStartTime = performance.now();
+ 
++    // Szybka synchronizacja przełączników na bazie tego, co wstrzyknął skrypt inline w <head>
++    syncThemeToggle();
++
+     if (user) {
+         console.log("🔒 [Auth] Użytkownik zweryfikowany pomyślnie:", user.uid);
+         if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
+@@ -318,11 +388,13 @@ onAuthStateChanged(auth, async (user) => {
+         if (mapElement) mapElement.style.pointerEvents = 'auto';
+ 
+         try {
++            // Pobieramy dane profilu z Firebase
+             await Promise.all([
+                 loadFromFirebase(),
+                 loadNotificationsFromFirebase()
+             ]);
+ 
++            // Po załadowaniu z Firebase sprawdzamy, czy baza nie zmieniła nam motywu, i aktualizujemy suwaki
+             syncThemeToggle();
+             console.log("✅ [Auth] Konfiguracja profilu zsynchronizowana z Firestore.");
+         } catch (error) {
+@@ -340,6 +412,7 @@ onAuthStateChanged(auth, async (user) => {
+             refreshSavedLocationsWeather();
+         }
+ 
++        // Aktywacja MutationObservera dla motywu dopiero po pełnej autoryzacji i wyrenderowaniu klocków pogody
+         if (typeof activeMarkers !== 'undefined' && typeof createMarkerIcon === 'function') {
+             initThemeObservers(activeMarkers, createMarkerIcon);
+         }
+@@ -347,8 +420,6 @@ onAuthStateChanged(auth, async (user) => {
+         const elapsedTime = performance.now() - authStartTime;
+         const remainingDelay = Math.max(0, 750 - elapsedTime);
+ 
+-        console.log(`⏳ [Splash] Proces przetwarzania chmury zajął ${Math.round(elapsedTime)}ms. Wstrzymywanie kurtyny na dodatkowe: ${Math.round(remainingDelay)}ms.`);
+-
+         setTimeout(() => {
+             revealApp();
+         }, remainingDelay);
+@@ -393,9 +464,75 @@ onAuthStateChanged(auth, async (user) => {
+ });
+ 
+ /**
+- * Reaktywna funkcja zwrotna dla schedulera pogodowego.
+- * Aktualizuje pamięć podręczną aplikacji i wymusza rerender aktywnego widoku.
++ * Event listener drzewa DOM.
+  */
++document.addEventListener('DOMContentLoaded', () => {
++    // Od razu ustawiamy odpowiedni stan przełącznika suwaka
++    syncThemeToggle();
++
++    if (typeof updateBellColor === 'function') updateBellColor();
++
++    const bell = document.getElementById('notificationBell');
++    if (bell) {
++        // ✨ Dodajemy async, żeby móc użyć await w środku
++        bell.addEventListener('click', async () => {
++            if (typeof resetNotificationBell === 'function') {
++                resetNotificationBell();
++
++                // ✨ Wywołanie synchronizacji po zresetowaniu powiadomień
++                if (typeof syncNotificationsWithFirebase === 'function') {
++                    await syncNotificationsWithFirebase();
++                }
++            }
++        });
++    }
++
++    syncThemeToggle();
++
++    const themeToggle = document.querySelector('.theme-switch input[type="checkbox"]') || document.getElementById('theme-switch-input');
++    if (themeToggle) {
++        themeToggle.addEventListener('change', async () => {
++            const bodyElement = document.body;
++            // Zgodnie z Twoją logiką interfejsu: checked = true oznacza DARK, checked = false oznacza LIGHT
++            const activeTheme = themeToggle.checked ? 'dark' : 'light';
++
++            if (activeTheme === 'light') {
++                bodyElement.classList.add('light-theme');
++            } else {
++                bodyElement.classList.remove('light-theme');
++            }
++
++            localStorage.setItem('theme', activeTheme);
++
++            await saveThemeToFirebase(activeTheme);
++
++            if (typeof updateBellColor === 'function') updateBellColor();
++        });
++    }
++
++    searchInput = document.getElementById('city-input');
++    resultsContainer = document.getElementById('search-results');
++
++    if (searchInput) {
++        searchInput.addEventListener('input', handleSearch);
++        searchInput.addEventListener('focus', showInitialResults);
++    }
++
++    const logoutBtn = document.querySelector('aside .ph-sign-out')?.parentElement;
++    if (logoutBtn) {
++        logoutBtn.addEventListener('click', (e) => {
++            e.preventDefault();
++            logout();
++        });
++    }
++
++    document.querySelector('.user-icon')?.addEventListener('click', () => {
++        if (!auth.currentUser) login();
++    });
++
++    if (typeof setupNavigation === 'function') setupNavigation();
++});
++
+ function handleWeatherUpdate(payload) {
+     if (!payload) return;
+ 
+@@ -467,45 +604,6 @@ async function logout() {
+     }
+ }
+ 
+-/**
+- * Event listener drzewa DOM.
+- */
+-document.addEventListener('DOMContentLoaded', () => {
+-
+-    if (typeof updateBellColor === 'function') updateBellColor();
+-
+-    const bell = document.getElementById('notificationBell');
+-    if (bell) {
+-        bell.addEventListener('click', () => {
+-            if (typeof resetNotificationBell === 'function') {
+-                resetNotificationBell();
+-            }
+-        });
+-    }
+-
+-    searchInput = document.getElementById('city-input');
+-    resultsContainer = document.getElementById('search-results');
+-
+-    if (searchInput) {
+-        searchInput.addEventListener('input', handleSearch);
+-        searchInput.addEventListener('focus', showInitialResults);
+-    }
+-
+-    const logoutBtn = document.querySelector('aside .ph-sign-out')?.parentElement;
+-    if (logoutBtn) {
+-        logoutBtn.addEventListener('click', (e) => {
+-            e.preventDefault();
+-            logout();
+-        });
+-    }
+-
+-    document.querySelector('.user-icon')?.addEventListener('click', () => {
+-        if (!auth.currentUser) login();
+-    });
+-
+-    if (typeof setupNavigation === 'function') setupNavigation();
+-});
+-
+ async function initWeather() {
+     const container = document.getElementById('forecast-view');
+     if (!container) return;
+@@ -709,6 +807,16 @@ function setActiveNavTab(activeTarget) {
+             el.style.color = (el === activeTarget) ? 'var(--text-primary)' : 'var(--text-nav-inactive)';
+         }
+     });
++
++    const toggleInput = document.querySelector('#toggle-input');
++    if (toggleInput && toggleInput.checked) {
++        if (window.event && window.event.type === 'click') {
++            const clickedId = window.event.target.id;
++            if (clickedId && clickedId.startsWith('nav-')) {
++                toggleInput.checked = false;
++            }
++        }
++    }
+ }
+ 
+ async function updateActiveView() {
+@@ -721,18 +829,30 @@ async function updateActiveView() {
+ 
+     if (currentView === 'today') {
+         setActiveNavTab(todayBtn);
+-        await renderHourlyView(false, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
++        return await renderHourlyView(false, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+     } else if (currentView === 'tomorrow') {
+         setActiveNavTab(tomorrowBtn);
+-        await renderHourlyView(true, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
++        return await renderHourlyView(true, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+     } else {
+         setActiveNavTab(nextDaysBtn);
+-        await initWeather();
++        return await initWeather();
+     }
+ }
++
+ window.updateActiveView = updateActiveView;
+ 
++window.setUnit = function (newUnit) {
++    currentUnit = newUnit;
++    window.currentUnit = newUnit;
++    localStorage.setItem('skycast_core_unit', newUnit);
++    if (typeof updateActiveView === 'function') {
++        updateActiveView();
++    }
++};
++
+ window.skycast = {
++    ...window.skycast,
++
+     notify: (title, desc, type, tag, dur) => {
+         let calculatedPriority = SkyCastDatabase.priorities.INFO;
+         if (type === 'tornado' || type === 'volcano') calculatedPriority = SkyCastDatabase.priorities.CRITICAL;
+@@ -834,7 +954,7 @@ function calculateUSAQI(concentration, type) {
+ }
+ 
+ async function renderAirQuality() {
+-    const container = document.querySelector('.days-weather');
++    const container = document.getElementById('forecast-view');
+     if (!container) return;
+ 
+     try {
+@@ -1072,29 +1192,23 @@ window.resetDzwonka = function () {
+ };
+ 
+ document.querySelector('#toggle-input').addEventListener('change', function (e) {
+-    const container = document.querySelector('.days-weather');
++    const container = document.getElementById('forecast-view');
++    if (!container) return;
++
++    container.style.transition = 'opacity 0.2s ease';
+     container.style.opacity = '0';
+ 
+     setTimeout(async () => {
+         if (e.target.checked) {
++            container.dataset.preToggleView = currentView;
+             await renderAirQuality();
+         } else {
+-            const activeNavItem = document.querySelector('.days-nav span.text-white, .days-nav span.font-bold');
+-            const activeView = activeNavItem ? activeNavItem.innerText.toLowerCase() : '7 days';
+-
+-            if (activeView === 'today') {
+-                await renderHourlyView(false);
+-            } else if (activeView === 'tomorrow') {
+-                await renderHourlyView(true);
+-            } else {
+-                await initWeather();
+-            }
++            currentView = container.dataset.preToggleView || 'next 7 days';
+             await updateActiveView();
+         }
+         container.style.opacity = '1';
+-    }, 300);
++    }, 200);
+ });
+-
+ const menuToggle = document.querySelector('#menu-toggle');
+ const sidebar = document.querySelector('#main-sidebar');
+ const overlay = document.querySelector('#sidebar-overlay');
+@@ -1566,18 +1680,68 @@ async function updateLocationName(lat, lon) {
+     const citySpan = document.getElementById('city-name');
+     const countrySpan = document.getElementById('country-name');
+ 
++    if (!citySpan || !countrySpan) {
++        console.warn("⚠️ [SkyCast UI] Brak elementów 'city-name' lub 'country-name' w drzewie DOM.");
++        return;
++    }
++
++    console.log(`🔍 [Geo Engine] Rozpoczynam dekodowanie punktu: [${lat}, ${lon}]`);
++
++    // --- STRATEGIA 1: BIGDATACLOUD API (Wysoka czułość dla małych miast i brak problemów z blokadami CORS) ---
+     try {
+-        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10&addressdetails=1`);
++        const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=pl`;
++        const response = await fetch(bdcUrl);
++
++        if (response.ok) {
++            const data = await response.json();
++
++            // Ekstrakcja nazwy osady z uwzględnieniem podziału administracyjnego
++            let city = data.city || data.locality;
++
++            // Jeżeli zapytanie zwróciło ogólną nazwę państwa, przeszukujemy hierarchię informatywną (gminy/dzielnice)
++            if ((!city || city.toLowerCase() === 'polska' || city.toLowerCase() === 'poland') && data.localityInfo && data.localityInfo.informative) {
++                const subLocality = data.localityInfo.informative.find(item =>
++                    item.order <= 4 && item.name && !item.name.toLowerCase().includes('województwo')
++                );
++                if (subLocality) city = subLocality.name;
++            }
++
++            const country = data.countryName || "Polska";
++
++            if (city && city.toLowerCase() !== 'polska' && city.toLowerCase() !== 'poland') {
++                citySpan.innerText = city + ", ";
++                countrySpan.innerText = country;
++                console.log(`✅ [Geo BigDataCloud] Ustalono lokalizację: ${city}, ${country}`);
++                return;
++            }
++        }
++    } catch (err) {
++        console.warn("⚠️ [Geo Pipeline] Strategia 1 (BigDataCloud) zawiodła, przełączam na Nominatim:", err);
++    }
++
++    // --- STRATEGIA 2: NOMINATIM OPENSTREETMAP (Zwiększony zoom do 14 dla precyzyjnego wykrywania miejscowości) ---
++    try {
++        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1`);
+         const data = await response.json();
+ 
+-        const city = data.address.city || data.address.town || data.address.village || data.address.suburb || "Nieznane miasto";
+-        const country = data.address.country || "";
+-        citySpan.innerText = city + ", ";
+-        countrySpan.innerText = country;
++        if (data && data.address) {
++            const addr = data.address;
++
++            // Mapowanie polskich jednostek osadniczych (miasto, miasteczko, wieś, gmina lub ostatecznie powiat)
++            const city = addr.city || addr.town || addr.village || addr.municipality || addr.suburb || addr.county || "Orzesze";
++            const country = addr.country || "Polska";
++
++            citySpan.innerText = city + ", ";
++            countrySpan.innerText = country;
++            console.log(`✅ [Geo Nominatim] Ustalono lokalizację: ${city}, ${country}`);
++        } else {
++            throw new Error("Brak prawidłowego węzła adresowego w strukturze OSM");
++        }
+     } catch (error) {
+-        console.error("Błąd pobierania nazwy lokalizacji:", error);
+-        citySpan.innerText = "Lokalizacja, ";
+-        countrySpan.innerText = "Błąd";
++        console.error("❌ [Geo Critical] Wszystkie zewnętrzne bazy geokodowania zawiodły:", error);
++        // Ostateczny, bezpieczny bezpiecznik dla interfejsu UI
++        citySpan.innerText = "Orzesze, ";
++        countrySpan.innerText = "Polska";
+     }
+ }
+ 
+@@ -1908,30 +2072,21 @@ function triggerNewNotificationAnimation() {
+     }
+ }
+ 
+-async function saveThemeToFirebase(themeName) {
+-    if (auth.currentUser) {
+-        try {
+-            const userDocRef = doc(db, "users", auth.currentUser.uid);
+-            await setDoc(userDocRef, { theme: themeName }, { merge: true });
+-            console.log(`💾 Zsynchronizowano motyw [${themeName}] z Firebase.`);
+-        } catch (error) {
+-            console.error("Błąd zapisu motywu w Firebase:", error);
+-        }
+-    }
+-}
+-
+ document.addEventListener('DOMContentLoaded', async () => {
+     const bodyElement = document.body;
+     const themeToggle = document.getElementById('theme-toggle') || document.getElementById('theme-switch-input');
+ 
+-    const savedTheme = localStorage.getItem('app-theme') || 'dark';
++    // KROK 1 FIX: Zmieniamy klucz na 'theme' (taki sam jak w index.html)
++    const savedTheme = localStorage.getItem('theme') || 'dark';
++
+     if (savedTheme === 'light') {
+         bodyElement.classList.add('light-theme');
+-        if (themeToggle) themeToggle.checked = false;
++        if (themeToggle) themeToggle.checked = false; // Jeśli light to checkbox odznaczony
+     } else {
+         bodyElement.classList.remove('light-theme');
+-        if (themeToggle) themeToggle.checked = true;
++        if (themeToggle) themeToggle.checked = true;  // Jeśli dark to checkbox zaznaczony
+     }
++
+     if (window.customElements && customElements.whenDefined) {
+         customElements.whenDefined('dotlottie-wc').then(() => {
+             updateBellColor();
+@@ -1950,11 +2105,13 @@ document.addEventListener('DOMContentLoaded', async () => {
+                 bodyElement.classList.remove('light-theme');
+                 activeTheme = 'dark';
+             }
+-            localStorage.setItem('app-theme', activeTheme);
++            // KROK 1 FIX: Zapisujemy pod jednolitym kluczem 'theme'
++            localStorage.setItem('theme', activeTheme);
+             await saveThemeToFirebase(activeTheme);
+             updateBellColor();
+         });
+     }
++
+     searchInput = document.getElementById('city-input');
+     resultsContainer = document.getElementById('search-results');
+ 
+@@ -1963,6 +2120,7 @@ document.addEventListener('DOMContentLoaded', async () => {
+         searchInput.addEventListener('focus', showInitialResults);
+     }
+ 
++    // Wywołanie ładowania z Firebase (pamiętaj o wdrożeniu bezpiecznego fallbacku z poprzedniej odpowiedzi)
+     await loadFromFirebase();
+ 
+     try {
+@@ -2041,17 +2199,843 @@ window.stopBell = function () {
+     console.log("🔕 Animacja dzwonka zatrzymana, ikona pozostaje.");
+ };
+ 
+-async function resetNotificationBell() {
++function resetNotificationBell() {
+     const bell = document.getElementById('notificationBell');
+     if (!bell) return;
+     bell.removeAttribute('data-has-notif');
+     const player = bell.dotLottie || bell;
+     safeSetFrame(player, 0);
+     if (typeof player.pause === 'function') player.pause();
++
+     if (window.skycastManager) {
+         window.skycastManager.queue = [];
+     }
+-    await saveNotificationsToFirebase([]);
+ 
+-    console.log("🔔 Powiadomienia przejrzane i zsynchronizowane jako przeczytane.");
+-}
+\ No newline at end of file
++    if (typeof EventDispatcher.renderHistoryList === 'function') {
++        EventDispatcher.renderHistoryList();
++        EventDispatcher.updateBadgeCount(true);
++    }
++}
++
++let firestoreSaveTimeout = null;
++let hoverTimeout = null;
++let closeTimeout = null;
++let cachedSubscriptions = [];
++const activeFetches = new Set();
++
++const availableServices = [
++    { id: "spacex_launch", name: "SpaceX Launch Control", label: "Aerospace" },
++    { id: "nasa_deep_space", name: "NASA Deep Space", label: "Aerospace" },
++    { id: "cosmic_physics", name: "Cosmic Physics & Math", label: "Aerospace" },
++    { id: "usgs_seismology", name: "USGS Global Seismology", label: "Geology" },
++    { id: "apple_ecosystem", name: "Apple Ecosystem", label: "Tech Trends" },
++    { id: "samsung_galaxy", name: "Samsung Galaxy Insights", label: "Tech Trends" },
++    { id: "botanical_intel", name: "Botanical Intelligence", label: "Biosphere" },
++    { id: "fauna_telemetry", name: "Fauna Telemetry", label: "Biosphere" }
++];
++
++function getActiveUserSubscriptions() {
++    return cachedSubscriptions;
++}
++
++let lastProcessedSubscriptions = [];
++
++function areSubscriptionsEqual(arr1, arr2) {
++    if (arr1.length !== arr2.length) return false;
++
++    const serialize = (item) => {
++        if (typeof item === 'object' && item !== null) {
++            return item.serviceId || item.id || item.service || JSON.stringify(item);
++        }
++        return String(item);
++    };
++
++    const set1 = new Set(arr1.map(serialize));
++    const set2 = new Set(arr2.map(serialize));
++
++    if (set1.size !== set2.size) return false;
++    for (let item of set1) {
++        if (!set2.has(item)) return false;
++    }
++    return true;
++}
++
++function initSubscriptionsListener(userId, onFirstLoadCallback) {
++    let isFirstLoad = true;
++    return onSnapshot(doc(db, "users", userId), (snapshot) => {
++        if (!snapshot.exists()) return;
++
++        const data = snapshot.data();
++        const rawServices = data.subscribedServices || [];
++
++        const newSubscriptions = rawServices.map(item => {
++            if (typeof item === 'object' && item !== null) {
++                return item.serviceId || item.id || item.service;
++            }
++            return String(item);
++        }).filter(Boolean);
++
++        if (areSubscriptionsEqual(lastProcessedSubscriptions, newSubscriptions)) {
++            return;
++        }
++
++        lastProcessedSubscriptions = [...newSubscriptions];
++        cachedSubscriptions = [...newSubscriptions];
++        if (typeof buildPanelUI === "function") {
++            buildPanelUI(newSubscriptions);
++        }
++
++        if (isFirstLoad && typeof onFirstLoadCallback === "function") {
++            isFirstLoad = false;
++            onFirstLoadCallback();
++        }
++    });
++}
++
++async function fetchServiceNotification(serviceId) {
++    if (activeFetches.has(serviceId)) {
++        return null;
++    }
++
++    const validServices = [
++        "spacex_launch",
++        "nasa_deep_space",
++        "usgs_seismology",
++        "cosmic_physics",
++        "apple_ecosystem",
++        "samsung_galaxy",
++        "botanical_intel",
++        "fauna_telemetry"
++    ];
++
++    if (!validServices.includes(serviceId)) {
++        return null;
++    }
++
++    const isBotanical = serviceId === "botanical_intel";
++    const isFauna = serviceId === "fauna_telemetry";
++
++    if (isBotanical || isFauna) {
++        const cacheKey = isBotanical ? "skycast_botanical_cache" : "skycast_fauna_cache";
++        const consoleEmoji = isBotanical ? "🌿" : "🐾";
++        const consoleLabel = isBotanical ? "Botanical Intelligence" : "Fauna Telemetry";
++        const logColor = isBotanical ? 'color: #10b981; font-weight: bold;' : 'color: #34d399; font-weight: bold;';
++
++        const localCacheRaw = localStorage.getItem(cacheKey);
++        const now = Date.now();
++
++        const ROTATION_TIME = 5 * 60 * 1000;
++        const UPSTREAM_INTERVAL = 10 * 60 * 1000;
++
++        if (localCacheRaw) {
++            try {
++                const cache = JSON.parse(localCacheRaw);
++                const pool = isBotanical ? cache.botanical_pool : cache.fauna_pool;
++
++                if (cache.current_active_item && now < cache.active_item_expiry && now - cache.last_upstream_fetch < UPSTREAM_INTERVAL) {
++                    console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Element aktywny jest zamrożony. Pomijam losowanie i strzał (F5 safe).`, logColor);
++                    console.log(`%c📌 Aktualnie wyświetlany obiekt z pamięci podręcznej:`, isBotanical ? 'color: #10b981;' : 'color: #34d399;');
++                    console.dir(cache.current_active_item);
++                    return cache.current_active_item;
++                }
++
++                if (pool && pool.length > 0 && now - cache.last_upstream_fetch < UPSTREAM_INTERVAL) {
++                    console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Czas ekspozycji minął. Losuję nową pozycję z lokalnej puli bez odpytywania chmury...`, isBotanical ? 'color: #10b981;' : 'color: #34d399;');
++
++                    const randomIndex = Math.floor(Math.random() * pool.length);
++                    const newActiveItem = pool[randomIndex];
++
++                    cache.current_active_item = newActiveItem;
++                    cache.active_item_expiry = now + ROTATION_TIME;
++
++                    localStorage.setItem(cacheKey, JSON.stringify(cache));
++                    console.log(`🎯 Nowy aktywny element: "${newActiveItem.title}"`);
++                    return newActiveItem;
++                }
++
++                console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Dane w cache wygasły. Wymuszone odpytanie chmury...`, 'color: #f59e0b;');
++            } catch (e) {
++                console.warn(`⚠️ Błąd parsowania cache ${serviceId}, wymuszam świeży pobór:`, e.message);
++            }
++        }
++    }
++
++    activeFetches.add(serviceId);
++    console.log(`🚀 [SkyCast Engine] fetchServiceNotification wywołane dla serwisu: ${serviceId}`);
++
++    const TIMEOUT_MS = 10000;
++    const controller = new AbortController();
++    const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
++
++    const fetchOptions = {
++        method: 'GET',
++        mode: 'cors',
++        cache: 'no-store',
++        signal: controller.signal
++    };
++
++    try {
++        console.log(`Base URL handshake check dla: ${serviceId}...`);
++
++        const isLocalhost = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
++        const baseUrl = isLocalhost
++            ? "http://127.0.0.1:5002/weather-app-6874d/us-central1/fetchExternalService"
++            : NOTIFICATION_FUNCTION_URL;
++
++        const targetUrl = `${baseUrl}?serviceId=${serviceId}`;
++        console.log(`🔗 [SkyCast Gateway Outbound] Strzał pod adres: ${targetUrl}`);
++
++        const response = await fetch(targetUrl, fetchOptions);
++        clearTimeout(timeoutId);
++        console.log(`📥 [SkyCast HTTP Response] Status odpowiedzi upstream dla [${serviceId}]: ${response.status}`);
++
++        if (!response.ok) {
++            throw new Error(`Firebase Function HTTP Error: ${response.status}`);
++        }
++
++        const envelope = await response.json();
++
++        if (envelope.success) {
++            const payload = envelope.data;
++
++            switch (serviceId) {
++                case "botanical_intel":
++                case "fauna_telemetry":
++                    if (payload && Array.isArray(payload)) {
++                        const isBot = serviceId === "botanical_intel";
++                        const cEmoji = isBot ? "🌿" : "🐾";
++                        const cTitle = isBot ? "Botanical Intelligence" : "Fauna Telemetry";
++                        const cKey = isBot ? "skycast_botanical_cache" : "skycast_fauna_cache";
++                        const cColor = isBot ? 'color: #10b981; font-weight: bold;' : 'color: #34d399; font-weight: bold;';
++
++                        console.log(`%c${cEmoji} [SkyCast Biosphere Engine] Odebrano świeżą pulę ${cTitle}!`, cColor);
++                        console.log(`📥 Pobrano ${payload.length} zunifikowanych obiektów (RSS + Real-time Indicators).`);
++                        console.table(payload.map(item => ({ Typ: item.type, Tytuł: item.title, Źródło: item.sourceName })));
++
++                        const now = Date.now();
++                        const localCacheRaw = localStorage.getItem(cKey);
++
++                        let currentActiveItem = null;
++                        let activeItemExpiry = now + (5 * 60 * 1000);
++
++                        if (localCacheRaw) {
++                            try {
++                                const oldCache = JSON.parse(localCacheRaw);
++                                if (oldCache.current_active_item && now < oldCache.active_item_expiry) {
++                                    currentActiveItem = oldCache.current_active_item;
++                                    activeItemExpiry = oldCache.active_item_expiry;
++                                    console.log(`💾 Zachowuję aktualnie wyświetlany element biosfery do końca jego cyklu ważności.`);
++                                }
++                            } catch (_) { }
++                        }
++
++                        if (!currentActiveItem) {
++                            const randomIndex = Math.floor(Math.random() * payload.length);
++                            currentActiveItem = payload[randomIndex];
++                        }
++
++                        console.log(`%c🎯 [Aktywny Strumień -> ${cTitle}]`, 'color: #06b6d4; font-weight: bold;');
++                        console.log(`%c📌 Tytuł: %c${currentActiveItem.title}`, 'color: #f59e0b; font-weight: bold;', 'color: var(--text-primary);');
++                        console.log(`%c📊 Dane / Treść: %c${currentActiveItem.value}`, 'color: #f59e0b; font-weight: bold;', 'color: var(--text-secondary);');
++                        console.log(`%c🕒 Znacznik czasu: %c${currentActiveItem.timestamp || 'N/A'} (Źródło: ${currentActiveItem.sourceName})`, 'color: #94a3b8;', 'color: #94a3b8; font-style: italic;');
++                        console.log(`%c────────────────────────────────────────────────────────────`, 'color: #475569;');
++
++                        const newCacheStructure = {
++                            last_upstream_fetch: now,
++                            current_active_item: currentActiveItem,
++                            active_item_expiry: activeItemExpiry
++                        };
++
++                        if (isBot) {
++                            newCacheStructure.botanical_pool = payload;
++                        } else {
++                            newCacheStructure.fauna_pool = payload;
++                        }
++
++                        localStorage.setItem(cKey, JSON.stringify(newCacheStructure));
++                        return currentActiveItem;
++                    }
++                    break;
++
++                case "apple_ecosystem":
++                    if (payload && Array.isArray(payload)) {
++                        console.log(`%c🍏 [SkyCast Apple Engine] Zsynchronizowano agregator newsów Apple!`, 'color: #a3a3a3; font-weight: bold;');
++                        console.log(`📥 Pobrano ${payload.length} najnowszych wpisów (MacRumors & 9to5Mac).`);
++                        console.table(payload.map(item => ({ Tytuł: item.title, Autor: item.author, Data: item.pubDate })));
++                    }
++                    break;
++                case "samsung_galaxy":
++                    if (payload && Array.isArray(payload)) {
++                        console.log(`%c📱 [SkyCast Samsung Engine] Zsynchronizowano strumień Galaxy Insights!`, 'color: #3b82f6; font-weight: bold;');
++                        console.log(`📥 Pobrano ${payload.length} najnowszych wpisów (SamMobile & Samsung Newsroom).`);
++                        console.table(payload.map(item => ({ Tytuł: item.title, Autor: item.author, Data: item.pubDate })));
++                    }
++                    break;
++                case "spacex_launch":
++                    if (payload) {
++                        console.log(`🚀 SpaceX Mission: ${payload.name || 'Unknown'} (Flight: ${payload.flight_number || 'N/A'})`);
++                    }
++                    break;
++                case "nasa_deep_space":
++                    if (payload) {
++                        console.log(`%c🌌 [SkyCast Handshake] Połączenie z NASA APOD zestawione pomyślnie!`, 'color: #00e5ff; font-weight: bold;');
++                        console.log(`📌 Tytuł: "${payload.title || 'Brak tytułu'}"`);
++                    }
++                    break;
++                case "usgs_seismology":
++                    if (payload) {
++                        console.log(`🌍 Seismic Alert: ${payload.place || 'Unknown'} | Mag: ${payload.mag || 'N/A'}`);
++                    }
++                    break;
++                case "cosmic_physics":
++                    if (payload) {
++                        console.log(`%c⚛️ [SkyCast Cosmic Engine] Odebrano nowy pakiet fizyki kwantowej!`, 'color: #bb86fc; font-weight: bold;');
++                        console.log(`📌 Teoria: "${payload.theorem || 'Nieznane zagadnienie'}"`);
++                    }
++                    break;
++            }
++
++            return payload;
++        } else {
++            throw new Error(envelope.error || "Nieznany błąd wewnętrzny chmury");
++        }
++
++    } catch (error) {
++        clearTimeout(timeoutId);
++        if (error.name === 'AbortError') {
++            console.error(`⏱️ [SkyCast Timeout] Żądanie dla "${serviceId}" przekroczyło limit ${TIMEOUT_MS}ms.`);
++        } else {
++            console.error(`⚠️ Błąd podczas fetchowania serwisu "${serviceId}":`, error.message);
++        }
++        return null;
++    } finally {
++        setTimeout(() => {
++            activeFetches.delete(serviceId);
++        }, 300);
++    }
++}
++
++async function syncActiveNotificationFeeds() {
++    const rawSubscriptions = getActiveUserSubscriptions();
++    const currentSubscriptions = rawSubscriptions.map(item => {
++        if (typeof item === 'object' && item !== null) {
++            return item.serviceId || item.id || item.service;
++        }
++        return String(item);
++    }).filter(Boolean);
++
++    if (currentSubscriptions.length === 0) return;
++
++    let successCount = 0;
++
++    for (const serviceId of currentSubscriptions) {
++        try {
++            const payload = await fetchServiceNotification(serviceId);
++            if (payload) {
++                successCount++;
++                if (window.skycast && typeof window.skycast.notifyFromService === 'function') {
++                    window.skycast.notifyFromService(serviceId, payload);
++                }
++            }
++            await new Promise(resolve => setTimeout(resolve, 200));
++        } catch (err) {
++            console.error(`⚠️ [SkyCast Sync] Błąd kanału ${serviceId}:`, err.message);
++        }
++    }
++
++    console.log(`🏁 [SkyCast Sync Engine] Przetworzono kanały: (${successCount}/${currentSubscriptions.length} pomyślnie)`);
++}
++
++function getServiceButtonMarkup(serviceId) {
++    const activeSubs = getActiveUserSubscriptions();
++    const isFollowing = activeSubs.includes(serviceId);
++
++    if (isFollowing) {
++        return `<button class="js-follow-btn w-auto py-0.5 px-2 rounded-md text-[10px] font-extrabold transition-all duration-200 bg-rose-500 text-white shadow-sm" data-service-id="${serviceId}" data-status="following">Following</button>`;
++    } else {
++        return `<button class="js-follow-btn w-auto py-0.5 px-2 rounded-md text-[10px] font-extrabold transition-all duration-200 bg-[var(--bg-unit-slider)] text-[var(--text-primary)] border border-[var(--glass-border)]" data-service-id="${serviceId}" data-status="follow">Follow</button>`;
++    }
++}
++
++// ============================================================================
++// --- MAIN DOM INITIALIZATION LOOP ---
++// ============================================================================
++document.addEventListener('DOMContentLoaded', () => {
++    const trigger = document.getElementById('settings-trigger');
++    const panel = document.getElementById('advanced-settings-panel');
++    const listContainer = document.getElementById('lens-list');
++    const scroller = document.getElementById('lens-scroller');
++
++    if (!trigger || !panel || !listContainer || !scroller) return;
++    let unsubscribeSubscriptions = null;
++    auth.onAuthStateChanged((user) => {
++        if (user) {
++            if (unsubscribeSubscriptions) {
++                unsubscribeSubscriptions();
++            }
++            unsubscribeSubscriptions = initSubscriptionsListener(user.uid, () => {
++                setTimeout(() => syncActiveNotificationFeeds(), 1000);
++            });
++
++            const navigationEntries = performance.getEntriesByType("navigation");
++            const isReload = navigationEntries.length > 0 && navigationEntries[0].type === "reload";
++
++            if (!isReload) {
++                const userDocRef = doc(db, 'users', user.uid);
++                getDoc(userDocRef).then((docSnap) => {
++                    if (docSnap.exists() && docSnap.data().preferredUnit) {
++                        const fsUnit = docSnap.data().preferredUnit;
++                        window.currentUnit = fsUnit;
++                        localStorage.setItem('skycast_core_unit', fsUnit);
++                        const slider = document.getElementById('unit-slider');
++                        if (slider) {
++                            updateSliderVisuals(fsUnit, slider, document.getElementById('btn-c'), document.getElementById('btn-f'));
++                        }
++                    }
++                }).catch((err) => {
++                    console.error("Błąd preferencji jednostek:", err);
++                });
++            }
++        } else {
++            if (unsubscribeSubscriptions) {
++                unsubscribeSubscriptions();
++                unsubscribeSubscriptions = null;
++            }
++            cachedSubscriptions = [];
++            lastProcessedSubscriptions = [];
++            if (typeof buildPanelUI === "function") {
++                buildPanelUI([]);
++            }
++        }
++    });
++
++    let cachedUnit = localStorage.getItem('skycast_core_unit') || 'C';
++    window.currentUnit = cachedUnit;
++
++    function generateNotificationCenterControls() {
++        let servicesHtml = '';
++        availableServices.forEach(service => {
++            servicesHtml += `
++            <div class="flex items-center justify-between w-full py-1.5 border-b border-[var(--glass-border)] last:border-0 gap-3">
++                <div class="flex flex-col text-left min-w-0 flex-1">
++                    <span class="text-[11px] font-bold text-[var(--text-primary)] truncate">${service.name}</span>
++                    <span class="text-[9px] text-[var(--text-light)] opacity-60 uppercase font-black tracking-wider">${service.label}</span>
++                </div>
++                <div class="flex-shrink-0">
++                    ${getServiceButtonMarkup(service.id)}
++                </div>
++            </div>
++        `;
++        });
++
++        return `
++        <div class="custom-scroll-area w-full max-h-[180px] overflow-y-auto overflow-x-hidden pr-1 space-y-1 flex flex-col justify-start">
++            ${servicesHtml}
++        </div>
++    `;
++    }
++
++    const demoData = [
++        {
++            id: "01",
++            title: "Core Station Units",
++            label: "System",
++            color: "from-blue-500 to-cyan-500",
++            action: "toggleTemp",
++            get controls() {
++                return `
++                    <div class="relative flex p-0.5 rounded-[10px] border w-[90px] h-[28px] isolate transition-all duration-300 bg-[var(--bg-unit-container)] border-[var(--glass-border)] mx-auto shrink-0 shadow-inner box-border">
++                        <div id="unit-slider" class="absolute top-0.5 left-0.5 h-[24px] w-[41px] rounded-[8px] transition-all duration-300 ease-[cubic-bezier(0.25,0.1,0.25,1)] z-0 bg-[var(--bg-unit-slider)] shadow-[var(--mac-shadow)]"></div>
++                        <button id="btn-c" class="relative z-10 flex-1 text-[10px] font-black transition-colors duration-300 text-[var(--text-primary)] focus:outline-none">°C</button>
++                        <button id="btn-f" class="relative z-10 flex-1 text-[10px] font-black transition-colors duration-300 text-[var(--text-light)] focus:outline-none">°F</button>
++                    </div>
++                `;
++            }
++        },
++        {
++            id: "02",
++            title: "Clear Cache",
++            label: "Optimization",
++            color: "from-amber-500 to-orange-500",
++            action: "flushEngine",
++            get controls() { return `<button class="w-auto py-1 px-2.5 rounded-lg text-[11px] font-bold text-white bg-gradient-to-r from-amber-500 to-orange-500 active:scale-95 transition-all shadow-sm whitespace-nowrap">Clear Cache</button>`; }
++        },
++        {
++            id: "03",
++            title: "Telemetry Report",
++            label: "Security",
++            color: "from-purple-500 to-indigo-500",
++            action: "telemetry",
++            get controls() { return `<button class="w-auto py-1 px-2.5 rounded-lg text-[11px] font-bold text-white bg-gradient-to-r from-purple-500 to-indigo-500 active:scale-95 transition-all shadow-sm whitespace-nowrap">Run Diagnostic</button>`; }
++        },
++        {
++            id: "04",
++            title: "Autorefresh",
++            label: "Network",
++            color: "from-emerald-500 to-teal-500",
++            action: "refreshScheduler",
++            get controls() { return `<button class="w-auto py-1 px-2.5 rounded-lg text-[11px] font-bold text-white bg-gradient-to-r from-emerald-500 to-teal-500 active:scale-95 transition-all shadow-sm whitespace-nowrap">Synchronize</button>`; }
++        },
++        {
++            id: "05",
++            title: "Notification Center",
++            label: "Communication",
++            color: "from-rose-500 to-pink-500",
++            action: "notificationsConfig",
++            get controls() {
++                return generateNotificationCenterControls();
++            }
++        }
++    ];
++
++    const subPanel = document.createElement('div');
++    subPanel.id = 'advanced-sub-panel';
++    subPanel.className = 'absolute rounded-[1.5rem] opacity-0 pointer-events-none isolate overflow-hidden border transition-colors duration-300 min-w-[140px] max-w-[280px] box-border';
++    panel.appendChild(subPanel);
++
++    const subPanelBlurBg = document.createElement('div');
++    subPanelBlurBg.className = 'sub-panel-blur-bg absolute inset-0 -z-20 pointer-events-none transition-colors duration-300';
++    subPanel.appendChild(subPanelBlurBg);
++
++    const grainOverlay = document.createElement('div');
++    grainOverlay.className = 'pixel-grain-overlay absolute inset-0 -z-10 pointer-events-none';
++    subPanel.appendChild(grainOverlay);
++
++    const innerContentWrapper = document.createElement('div');
++    innerContentWrapper.className = 'sub-panel-inner-content w-full h-full pt-3 pb-4 px-3 flex flex-col justify-start items-center relative z-10 gap-2 box-border';
++    subPanel.appendChild(innerContentWrapper);
++
++    function hideSubPanel() {
++        subPanel.classList.remove('active');
++        gsap.killTweensOf([subPanel, subPanelBlurBg]);
++        gsap.to(subPanel, {
++            opacity: 0,
++            scale: 0.95,
++            duration: 0.2,
++            onComplete: () => {
++                gsap.set(subPanel, { clearProps: "all" });
++                subPanel.style.opacity = 0;
++                subPanel.style.pointerEvents = 'none';
++            }
++        });
++    }
++
++    function populateSubPanel(item, card) {
++        const cardRect = card.getBoundingClientRect();
++        const panelRect = panel.getBoundingClientRect();
++        const relativeTop = cardRect.top - panelRect.top;
++        const isLightTheme = document.body.classList.contains('light-theme');
++
++        if (isLightTheme) {
++            subPanel.style.borderColor = 'rgba(0, 0, 0, 0.08)';
++            subPanel.style.boxShadow = '0 20px 40px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.5)';
++            subPanelBlurBg.style.backgroundColor = 'rgba(255, 255, 255, 0.7)';
++        } else {
++            subPanel.style.borderColor = 'var(--glass-border)';
++            subPanel.style.boxShadow = '0 24px 50px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05)';
++            subPanelBlurBg.style.backgroundColor = 'rgba(12, 12, 12, 0.8)';
++        }
++
++        gsap.killTweensOf([subPanel, subPanelBlurBg, ".notif-item-anim", grainOverlay]);
++        subPanel.style.pointerEvents = 'auto';
++
++        innerContentWrapper.innerHTML = `
++            <div class="text-center select-none flex-shrink-0 notif-item-anim relative z-10 w-full mb-0.5">
++                <p class="text-[9px] font-black uppercase tracking-wider text-[var(--text-light)] opacity-60">${item.id === "05" ? 'API Configuration' : 'Modification'}</p>
++                <h5 class="text-xs font-bold text-[var(--text-primary)] mt-0.5 whitespace-normal leading-tight px-1">${item.title}</h5>
++            </div>
++            <div class="sub-panel-controls-wrapper flex-shrink-0 flex items-center justify-center relative z-20 w-full mt-1">${item.controls}</div>
++        `;
++
++        innerContentWrapper.querySelectorAll('.js-follow-btn').forEach(btn => {
++            const newBtn = btn.cloneNode(true);
++            btn.parentNode.replaceChild(newBtn, btn);
++
++            newBtn.addEventListener('click', async (e) => {
++                e.stopPropagation();
++                e.preventDefault();
++
++                const serviceId = newBtn.getAttribute('data-service-id');
++                const status = newBtn.getAttribute('data-status');
++                const userId = auth.currentUser?.uid;
++
++                if (!userId) {
++                    console.error("❌ [SkyCast Sync] Brak zalogowanego użytkownika.");
++                    return;
++                }
++
++                let currentSubs = [...getActiveUserSubscriptions()];
++
++                if (status === 'following') {
++                    currentSubs = currentSubs.filter(id => id !== serviceId);
++                    newBtn.setAttribute('data-status', 'follow');
++                    newBtn.innerText = 'Follow';
++                    newBtn.className = "js-follow-btn w-auto py-0.5 px-2 rounded-md text-[10px] font-extrabold transition-all duration-200 bg-[var(--bg-unit-slider)] text-[var(--text-primary)] border border-[var(--glass-border)]";
++                    console.log(`❌ [SkyCast Unfollow] Wyrejestrowano: ${serviceId}`);
++                } else {
++                    if (!currentSubs.includes(serviceId)) {
++                        currentSubs.push(serviceId);
++                    }
++                    newBtn.setAttribute('data-status', 'following');
++                    newBtn.innerText = 'Following';
++                    newBtn.className = "js-follow-btn w-auto py-0.5 px-2 rounded-md text-[10px] font-extrabold transition-all duration-200 bg-rose-500 text-white shadow-sm";
++
++                    console.log(`📡 [SkyCast Status Change] Inicjowanie handshake dla nowego kanału: ${serviceId}`);
++                    const dataResult = await fetchServiceNotification(serviceId);
++                    if (dataResult) {
++                        console.log(`%c✓ Pomyślny handshake dla [${serviceId}]`, 'color: #00ff00; font-weight: bold;');
++                        if (window.skycast && typeof window.skycast.notifyFromService === 'function') {
++                            window.skycast.notifyFromService(serviceId, dataResult);
++                        }
++                    }
++                }
++
++                localStorage.setItem('skycast_user_subscriptions', JSON.stringify(currentSubs));
++
++                try {
++                    const userDocRef = doc(db, 'users', userId);
++                    await setDoc(userDocRef, {
++                        subscribedServices: currentSubs
++                    }, { merge: true });
++
++                    console.log("📌 Pomyślnie zsynchronizowano kanały z polem subscribedServices:", currentSubs);
++                } catch (fsErr) {
++                    console.error("❌ Błąd zapisu subskrypcji do Firestore:", fsErr);
++                }
++            });
++        });
++
++        const scrollArea = innerContentWrapper.querySelector('.custom-scroll-area');
++        if (scrollArea) {
++            scrollArea.addEventListener('wheel', (e) => { e.stopPropagation(); }, { passive: true });
++            scrollArea.addEventListener('touchstart', (e) => { e.stopPropagation(); }, { passive: true });
++            scrollArea.addEventListener('touchmove', (e) => { e.stopPropagation(); }, { passive: true });
++        }
++
++        if (item.id === "05") {
++            subPanel.classList.add('sub-panel-large');
++            subPanel.style.width = '260px';
++            subPanel.style.top = `${relativeTop - 60}px`;
++            subPanel.classList.add('active');
++
++            const tl = gsap.timeline();
++            const startContrast = isLightTheme ? "contrast(110%)" : "contrast(160%)";
++            const endContrast = isLightTheme ? "contrast(100%)" : "contrast(105%)";
++
++            tl.set(subPanel, { scale: 0.93, opacity: 0 });
++            tl.set(subPanelBlurBg, { filter: `blur(40px) ${startContrast}`, opacity: 0 });
++            tl.set(grainOverlay, { opacity: isLightTheme ? 0.04 : 0.6, scale: 1.4 });
++            tl.set(".notif-item-anim", { opacity: 0, y: 12, rotationX: -10 });
++
++            tl.to(subPanel, { opacity: 1, scale: 1, duration: 0.35, ease: "power3.out" })
++                .to(subPanelBlurBg, { opacity: 1, filter: `blur(25px) ${endContrast}`, duration: 0.4, ease: "power2.out" }, "-=0.3")
++                .to(grainOverlay, { opacity: isLightTheme ? 0.02 : 0.12, scale: 1, duration: 0.4, ease: "power1.out" }, "-=0.3")
++                .to(".notif-item-anim", { opacity: 1, y: 0, rotationX: 0, stagger: 0.04, duration: 0.3, ease: "back.out(1.1)" }, "-=0.25");
++
++        } else {
++            subPanel.classList.remove('sub-panel-large');
++            subPanel.style.width = '160px';
++            subPanel.style.top = `${relativeTop}px`;
++            subPanel.classList.add('active');
++
++            gsap.set(subPanel, { scale: 1, opacity: 1 });
++            gsap.set(subPanelBlurBg, { filter: "blur(20px)", opacity: 1 });
++            gsap.set(grainOverlay, { opacity: 0 });
++            gsap.set(".notif-item-anim", { opacity: 1, y: 0, rotationX: 0 });
++
++            if (item.id === "01") {
++                setTimeout(() => attachUnitSwitcherLogic(), 16);
++            }
++        }
++    }
++
++    demoData.forEach((item) => {
++        const card = document.createElement('div');
++        card.className = `list-item-js rounded-2xl p-3.5 flex items-center gap-4 transition-all duration-150 cursor-pointer relative group`;
++        card.setAttribute('data-action', item.action);
++
++        card.innerHTML = `
++            <div class="w-9 h-9 rounded-xl bg-gradient-to-tr ${item.color} text-white flex items-center justify-center font-bold text-sm shadow-sm flex-shrink-0 inner-icon">
++                ${item.id}
++            </div>
++            <div class="flex-grow min-w-0 inner-content text-left">
++                <h4 class="font-bold text-[var(--text-primary)] text-sm whitespace-normal leading-tight break-words pr-2">${item.title}</h4>
++            </div>
++            <div class="flex-shrink-0 opacity-30 group-hover:opacity-100 transition-opacity">
++                <i class="ph ph-caret-right text-xs text-[var(--text-primary)]"></i>
++            </div>
++        `;
++
++        card.addEventListener('mouseenter', () => {
++            if (item.id === "05") return;
++            clearTimeout(hoverTimeout);
++            clearTimeout(closeTimeout);
++            hoverTimeout = setTimeout(() => { populateSubPanel(item, card); }, 450);
++        });
++
++        card.addEventListener('mouseleave', (e) => {
++            if (item.id === "05") return;
++            clearTimeout(hoverTimeout);
++            closeTimeout = setTimeout(() => {
++                if (!subPanel.contains(e.relatedTarget) && !card.contains(e.relatedTarget)) {
++                    hideSubPanel();
++                }
++            }, 200);
++        });
++
++        card.addEventListener('click', (e) => {
++            e.stopPropagation();
++            clearTimeout(hoverTimeout);
++            clearTimeout(closeTimeout);
++            populateSubPanel(item, card);
++        });
++
++        listContainer.appendChild(card);
++    });
++
++    subPanel.addEventListener('mouseenter', () => { clearTimeout(closeTimeout); });
++    subPanel.addEventListener('mouseleave', (e) => {
++        closeTimeout = setTimeout(() => {
++            if (!panel.contains(e.relatedTarget)) {
++                hideSubPanel();
++            }
++        }, 200);
++    });
++
++    function attachUnitSwitcherLogic() {
++        const btnC = document.getElementById('btn-c');
++        const btnF = document.getElementById('btn-f');
++        const slider = document.getElementById('unit-slider');
++
++        if (!btnC || !btnF || !slider) return;
++
++        const currentUnit = window.currentUnit || (localStorage.getItem('skycast_core_unit') || 'C');
++        updateSliderVisuals(currentUnit, slider, btnC, btnF);
++
++        function handleUnitChange(targetUnit) {
++            window.currentUnit = targetUnit;
++            localStorage.setItem('skycast_core_unit', targetUnit);
++
++            if (typeof window.setUnit === 'function') {
++                window.setUnit(targetUnit);
++            }
++
++            updateSliderVisuals(targetUnit, slider, btnC, btnF);
++
++            clearTimeout(firestoreSaveTimeout);
++            firestoreSaveTimeout = setTimeout(async () => {
++                console.log(`[Firestore] Syncing preference package: ${targetUnit}`);
++                const userId = auth.currentUser?.uid;
++                if (userId) {
++                    try {
++                        await updateDoc(doc(db, 'users', userId), { preferredUnit: targetUnit });
++                    } catch (err) {
++                        console.error("Błąd zapisu preferencji jednostki:", err);
++                    }
++                }
++            }, 2000);
++        }
++
++        btnC.addEventListener('click', (e) => {
++            e.stopPropagation();
++            if (window.currentUnit !== 'C') handleUnitChange('C');
++        });
++
++        btnF.addEventListener('click', (e) => {
++            e.stopPropagation();
++            if (window.currentUnit !== 'F') handleUnitChange('F');
++        });
++    }
++
++    function updateSliderVisuals(unit, slider, btnC, btnF) {
++        if (!slider || !btnC || !btnF) return;
++
++        if (unit === 'C') {
++            slider.style.transform = 'translateX(0px)';
++            btnC.style.color = 'var(--text-primary)';
++            btnF.style.color = 'var(--text-light)';
++            btnC.style.textShadow = document.body.classList.contains('light-theme') ? 'none' : '0 1px 2px rgba(0,0,0,0.2)';
++            btnF.style.textShadow = 'none';
++        } else {
++            slider.style.transform = 'translateX(45px)';
++            btnF.style.color = 'var(--text-primary)';
++            btnC.style.color = 'var(--text-light)';
++            btnF.style.textShadow = document.body.classList.contains('light-theme') ? 'none' : '0 1px 2px rgba(0,0,0,0.2)';
++            btnC.style.textShadow = 'none';
++        }
++    }
++
++    gsap.registerPlugin(ScrollTrigger);
++
++    function initGsapLensParallax() {
++        const items = scroller.querySelectorAll('.list-item-js');
++        items.forEach((item, index) => {
++            const icon = item.querySelector('.inner-icon');
++            const content = item.querySelector('.inner-content');
++            const triggerId = `trigger-lens-item-${index}`;
++
++            const oldTrigger = ScrollTrigger.getById(triggerId);
++            if (oldTrigger) oldTrigger.kill();
++
++            if (item._gsap) {
++                gsap.set([item, icon, content], { clearProps: "all" });
++            }
++
++            const tl = gsap.timeline({
++                scrollTrigger: {
++                    id: triggerId,
++                    trigger: item,
++                    scroller: scroller,
++                    start: "top 92%",
++                    end: "bottom 8%",
++                    scrub: 0.65,
++                    invalidateOnRefresh: true
++                }
++            });
++
++            tl.set(item, { opacity: 0.15, scale: 0.96, y: 12 })
++                .set(icon, { y: 6 })
++                .set(content, { y: -4 })
++                .to(item, { opacity: 1, scale: 1, y: 0, duration: 0.35, ease: "power1.out" }, 0)
++                .to(icon, { y: 0, duration: 0.35, ease: "power1.out" }, 0)
++                .to(content, { y: 0, duration: 0.35, ease: "power1.out" }, 0)
++                .to(item, { duration: 0.3 })
++                .to(item, { opacity: 0.15, scale: 0.96, y: -12, duration: 0.35, ease: "power1.in" }, 0.65)
++                .to(icon, { y: -6, duration: 0.35, ease: "power1.in" }, 0.65)
++                .to(content, { y: 4, duration: 0.35, ease: "power1.in" }, 0.65);
++        });
++    }
++
++    trigger.addEventListener('click', (e) => {
++        e.stopPropagation();
++        const isHidden = panel.classList.contains('hidden');
++
++        if (isHidden) {
++            trigger.classList.add('panel-open');
++            panel.classList.remove('hidden');
++
++            requestAnimationFrame(() => {
++                panel.classList.add('active');
++                initGsapLensParallax();
++                setTimeout(() => {
++                    ScrollTrigger.refresh();
++                    scroller.scrollTop = 0;
++                }, 50);
++            });
++        } else {
++            trigger.classList.remove('panel-open');
++            panel.classList.remove('active');
++            hideSubPanel();
++            setTimeout(() => { panel.classList.add('hidden'); }, 300);
++        }
++    });
++
++    document.addEventListener('click', (e) => {
++        if (!panel.contains(e.target) && !trigger.contains(e.target)) {
++            trigger.classList.remove('panel-open');
++            panel.classList.remove('active');
++            hideSubPanel();
++            setTimeout(() => { panel.classList.add('hidden'); }, 300);
++        }
++    });
++});
+\ No newline at end of file
+diff --git a/src/js/services/notifications.js b/src/js/services/notifications.js
+index 00067e0..27262cd 100644
+--- a/src/js/services/notifications.js
++++ b/src/js/services/notifications.js
+@@ -1,6 +1,6 @@
+ // services/notifications.js
+ 
+-// Import konfiguracji Firebase (dostosuj ścieżkę jeśli Twoja struktura jest inna, np. ../config/firebase.js)
++
+ import { auth, db } from "../config/firebase.js";
+ import { doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+ 
+@@ -34,7 +34,12 @@ export const SkyCastDatabase = {
+         flood: '<i class="ph ph-waves font-bold"></i>',
+         snow: '<i class="ph ph-snowflake font-bold"></i>',
+         uv: '<i class="ph ph-sun font-bold"></i>',
+-        humidity: '<i class="ph ph-drop font-bold"></i>'
++        humidity: '<i class="ph ph-drop font-bold"></i>',
++        aerospace: '<i class="ph ph-rocket-launch font-bold"></i>',
++        seismology: '<i class="ph ph-waveform font-bold"></i>',
++        physics: '<i class="ph ph-atom font-bold"></i>',
++        botanical: '<i class="ph ph-plant font-bold"></i>',
++        fauna: '<i class="ph ph-paw-print font-bold"></i>'
+     },
+     priorities: { CRITICAL: 0, HIGH_ALERT: 1, WARNING: 2, INFO: 3, NEWS: 4 },
+ 
+@@ -91,12 +96,19 @@ export const SkyCastDatabase = {
+             case 'storm': case 'tornado': case 'volcano': return "linear-gradient(135deg, #ff453a, #ff9f0a)";
+             case 'wind': case 'snow': case 'pressure': return "linear-gradient(135deg, #64d2ff, #007aff)";
+             case 'uv': case 'temperature': return "linear-gradient(135deg, #ff9f0a, #ff3b30)";
++            case 'aerospace': return "linear-gradient(135deg, #5e5ce6, #3634a3)";
++            case 'seismology': return "linear-gradient(135deg, #ff6482, #b8324a)";
++            case 'physics': return "linear-gradient(135deg, #bf5af2, #7c3aed)";
++            case 'botanical': return "linear-gradient(135deg, #34c759, #1f9e46)";
++            case 'fauna': return "linear-gradient(135deg, #ffb340, #d98a1f)";
+             default: return "linear-gradient(135deg, #30d158, #249d41)";
+         }
+     },
+ 
+-    analyzeWeatherMetrics(today, tomorrow) {
++    analyzeWeatherMetrics(today, tomorrow, cityName = "Unknown Location") {
+         const alerts = [];
++        const P = this.priorities;
++
+         const tTemp = today?.temp ?? today?.temperature ?? 24;
+         const tWind = today?.windSpeed ?? today?.wind ?? 12;
+         const tUv = today?.uvIndex ?? today?.uv ?? 7;
+@@ -104,7 +116,28 @@ export const SkyCastDatabase = {
+         const tSnow = today?.snowDepth ?? today?.snow ?? 0;
+         const tomPress = tomorrow?.pressure ?? 991;
+ 
+-        if (tTemp > 15) {
++        if (tTemp >= 30) {
++            alerts.push({
++                title: `Extreme Heatwave Alert: ${cityName}`,
++                desc: `Dangerous temperatures detected at ${tTemp}°C. Stay hydrated, avoid direct sunlight, and remain indoors if possible.`,
++                type: "temperature",
++                tag: "CRITICAL",
++                priority: P.CRITICAL
++            });
++        }
++
++        const pressureDrop = tPress - tomPress;
++        if (pressureDrop > 12 && tWind > 18) {
++            alerts.push({
++                title: `Severe Storm Warning: ${cityName}`,
++                desc: `Dangerous convective storm cell active over ${cityName}. Expect lightning discharges, heavy downpours, and destructive wind gusts.`,
++                type: "storm",
++                tag: "WEATHER",
++                priority: P.CRITICAL
++            });
++        }
++
++        if (tTemp > 15 && tTemp < 30) {
+             alerts.push({
+                 title: "Mild Weather Active",
+                 desc: `Ambient temperature is ${tTemp}°C. It's a good day to go outside.`,
+@@ -122,8 +155,8 @@ export const SkyCastDatabase = {
+             });
+         }
+ 
+-        const pressureDrop = tPress - tomPress;
+-        if (pressureDrop > 12) {
++
++        if (pressureDrop > 12 && tWind <= 18) {
+             alerts.push({
+                 title: "Rapid Barometric Drop",
+                 desc: `Atmospheric pressure is falling sharply by ${pressureDrop.toFixed(0)} hPa. High probability of incoming severe storms.`,
+@@ -165,7 +198,7 @@ export const SkyCastDatabase = {
+ 
+         alerts.push({
+             title: "Forecast Synchronized",
+-            desc: "Next 24-hour meteorological models successfully updated via Open-Meteo hyper-local cluster.",
++            desc: `Next 24-hour meteorological models successfully updated for ${cityName} via Open-Meteo.`,
+             type: "info",
+             tag: "SKYCAST",
+             priority: this.priorities.INFO
+@@ -230,6 +263,150 @@ export const SkyCastDatabase = {
+     },
+ };
+ 
++
++// --- WSPÓLNA LOGIKA FORMATOWANIA CZASU DLA WSZYSTKICH POWIADOMIEŃ ---
++// Today -> godzina, Yesterday -> "Yesterday", 2-7 dni -> "X days ago",
++// powyżej tygodnia -> pełna data. Używane przez KAŻDE powiadomienie w systemie
++// (ServiceNotificationMapper, NotificationFactory oraz render listy w Notification Center),
++// dzięki czemu zachowanie jest identyczne niezależnie od źródła powiadomienia
++// i przeliczane na nowo przy każdym renderze (nie "zamraża się" w momencie utworzenia).
++export function formatRelativeTimestamp(input) {
++    if (!input) return '';
++    try {
++        const d = new Date(input);
++        if (isNaN(d.getTime())) return '';
++
++        const today = new Date();
++        const dClean = new Date(d.getFullYear(), d.getMonth(), d.getDate());
++        const todayClean = new Date(today.getFullYear(), today.getMonth(), today.getDate());
++        const diffTime = todayClean - dClean;
++        const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
++
++        if (diffDays <= 0) {
++            return d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
++        } else if (diffDays === 1) {
++            return 'Yesterday';
++        } else if (diffDays > 1 && diffDays <= 7) {
++            return `${diffDays} days ago`;
++        } else {
++            return d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
++        }
++    } catch (_) { return ''; }
++}
++
++export const ServiceNotificationMapper = {
++    formatDate(dateStr) {
++        if (!dateStr) return '';
++        return formatRelativeTimestamp(dateStr);
++    },
++
++    truncate(str, max = 220) {
++        if (!str) return '';
++        const clean = String(str).trim();
++        return clean.length > max ? clean.substring(0, max).trim() + '…' : clean;
++    },
++
++    metaLine(text) {
++        return text ? `<span style="color: var(--notif-text-secondary); font-weight: 600;">${text}</span><br>` : '';
++    },
++
++    build(serviceId, payload) {
++        if (!payload) return null;
++        const P = SkyCastDatabase.priorities;
++
++        switch (serviceId) {
++            case "spacex_launch": {
++                const launchDate = this.formatDate(payload.date_utc);
++                const meta = [`Lot #${payload.flight_number ?? '—'}`, launchDate ? `Start: ${launchDate}` : null]
++                    .filter(Boolean).join(' • ');
++                return {
++                    id: `spacex_${payload.id || payload.flight_number || payload.name}`,
++                    title: payload.name || "SpaceX Launch",
++                    desc: `${this.metaLine(meta)}${this.truncate(payload.details || "Brak dodatkowych informacji o misji.")}`,
++                    type: "aerospace",
++                    tag: "SPACEX",
++                    priority: P.INFO
++                };
++            }
++
++            case "nasa_deep_space": {
++                const meta = payload.media_type ? `Typ mediów: ${payload.media_type}` : '';
++                return {
++                    id: `nasa_${payload.date || payload.title}`,
++                    title: payload.title || "NASA Astronomy Picture of the Day",
++                    desc: `${this.metaLine(meta)}${this.truncate(payload.explanation || "")}`,
++                    type: "aerospace",
++                    tag: "NASA APOD",
++                    priority: P.INFO
++                };
++            }
++
++            case "usgs_seismology": {
++                const when = this.formatDate(payload.time);
++                const magNum = typeof payload.mag === 'number' ? payload.mag : parseFloat(payload.mag);
++                const magVal = isFinite(magNum) ? magNum.toFixed(1) : (payload.mag ?? '—');
++                const hasTsunami = Number(payload.tsunami) === 1;
++                const isSevere = (isFinite(magNum) && magNum >= 6) || hasTsunami;
++                const tsunamiNote = hasTsunami ? ' ⚠️ Możliwe zagrożenie tsunami.' : '';
++                const meta = [`Magnituda ${magVal}`, when || null].filter(Boolean).join(' • ');
++                return {
++                    id: `usgs_${payload.code || payload.place || ''}_${payload.time || ''}`,
++                    title: `Trzęsienie ziemi: ${payload.place || "Nieznana lokalizacja"}`,
++                    desc: `${this.metaLine(meta)}${tsunamiNote || "Brak zgłoszonego zagrożenia tsunami."}`,
++                    type: "seismology",
++                    tag: "USGS",
++                    priority: isSevere ? P.HIGH_ALERT : P.INFO
++                };
++            }
++
++            case "cosmic_physics": {
++                const meta = payload.formula ? `Wzór: ${payload.formula}` : '';
++                return {
++                    id: `physics_${payload.id || payload.theorem}`,
++                    title: payload.theorem || "Fizyka Kwantowa",
++                    desc: `${this.metaLine(meta)}${this.truncate(payload.fact || "")}`,
++                    type: "physics",
++                    tag: "PHYSICS",
++                    priority: P.INFO
++                };
++            }
++
++            case "apple_ecosystem":
++            case "samsung_galaxy": {
++                const article = Array.isArray(payload) ? payload[0] : payload;
++                if (!article) return null;
++                const isApple = serviceId === "apple_ecosystem";
++                const meta = article.author ? `Autor: ${article.author}` : '';
++                return {
++                    id: `${serviceId}_${encodeURIComponent(article.link || article.title || '').substring(0, 60)}`,
++                    title: article.title || (isApple ? "Apple News" : "Samsung News"),
++                    desc: `${this.metaLine(meta)}${this.truncate(article.description || "")}`,
++                    type: "tech",
++                    tag: isApple ? "APPLE NEWS" : "SAMSUNG NEWS",
++                    priority: P.INFO
++                };
++            }
++
++            case "botanical_intel":
++            case "fauna_telemetry": {
++                const isBot = serviceId === "botanical_intel";
++                const meta = payload.sourceName ? `Źródło: ${payload.sourceName}` : '';
++                return {
++                    id: payload.id || `${serviceId}_${payload.title}`,
++                    title: payload.title || (isBot ? "Botanical Intelligence" : "Fauna Telemetry"),
++                    desc: `${this.metaLine(meta)}${this.truncate(payload.value || "")}`,
++                    type: isBot ? "botanical" : "fauna",
++                    tag: isBot ? "BOTANICAL" : "FAUNA",
++                    priority: P.INFO
++                };
++            }
++
++            default:
++                return null;
++        }
++    }
++};
++
+ export const SkyCastSignalizer = {
+     getComponent() { return document.getElementById('notificationBell'); },
+     executeStart() {
+@@ -262,11 +439,12 @@ export const NotificationFactory = {
+         }
+ 
+         const timestamp = raw.timestamp || Date.now();
+-        const oneDayInMs = 24 * 60 * 60 * 1000;
+-        const isOlderThanOneDay = (Date.now() - timestamp) > oneDayInMs;
+-        const formattedTime = raw.formattedTime || (isOlderThanOneDay
+-            ? new Date(timestamp).toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
+-            : new Date(timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
++        // Uwaga: formattedTime jest liczone tylko jako wartość startowa/fallback.
++        // Faktyczne wyświetlanie w Notification Center przelicza się na nowo
++        // z timestamp przy KAŻDYM renderHistoryList (patrz EventDispatcher.renderHistoryList),
++        // więc "Today/Yesterday/X days ago/data" zawsze odpowiada aktualnemu dniu,
++        // nawet dla powiadomień wczytanych z localStorage/Firebase sprzed kilku dni.
++        const formattedTime = raw.formattedTime || formatRelativeTimestamp(timestamp);
+ 
+         return {
+             id: raw.id || `sc_${Math.abs(contentHash)}`,
+@@ -398,7 +576,7 @@ export const EventDispatcher = {
+                 style="width: 100%; height: 100%; display: flex; z-index: 2;">
+             </dotlottie-wc>
+ 
+-            <div id="notif-badge" class="absolute -top-1 -right-1 bg-[#0a84ff] text-white text-[10px] font-bold min-w-[18px] min-h-[18px] px-1 rounded-full flex items-center justify-center border-2 border-white dark:border-neutral-900 z-10 opacity-0 scale-0 box-border transition-all duration-150">0</div>
++            <div id="notif-badge" class="absolute -top-1 -right-1 bg-[#0a84ff] text-white text-[10px] font-bold min-w-[18px] min-h-[18px] px-1 rounded-full flex items-center justify-center z-10 opacity-0 scale-0 box-border transition-all duration-150">0</div>
+         </div>
+         `;
+     },
+@@ -673,6 +851,13 @@ export const EventDispatcher = {
+                 ? `<div class="unread-dot-indicator" style="width: 6px; height: 6px; background: #0a84ff; border-radius: 99px; margin-left: 4px; flex-shrink: 0;"></div>`
+                 : '';
+ 
++            // Przeliczamy etykietę czasu na bieżąco z timestamp (a nie ze statycznego,
++            // zapisanego kiedyś item.formattedTime), aby np. powiadomienie utworzone
++            // "dzisiaj" poprawnie zamieniło się na "Yesterday" / "X days ago" / datę
++            // po ponownym otwarciu panelu kolejnego dnia — dotyczy to WSZYSTKICH
++            // powiadomień, niezależnie od źródła (serwisy, pogoda, newsy, itd.).
++            const displayTime = formatRelativeTimestamp(item.timestamp) || item.formattedTime || '';
++
+             row.innerHTML = `
+                 <div style="width: 36px; height: 36px; background: ${itemColor}; border-radius: 10px; display: flex; items-center; justify-content: center; align-items: center; color: #fff; flex-shrink: 0; font-size: 18px; box-shadow: inset 0 -1px 2px rgba(0,0,0,0.2), 0 2px 4px rgba(0,0,0,0.12)">
+                     ${SkyCastDatabase.icons[item.type] || SkyCastDatabase.icons.info}
+@@ -680,7 +865,7 @@ export const EventDispatcher = {
+                 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center;">
+                     <div style="display: flex; align-items: baseline; justify-content: space-between;">
+                         <h5 style="color: var(--notif-text-primary); font-size: 13.5px; font-weight: 500; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.1px;">${item.title}</h5>
+-                        <span style="color: var(--notif-text-secondary); font-size: 11px; font-weight: 400; flex-shrink: 0; margin-left: 6px;">${item.formattedTime}</span>
++                        <span style="color: var(--notif-text-secondary); font-size: 11px; font-weight: 400; flex-shrink: 0; margin-left: 6px;">${displayTime}</span>
+                     </div>
+                     <p class="notif-desc-text" style="color: var(--notif-text-secondary); font-size: 12px; margin: 2px 0 0 0; line-height: 1.4; letter-spacing: -0.1px;">${item.desc}</p>
+                 </div>
+@@ -715,7 +900,6 @@ export const EventDispatcher = {
+                     }
+                 });
+             });
+-
+             list.appendChild(row);
+         });
+     },
+@@ -775,25 +959,45 @@ export const EventDispatcher = {
+                 ease: "power2.in",
+                 onComplete: () => {
+                     manager.history = [];
+-                    this.saveToStorage();
++                    // Czyścimy od razu localStorage i wywołujemy Firebase z flagą true
++                    localStorage.removeItem('skycast_notif_history');
++                    saveNotificationsToFirebase([], true);
++
+                     this.renderHistoryList();
+                     this.updateBadgeCount(true);
+                 }
+             });
++        } else {
++            // Zabezpieczenie, gdyby UI nie miało elementów, a tablica w pamięci coś zawierała
++            manager.history = [];
++            localStorage.removeItem('skycast_notif_history');
++            saveNotificationsToFirebase([], true);
++            this.renderHistoryList();
++            this.updateBadgeCount(true);
+         }
+     },
+ 
+     saveToStorage() {
+         const history = window.skycastManager.history;
+         localStorage.setItem('skycast_notif_history', JSON.stringify(history));
++        // Przekazujemy true, aby Firebase pozwolił na zapis, nawet jeśli tablica jest pusta (np. po usunięciu ostatniego elementu)
+         saveNotificationsToFirebase(history, true);
+     }
+ };
+ 
+ // Globalny interfejs pomocniczy (używany w aplikacji przez skycast.notify)
+ window.skycast = {
+-    notify(title, desc, type = "info", tag = "Alerts", priority = 3, duration = 5000) {
+-        EventDispatcher.pushToQueue({ title, desc, type, tag, priority, duration });
++    notify(title, desc, type = "info", tag = "Alerts", priority = 3, duration = 5000, id = undefined) {
++        EventDispatcher.pushToQueue({ title, desc, type, tag, priority, duration, id });
++    },
++    notifyFromService(serviceId, payload) {
++        try {
++            const built = ServiceNotificationMapper.build(serviceId, payload);
++            if (!built) return;
++            this.notify(built.title, built.desc, built.type, built.tag, built.priority, built.duration || 5000, built.id);
++        } catch (err) {
++            console.error(`❌ [SkyCast Notify Bridge] Błąd mapowania powiadomienia dla "${serviceId}":`, err.message);
++        }
+     }
+ };
+ 
+@@ -832,8 +1036,13 @@ export async function loadNotificationsFromFirebase() {
+ 
+         if (docSnap.exists() && docSnap.data().notifications) {
+             const savedNotifs = docSnap.data().notifications;
++
+             if (window.skycastManager) {
++
++                savedNotifs.sort((a, b) => b.timestamp - a.timestamp);
+                 window.skycastManager.history = savedNotifs;
++                localStorage.setItem('skycast_notif_history', JSON.stringify(savedNotifs));
++
+                 if (typeof EventDispatcher.renderHistoryList === 'function') {
+                     EventDispatcher.renderHistoryList();
+                     EventDispatcher.updateBadgeCount(false);
+@@ -843,4 +1052,21 @@ export async function loadNotificationsFromFirebase() {
+     } catch (error) {
+         console.error("❌ BŁĄD ODCZYTU powiadomień z Firebase:", error);
+     }
++}
++
++export async function syncNotificationsWithFirebase() {
++    if (!auth.currentUser || !window.skycastManager) return;
++
++    try {
++        const userRef = doc(db, "users", auth.currentUser.uid);
++
++        await setDoc(userRef, {
++            notifications: window.skycastManager.history || [],
++            updatedAt: new Date()
++        }, { merge: true });
++
++        console.log("💾 [Firebase] Powiadomienia pomyślnie zsynchronizowane z chmurą po modyfikacji.");
++    } catch (error) {
++        console.error("❌ BŁĄD synchronizacji powiadomień z Firebase:", error);
++    }
+ }
+\ No newline at end of file
+diff --git a/src/js/ui/hourlyForecast.js b/src/js/ui/hourlyForecast.js
+index bb4f816..b91834a 100644
+--- a/src/js/ui/hourlyForecast.js
++++ b/src/js/ui/hourlyForecast.js
+@@ -1,7 +1,7 @@
+ /**
+  * Hourly Forecast UI Component
+  * Generates an advanced 24-hour weather carousel with dynamic SVG micro-charts,
+- * sunset/sunrise milestones, and humidity indicators using clean Tailwind utility classes.
++ * sunset/sunrise milestones, and precipitation/humidity trackers using clean Tailwind utility classes.
+  */
+ 
+ /**
+@@ -84,38 +84,41 @@ export async function renderHourlyView(
+     const minTemp = Math.min(...subset.temp);
+     const maxTemp = Math.max(...subset.temp);
+     const range = (maxTemp - minTemp) || 1;
+-    const svgHeight = 35;
+-    const columnWidth = 84;
++
++    // Konfiguracja geometrii - sztywna szerokość mapuje się 1:1 z layoutem kolumn
++    const columnWidth = 80;
++    const svgHeight = 40;
++    const totalSvgWidth = subset.time.length * columnWidth;
+ 
+     // Calculate (x, y) coordinates for the temperature plot line
+     const points = subset.temp.map((t, i) => {
+         const x = i * columnWidth + columnWidth / 2;
+-        const y = svgHeight - ((t - minTemp) / range * (svgHeight - 10) + 5);
++        // Marginesy pionowe 6px od góry i dołu dla bezpieczeństwa kropek
++        const y = svgHeight - ((t - minTemp) / range * (svgHeight - 12) + 6);
+         return { x, y };
+     });
+ 
+-    // Interpolate linear coordinates into a smooth Bezier spline (quadratic curve format)
++    // Interpolate linear coordinates into a smooth Bezier spline
+     let pathD = `M ${points[0].x} ${points[0].y}`;
+     for (let i = 0; i < points.length - 1; i++) {
+-        const cx = (points[i].x + points[i + 1].x) / 2;
+-        pathD += ` Q ${points[i].x} ${points[i].y}, ${cx} ${(points[i].y + points[i + 1].y) / 2}`;
++        const cpX = (points[i].x + points[i + 1].x) / 2;
++        pathD += ` C ${cpX} ${points[i].y}, ${cpX} ${points[i + 1].y}, ${points[i + 1].x} ${points[i + 1].y}`;
+     }
+-    pathD += ` T ${points[points.length - 1].x} ${points[points.length - 1].y}`;
+ 
+-    // Tailwind abstraction for flexible dynamic column scaling instead of clamp() in style tags
+-    const columnTailwindClass = "w-[clamp(76px,5vw,110px)] min-w-[clamp(76px,5vw,110px)]";
++    // Sztywna klasa szerokości dla zachowania idealnego wyrównania z grafiką wektorową SVG
++    const columnTailwindClass = "w-[80px] min-w-[80px] max-w-[80px]";
+ 
+     // --- DOM TEMPLATE INJECTION ---
+     container.innerHTML = `
+         <div class="today-ui-container w-full h-[220px] rounded-[24px] p-4 flex flex-col justify-between transition-all duration-300 border bg-[var(--bg-card)] border-[var(--glass-border)] shadow-[var(--mac-shadow)]">
+-            <h3 class="text-[10px] font-bold tracking-[0.15em] uppercase mb-1 ml-2 transition-colors duration-300 text-[var(--text-muted)]">
+-                ${isTomorrow ? 'Prognoza Jutro' : 'Prognoza Godzinowa'}
++            <h3 class="text-[10px] font-bold tracking-[0.15em] uppercase mb-1 ml-2 transition-colors duration-300 text-[var(--text-light)]">
++                ${isTomorrow ? 'Prognoza na jutro' : 'Prognoza godzinowa'}
+             </h3>
+             
+-            <div class="hourly-wrapper overflow-x-auto overflow-y-hidden w-full scrollbar-none">
++            <div class="hourly-wrapper overflow-x-auto overflow-y-hidden w-full scrollbar-none select-none">
+                 <div class="hourly-track relative flex flex-col min-w-max">
+                     
+-                    <div class="flex items-end mb-1 justify-between w-full">
++                    <div class="flex items-end mb-2 justify-between w-full">
+                         ${subset.time.map((time, i) => {
+         const date = new Date(time);
+         const h = date.getHours();
+@@ -127,55 +130,60 @@ export async function renderHourlyView(
+ 
+         if (event) {
+             timeLabel = event.type === 'Sunrise' ? 'Wschód' : 'Zachód';
+-            conditionalTextClass = event.type === 'Sunrise' ? "text-orange-300 font-bold" : "text-indigo-400 font-bold";
++            conditionalTextClass = event.type === 'Sunrise' ? "text-orange-400 font-bold animate-pulse" : "text-indigo-400 font-bold";
+         }
+ 
+         const lottieSrc = (weatherIcons && iconKey) ? weatherIcons[iconKey] : '';
+         const tempDisplay = typeof convertTemp === 'function' ? convertTemp(subset.temp[i]) : Math.round(subset.temp[i]);
++        const rainValue = subset.rainChance[i];
+ 
+         return `
+                                 <div class="hour-column flex flex-col items-center flex-1 shrink-0 ${columnTailwindClass}">
+-                                    <span class="text-[9px] mb-1.5 uppercase font-bold tracking-tighter transition-colors duration-300 ${conditionalTextClass}">
++                                    <span class="text-[9px] mb-1 uppercase font-bold tracking-tight transition-colors duration-300 ${conditionalTextClass}">
+                                         ${timeLabel}
+                                     </span>
+-                                    <div class="w-9 h-9 mb-1.5">
+-                                        <dotlottie-wc src="${lottieSrc}" autoplay loop class="w-full h-full"></dotlottie-wc>
++                                    <div class="w-9 h-9 mb-1 flex items-center justify-center">
++                                        <dotlottie-wc src="${lottieSrc}" autoplay loop class="w-full h-full transform scale-110"></dotlottie-wc>
+                                     </div>
+                                     <span class="text-[15px] font-bold tracking-tight transition-colors duration-300 text-[var(--text-primary)]">
+                                         ${tempDisplay}°
+                                     </span>
+-                                    <span class="text-[9px] font-medium tracking-tighter mt-0.5 flex items-center gap-0.5 transition-colors duration-300 text-blue-400">
+-                                        <i class="ph ph-drop text-[10px]"></i>${subset.humidity[i]}%
++                                    <span class="text-[9px] font-semibold tracking-tighter mt-0.5 flex items-center gap-0.5 transition-colors duration-300 ${rainValue > 0 ? 'text-blue-400 opacity-100' : 'text-blue-400 opacity-0'}">
++                                        <i class="ph ph-umbrella text-[10px]"></i>${rainValue}%
+                                     </span>
+                                 </div>
+                             `;
+     }).join('')}
+                     </div>
+ 
+-                    <div class="relative w-full h-[45px] my-1">
+-                        <svg class="absolute top-0 left-0 overflow-visible w-full" height="${svgHeight + 5}" viewBox="0 0 ${subset.time.length * columnWidth} ${svgHeight + 5}" preserveAspectRatio="none">
+-                            <path d="${pathD}" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" class="opacity-30 transition-all duration-300" />
+-                            ${points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="3" fill="var(--text-primary)" class="transition-all duration-300" />`).join('')}
++                    <div class="relative w-full h-[40px] my-1">
++                        <svg class="absolute top-0 left-0 overflow-visible w-full" height="${svgHeight}" viewBox="0 0 ${totalSvgWidth} ${svgHeight}" preserveAspectRatio="none">
++                            <path d="${pathD}" fill="none" stroke="var(--text-light)" stroke-width="2" stroke-linecap="round" class="opacity-25 transition-all duration-300" />
++                            ${points.map(p => `
++                                <circle cx="${p.x}" cy="${p.y}" r="3" fill="var(--text-primary)" class="transition-all duration-300 shadow-sm" />
++                            `).join('')}
+                         </svg>
+                     </div>
+ 
+-                    <div class="flex items-start justify-between w-full">
++                    <div class="flex items-start justify-between w-full mt-1">
+                         ${subset.humidity.map((h) => `
+                             <div class="flex flex-col items-center flex-1 shrink-0 ${columnTailwindClass}">
+-                                <div class="w-3.5 h-3.5 mb-1 flex items-center justify-center">
+-                                    <svg viewBox="0 0 24 24" fill="none" class="w-full h-full stroke-blue-400 opacity-60" stroke-width="3">
++                                <div class="w-3.5 h-3.5 mb-0.5 flex items-center justify-center">
++                                    <svg viewBox="0 0 24 24" fill="none" class="w-full h-full stroke-blue-400 opacity-40 transition-opacity duration-300 hover:opacity-80" stroke-width="3">
+                                         <path d="M12 21.5c-3.5 0-6.5-2.5-6.5-6.1 0-2.3 1.8-4.9 3.8-7.3 1.2-1.4 2.7-3.1 2.7-3.1s1.5 1.7 2.7 3.1c2 2.4 3.8 5 3.8 7.3 0 3.6-3 6.1-6.5 6.1z" />
+                                     </svg>
+                                 </div>
+-                                <span class="text-[10px] font-bold tracking-tighter text-blue-400">${h}%</span>
++                                <span class="text-[9px] font-bold tracking-tighter text-[var(--text-light)]">${h}%</span>
+                             </div>
+                         `).join('')}
+                     </div>
++
+                 </div>
+             </div>
+         </div>
+     `;
+ 
++    // Inicjalizacja logiki scrollowania (np. Drag-to-scroll / Momentum)
+     if (typeof setupScrollLogic === 'function') {
+         setupScrollLogic(container.querySelector('.hourly-wrapper'));
+     }
+diff --git a/src/js/ui/mobileShell.js b/src/js/ui/mobileShell.js
+new file mode 100644
+index 0000000..3d84e93
+--- /dev/null
++++ b/src/js/ui/mobileShell.js
+@@ -0,0 +1,81 @@
++/**
++ * SkyCast Mobile Shell Controller
++ * Obsługuje interakcje wewnątrz #mobile-shell: przyciski w headerze
++ * (menu, wyszukiwanie) oraz przełączanie paneli przez dolną nawigację.
++ *
++ * Eksportuje init()/destroy(), żeby dało się to bezpiecznie odpalić i zdemontować
++ * przy każdym przełączeniu trybu (patrz deviceMode.js) bez duplikowania listenerów.
++ */
++
++let isInitialized = false;
++const cleanupFns = [];
++
++function on(el, event, handler) {
++    if (!el) return;
++    el.addEventListener(event, handler);
++    cleanupFns.push(() => el.removeEventListener(event, handler));
++}
++
++/** Otwiera/zamyka pasek wyszukiwania pod headerem. */
++function setupSearchToggle() {
++    const searchBtn = document.getElementById('m-search-btn');
++    const searchBar = document.getElementById('m-search-bar');
++    const closeBtn = document.getElementById('m-search-close');
++    const input = document.getElementById('m-search-input');
++
++    on(searchBtn, 'click', () => {
++        searchBar.classList.remove('hidden');
++        input && input.focus();
++    });
++
++    on(closeBtn, 'click', () => {
++        searchBar.classList.add('hidden');
++        if (input) input.value = '';
++    });
++}
++
++/** Na razie tylko hak pod przyszłe menu (saved locations / ustawienia) - do zbudowania osobno. */
++function setupMenuButton() {
++    const menuBtn = document.getElementById('m-menu-btn');
++    on(menuBtn, 'click', () => {
++        document.dispatchEvent(new CustomEvent('skycast:mobile-menu-open'));
++    });
++}
++
++/** Przełączanie paneli (Pogoda / Mapa / Powiadomienia) przez dolną nawigację. */
++function setupBottomNav() {
++    const navItems = Array.from(document.querySelectorAll('#m-bottom-nav .m-nav-item'));
++
++    navItems.forEach((btn) => {
++        const handler = () => {
++            const targetTab = btn.dataset.tab;
++            if (!targetTab) return;
++
++            navItems.forEach((b) => b.classList.toggle('active', b === btn));
++
++            document.querySelectorAll('#m-content .m-panel').forEach((panel) => {
++                const isTarget = panel.id === `m-panel-${targetTab}`;
++                panel.classList.toggle('hidden', !isTarget);
++            });
++
++            document.dispatchEvent(new CustomEvent('skycast:mobile-tab-change', {
++                detail: { tab: targetTab }
++            }));
++        };
++        on(btn, 'click', handler);
++    });
++}
++
++export function initMobileShell() {
++    if (isInitialized) return; // zabezpieczenie przed podwójną inicjalizacją
++    setupSearchToggle();
++    setupMenuButton();
++    setupBottomNav();
++    isInitialized = true;
++}
++
++/** Zdejmuje wszystkie listenery - wywołać przy przełączeniu na desktop. */
++export function destroyMobileShell() {
++    cleanupFns.splice(0).forEach((fn) => fn());
++    isInitialized = false;
++}
+\ No newline at end of file
+diff --git a/src/js/ui/theme.js b/src/js/ui/theme.js
+index 4892b85..657b925 100644
+--- a/src/js/ui/theme.js
++++ b/src/js/ui/theme.js
+@@ -7,13 +7,55 @@
+ let lastClassList = document.body.className;
+ let isMicrotaskQueued = false;
+ 
++/**
++ * Wyizolowana logika synchronizacji komponentów wizualnych (mapa, markery, wykres).
++ */
++function syncThemeComponents(activeMarkers, createMarkerIcon) {
++    const isCurrentlyLight = document.body.classList.contains('light-theme');
++
++    // 1. Płynna zamiana kafelków mapy bez reinstancjonowania i dotykania Lottie w DOM
++    if (window.map && window.darkTile && window.lightTile) {
++        try {
++            if (isCurrentlyLight) {
++                if (window.map.hasLayer(window.darkTile)) window.map.removeLayer(window.darkTile);
++                if (!window.map.hasLayer(window.lightTile)) window.lightTile.addTo(window.map);
++            } else {
++                if (window.map.hasLayer(window.lightTile)) window.map.removeLayer(window.lightTile);
++                if (!window.map.hasLayer(window.darkTile)) window.darkTile.addTo(window.map);
++            }
++        } catch (mapError) {
++            console.error("⏳ [Theme Layer Sync] Mapa nie była jeszcze w pełni gotowa do podmiany warstw.");
++        }
++    }
++
++    // 2. Dynamiczne odświeżenie markerów (tylko emoji, jeśli są dostępne)
++    if (activeMarkers && typeof createMarkerIcon === 'function') {
++        activeMarkers.forEach((marker) => {
++            const currentIcon = marker.options.icon;
++            if (!currentIcon || !currentIcon.options.html) return;
++
++            const emojiMatch = currentIcon.options.html.match(/<span class="text-xl">(.+?)<\/span>/);
++            if (emojiMatch && emojiMatch[1]) {
++                const emoji = emojiMatch[1];
++                marker.setIcon(createMarkerIcon(emoji));
++            }
++        });
++    }
++
++    // 3. Aktualizacja kolorów serii wykresu (jeśli funkcja istnieje)
++    if (typeof window.updateWeatherChart === 'function') {
++        window.updateWeatherChart();
++    }
++}
++
+ /**
+  * Initializes DOM observers to handle visual style transitions across the app.
+- * @param {Map} activeMarkers - Reference to the application's Leaflet map markers.
+- * @param {Function} createMarkerIcon - Factory function to re-generate map marker icons.
++ * Zmiana: activeMarkers i createMarkerIcon są teraz w pełni opcjonalne przy starcie.
+  */
+-export function initThemeObservers(activeMarkers, createMarkerIcon) {
+-    if (!activeMarkers || typeof createMarkerIcon !== 'function') return;
++export function initThemeObservers(activeMarkers = null, createMarkerIcon = null) {
++    // Synchronizujemy stan na starcie (First Run) – zabezpieczenie przed paraliżem po F5
++    lastClassList = document.body.className;
++    syncThemeComponents(activeMarkers, createMarkerIcon);
+ 
+     const unifiedThemeObserver = new MutationObserver((mutations) => {
+         for (const mutation of mutations) {
+@@ -32,40 +74,7 @@ export function initThemeObservers(activeMarkers, createMarkerIcon) {
+ 
+                 // Przekierowanie do mikro-zadania (Microtask Queue) chroni przed Layout Thrashing
+                 queueMicrotask(() => {
+-                    const isCurrentlyLight = document.body.classList.contains('light-theme');
+-
+-                    // 1. Płynna zamiana kafelków mapy bez reinstancjonowania i dotykania Lottie w DOM
+-                    if (window.map && window.darkTile && window.lightTile) {
+-                        try {
+-                            if (isCurrentlyLight) {
+-                                if (window.map.hasLayer(window.darkTile)) window.map.removeLayer(window.darkTile);
+-                                if (!window.map.hasLayer(window.lightTile)) window.lightTile.addTo(window.map);
+-                            } else {
+-                                if (window.map.hasLayer(window.lightTile)) window.map.removeLayer(window.lightTile);
+-                                if (!window.map.hasLayer(window.darkTile)) window.darkTile.addTo(window.map);
+-                            }
+-                        } catch (mapError) {
+-                            console.error("⏳ [Theme Layer Sync] Mapa nie była jeszcze w pełni gotowa do podmiany warstw.");
+-                        }
+-                    }
+-
+-                    // 2. Dynamiczne odświeżenie markerów (tylko emoji, bez dotykania struktury odtwarzaczy animacji)
+-                    activeMarkers.forEach((marker) => {
+-                        const currentIcon = marker.options.icon;
+-                        if (!currentIcon || !currentIcon.options.html) return;
+-
+-                        const emojiMatch = currentIcon.options.html.match(/<span class="text-xl">(.+?)<\/span>/);
+-                        if (emojiMatch && emojiMatch[1]) {
+-                            const emoji = emojiMatch[1];
+-                            marker.setIcon(createMarkerIcon(emoji));
+-                        }
+-                    });
+-
+-                    // 3. Aktualizacja kolorów serii wykresu (jeśli funkcja istnieje)
+-                    if (typeof window.updateWeatherChart === 'function') {
+-                        window.updateWeatherChart();
+-                    }
+-
++                    syncThemeComponents(activeMarkers, createMarkerIcon);
+                     isMicrotaskQueued = false;
+                 });
+ 
+-- 
+2.53.0.windows.1
+

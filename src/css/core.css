@@ -1,14 +1,15 @@
 /**
  * SkyCast Core CSS
- * Ładowany ZAWSZE, niezależnie od trybu (mobile/desktop):
- *  1) zmienne motywu (dark/light) - jedno źródło prawdy dla obu powłok,
- *  2) reguły przełączania powłoki #app-root (desktop) <-> #mobile-shell (mobile).
+ * ALWAYS loaded, regardless of mode (mobile/desktop):
+ *  1) theme variables (dark/light) - single source of truth for both shells,
+ *  2) shell-switching rules for #app-root (desktop) <-> #mobile-shell (mobile).
  *
- * Reszta layoutu/komponentów żyje w style.css (desktop) lub style-mobile.css (mobile) -
- * te dwa pliki NIE muszą się nawzajem znać.
+ * The rest of the layout/components live in style.css (desktop) or style-mobile.css
+ * (mobile) - these two files do NOT need to know about each other.
  */
 
 @import url(https://fonts.googleapis.com/css?family=Outfit:100,200,300,regular,500,600,700,800,900);
+@import url(./load.css);
 
 @font-face {
     font-family: 'KardustCustom';
@@ -97,9 +98,11 @@ body.light-theme {
     --card-hover: rgba(0, 0, 0, 0.1);
     --text-primary: #1f2937;
     --text-light: #4b5563;
+
+    --text-attribution: rgba(255, 255, 255, 0.7);
 }
 
-/* --- Przełącznik powłoki: który "shell" jest w ogóle w drzewie renderowania --- */
+/* --- Shell switcher: which "shell" is even in the render tree at all --- */
 
 #mobile-shell {
     display: none;
@@ -115,12 +118,4 @@ html.is-mobile #mobile-shell {
 
 html.is-desktop #mobile-shell {
     display: none !important;
-}
-
-/* Bazowy reset wspólny dla obu trybów - reszta (overflow/height strategii) jest już
-   różna w style.css vs style-mobile.css, bo desktop i mobile scrollują inaczej. */
-body {
-    font-family: "Outfit";
-    color: var(--text-primary);
-    transition: var(--theme-transition);
 }

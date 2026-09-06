@@ -1,179 +1,363 @@
 /**
  * style-mobile.css
- * Layout mobilny SkyCast, inspirowany Samsung Weather (One UI 8.5):
- * jedna kolumna, pionowy scroll, duże karty, dolna nawigacja.
- * Ten plik NIE dziedziczy niczego z style.css - kolory bierzemy z core.css
- * (te same zmienne --bg-card, --text-primary itd. co na desktopie),
- * ale cały layout piszemy tu od zera.
+ * SkyCast's advanced mobile layout, fully integrated with Samsung One UI 8.5.
+ * Full minimalism: transparent Hero layer, glass acrylic containers.
  */
 
 html.is-mobile,
 html.is-mobile body {
-    height: auto;
+    height: 100%;
     min-height: 100vh;
     width: 100%;
+    margin: 0;
+    padding: 0;
     overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    /* Firefox - hides the scrollbar */
+    -ms-overflow-style: none;
+    /* older Edge/IE */
+    background-color: #0b0c10;
+    -webkit-font-smoothing: antialiased;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+html.is-mobile::-webkit-scrollbar,
+html.is-mobile body::-webkit-scrollbar {
+    display: none;
+    /* Chrome/Safari - hides the scrollbar, scrolling still works */
+    width: 0;
+    height: 0;
+}
+
+html.is-mobile main {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 12px)) !important;
+}
+
+body.modal-open #m-top-safearea,
+body.modal-open #m-top-vignette,
+body.modal-open #m-bottom-vignette {
+    opacity: 0 !important;
+    transition: opacity 0.25s ease !important;
 }
 
 #mobile-shell {
+    display: flex;
     flex-direction: column;
     width: 100%;
     min-height: 100vh;
-    background-color: var(--bg-main);
-    color: var(--text-primary);
-    transition: var(--theme-transition);
-    background: blue;
+    position: relative;
+    isolation: isolate;
 }
 
-/* ---------- Header ---------- */
-
-.m-header {
-    position: sticky;
-    top: 0;
-    z-index: 50;
-    padding: 1.1rem 1.25rem 0.75rem;
-    background-color: var(--bg-main);
+/* --- FROSTED GLASS EFFECT --- */
+.frosted-glass-card,
+.m-acrylic-card {
+    background: rgba(255, 255, 255, 0.05) !important;
+    -webkit-backdrop-filter: blur(30px) !important;
+    backdrop-filter: blur(30px) !important;
+    border-radius: 20px !important;
+    border: 1px solid rgba(255, 255, 255, 0.3) !important;
+    box-shadow:
+        0 8px 32px rgba(0, 0, 0, 0.1),
+        inset 0 1px 0 rgba(255, 255, 255, 0.5),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.1) !important;
+    overflow: hidden !important;
 }
 
-.m-header-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
+.frosted-glass-card::before,
+.m-acrylic-card::before {
+    content: '' !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 1px !important;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.8), transparent) !important;
+    pointer-events: none !important;
 }
 
-.m-icon-btn {
-    width: 42px;
-    height: 42px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 999px;
-    border: none;
-    background-color: var(--bg-header-element);
-    color: var(--text-primary);
-    font-size: 1.15rem;
+.frosted-glass-card::after,
+.m-acrylic-card::after {
+    content: '' !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 1px !important;
+    height: 100% !important;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), transparent, rgba(255, 255, 255, 0.3)) !important;
+    pointer-events: none !important;
 }
 
-.m-location {
-    flex: 1;
-    text-align: center;
-    font-size: 1.05rem;
-    font-weight: 600;
-    white-space: nowrap;
+.is-mobile .frosted-card {
+    background: rgba(15, 18, 25, 0.55) !important;
+    /* Better contrast in dark theme */
+}
+
+/* Clean frosted blur design - no console warnings */
+.frosted-glass-card {
+    background: rgba(255, 255, 255, 0.07) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+    backdrop-filter: blur(20px) saturate(180%) !important;
+
+    /* Subtle matte border for a luxury edge finish */
+    border: 1px solid rgba(255, 255, 255, 0.11) !important;
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.25) !important;
+
+    /* Forces GPU rendering (eliminates flicker and glitches) */
+    -webkit-transform: translateZ(0);
+    transform: translateZ(0);
+    will-change: backdrop-filter;
+}
+
+/* Dynamic weather background layer driven by the particle engine */
+.wx-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    pointer-events: none;
+    background: linear-gradient(180deg, var(--wx-c1, #4fa8e8) 0%, var(--wx-c2, #7cc4f0) 55%, var(--wx-c3, #bfe4fb) 100%);
+    transition: background 1.2s cubic-bezier(0.25, 1, 0.5, 1), filter 0.15s ease;
 }
 
-/* Chowany pasek wyszukiwania - pojawia się pod headerem po kliknięciu lupy */
-.m-search-bar {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    margin-top: 0.75rem;
-    padding: 0.6rem 1rem;
-    border-radius: 999px;
-    background-color: var(--bg-header-element);
-    color: var(--text-icon);
+#m-top-safearea {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: env(safe-area-inset-top, 20px) !important;
+    background: var(--wx-c1, #4fa8e8) !important;
+    pointer-events: none !important;
+    z-index: 51 !important;
+    transition: background 1.2s cubic-bezier(0.25, 1, 0.5, 1) !important;
 }
 
-.m-search-bar.hidden {
-    display: none;
+#m-top-vignette {
+    position: fixed !important;
+    top: env(safe-area-inset-top, 20px) !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 90px !important;
+    background: linear-gradient(to bottom, var(--wx-c1, #4fa8e8) 0%, rgba(0, 0, 0, 0) 100%) !important;
+    pointer-events: none !important;
+    z-index: 50 !important;
+    transition: background 1.2s cubic-bezier(0.25, 1, 0.5, 1) !important;
 }
 
-.m-search-bar input {
-    flex: 1;
-    border: none;
-    outline: none;
-    background: transparent;
-    color: var(--text-primary);
-    font-size: 0.95rem;
+.wx-bg canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
 }
 
-.m-icon-btn--ghost {
-    width: 32px;
-    height: 32px;
-    font-size: 0.95rem;
-    background-color: transparent;
+/* Safely elevates the content above the Canvas layer */
+#mobile-shell>*:not(.wx-bg) {
+    position: relative;
+    z-index: 1;
 }
 
-/* Panele przełączane przez bottom-nav (Pogoda / Mapa / Powiadomienia) */
-.m-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.m-panel.hidden {
-    display: none;
-}
-
-/* ---------- Content ---------- */
-
+/* ---------- Main Content Container ---------- */
 .m-content {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-    padding: 0.5rem 1.25rem 6rem;
-    /* dolny padding = miejsce na bottom-nav */
+    width: 100%;
+    padding: env(safe-area-inset-top, 20px) 16px calc(65px + env(safe-area-inset-bottom, 16px));
+    box-sizing: border-box;
 }
 
-/* Duża hero-karta dzisiejszej pogody, w stylu One UI: temperatura na pierwszym planie */
-.m-today-card {
-    border-radius: 2rem;
-    padding: 2rem 1.5rem;
+.m-panel {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 0.35rem;
-    background-color: var(--bg-card);
-    box-shadow: var(--mac-shadow);
+    width: 100%;
+    gap: 16px;
 }
 
-.m-today-temp {
-    font-size: 4.5rem;
+.m-panel.hidden {
+    display: none !important;
+}
+
+/* --- LOCATION AND TEMPERATURE SECTION ALIGNMENT --- */
+.m-hero-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    padding: calc(32px + env(safe-area-inset-top, 16px)) 24px 36px 24px !important;
+    color: #ffffff;
+}
+
+.m-hero-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+}
+
+.m-hero-location {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+}
+
+.m-hero-nav-icon {
+    font-size: 1.05rem;
+    color: var(--wx-accent-from, #3b82f6);
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+}
+
+.m-hero-chevron {
+    font-size: 1.1rem;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+#m-city-name {
+    font-size: 1.3rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.18), 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+.m-hero-temp-box {
+    margin: 22px 0 16px !important;
+    display: flex;
+    justify-content: flex-start;
+    align-items: flex-start;
+}
+
+#m-current-temperature {
+    font-size: 5.2rem;
     font-weight: 200;
     line-height: 1;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+    text-shadow: 0 4px 14px rgba(0, 0, 0, 0.15), 0 12px 34px rgba(0, 0, 0, 0.1);
 }
 
-.m-today-desc {
+.m-hero-desc-text {
+    font-size: 1.25rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.95);
+    letter-spacing: 0.01em;
+    margin: 0 0 12px;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+
+.m-hero-minmax {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.m-hero-minmax-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.m-hero-minmax-row i {
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.m-hero-feelslike {
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+/* ---------- ACRYLIC CARDS: dark matte glass (One UI mismatch fix) ---------- */
+.m-acrylic-card {
+    width: 100%;
+    background: rgba(20, 20, 26, 0.58) !important;
+    backdrop-filter: blur(35px) saturate(210%) !important;
+    -webkit-backdrop-filter: blur(35px) saturate(210%) !important;
+    border-radius: 28px !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    padding: 18px 20px !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22),
+        inset 0 1px 1px rgba(255, 255, 255, 0.06) !important;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.m-acrylic-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    user-select: none;
+}
+
+/* Headline in the hourly card (instead of icon+title, One UI style) */
+.m-hourly-headline {
     font-size: 1rem;
-    color: var(--text-light);
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.35;
+    margin: 0 0 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.m-today-minmax {
-    font-size: 0.9rem;
-    color: var(--text-light);
-    margin-top: 0.25rem;
+.m-hourly-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
 }
 
-/* Ogólna karta sekcji (godzinowa, 7-dniowa itd.) */
-.m-card {
-    border-radius: 1.75rem;
-    padding: 1.25rem 1.1rem;
-    background-color: var(--bg-card);
-    box-shadow: var(--mac-shadow);
+.m-hourly-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.m-hourly-inner {
+    display: flex;
+    flex-direction: column;
+    /* width set dynamically in JS (number of hours * column width) */
+}
+
+.m-card-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 1.05rem;
 }
 
 .m-card-title {
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-light);
-    margin-bottom: 0.85rem;
+    font-size: 0.9rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.01em;
+    color: rgba(255, 255, 255, 0.88) !important;
+    text-transform: none !important;
 }
 
-/* Godzinowa prognoza - wąski, poziomy pasek (nie kafelki 80px jak na desktopie) */
+.m-card-header-sub {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.38);
+}
+
+/* --- Hourly Forecast (Horizontal Swiper Track) --- */
 .m-hourly-track {
     display: flex;
-    overflow-x: auto;
-    gap: 1.1rem;
-    scrollbar-width: none;
+    padding-bottom: 4px;
+}
+
+#m-alert-dots span {
+    cursor: pointer;
 }
 
 .m-hourly-track::-webkit-scrollbar {
@@ -185,32 +369,398 @@ html.is-mobile body {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.35rem;
-    min-width: 44px;
+    gap: 6px;
+    text-align: center;
 }
 
 .m-hourly-item .m-hourly-time {
-    font-size: 0.7rem;
-    color: var(--text-light);
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.45);
+    font-weight: 500;
+}
+
+.m-hourly-item .m-hourly-icon {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: initial;
 }
 
 .m-hourly-item .m-hourly-temp {
-    font-size: 0.85rem;
-    font-weight: 600;
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: #ffffff;
 }
 
-/* 7-dniowa prognoza - pionowa lista wierszy */
+.m-hourly-graph {
+    height: 46px;
+    display: block;
+    margin: 2px 0 10px;
+    overflow: visible;
+}
+
+.m-hourly-graph .m-graph-line {
+    fill: none;
+    stroke: #ff8a3d;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.m-hourly-graph .m-graph-dot {
+    fill: #ffffff;
+}
+
+.m-hourly-precip-row {
+    display: flex;
+    padding-top: 2px;
+}
+
+.m-hourly-precip-item {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.m-hourly-precip-item i {
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.45);
+}
+
+/* --- "Next X hours" link below the hourly card --- */
+.m-hourly-more-link {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    width: 100%;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    background: none;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* ---------- ALERT / TREND CARD (e.g. "Rising temperatures") ---------- */
+.m-alert-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: relative;
+}
+
+.m-alert-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.m-alert-track {
+    position: relative;
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    touch-action: pan-y;
+    cursor: grab;
+}
+
+.m-alert-track:active {
+    cursor: grabbing;
+}
+
+.m-alert-reel {
+    display: flex;
+    /* reel and slide widths set dynamically in JS (px, measured at runtime) */
+}
+
+.m-alert-slide {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-sizing: border-box;
+    will-change: transform, opacity;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 14px 16px 26px;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+#m-hourly-strip {
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14) !important;
+}
+
+.m-alert-body {
+    display: flex;
+    align-items: stretch;
+    /* stretch (not flex-start): lets the right column grow to match the left text's height */
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+}
+
+.m-alert-text {
+    flex: 1;
+    font-size: 1rem;
+    /* clean base size for a 1:2 ratio with the value on the right */
+    font-weight: 700;
+    line-height: 1.35;
+    color: #ffffff;
+    margin: 0;
+}
+
+.m-alert-value {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: space-between;
+    /* e.g. "28°C" at the top, "Min 18°C" at the bottom, once the column stretches */
+    flex-shrink: 0;
+}
+
+.m-alert-value #m-alert-temp,
+.m-alert-value .m-alert-temp {
+    font-size: 2rem;
+    /* exactly 2x the size of the text on the left (1rem) */
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.m-alert-caption {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.m-alert-dots {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 12px;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.m-alert-dots span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.35);
+    pointer-events: auto;
+}
+
+.m-alert-dots span.active {
+    background: #ffffff;
+    transform: scale(1.15);
+}
+
+/* ---------- ACTIVITY CARD (Running / Cycling / Gardening) ----------
+ * Structure identical to .m-alert-card - same card/track/reel/dots classes,
+ * only the slide content differs. */
+.m-activity-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: relative;
+}
+
+.m-activity-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.m-activity-track {
+    position: relative;
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    touch-action: pan-y;
+    cursor: grab;
+}
+
+.m-activity-track:active {
+    cursor: grabbing;
+}
+
+.m-activity-reel {
+    display: flex;
+}
+
+.m-activity-slide {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-sizing: border-box;
+    will-change: transform, opacity;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 14px 16px 26px;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+.m-activity-body {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+}
+
+.m-activity-icon-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.m-activity-big-icon {
+    font-size: 2.6rem;
+    color: #ffffff;
+}
+
+.m-activity-hours {
+    display: flex;
+    justify-content: flex-end;
+    gap: 18px;
+}
+
+.m-activity-hour {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.m-activity-hour-time {
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.m-activity-hour-face {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+}
+
+.m-activity-hour-face--good {
+    background: rgba(34, 197, 94, 0.18);
+}
+
+.m-activity-hour-face--fair {
+    background: rgba(250, 204, 21, 0.18);
+}
+
+.m-activity-hour-face--poor {
+    background: rgba(239, 68, 68, 0.18);
+}
+
+.m-activity-hour-label {
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.m-activity-rating {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.m-activity-rating--good {
+    color: #4ade80;
+}
+
+.m-activity-rating--fair {
+    color: #facc15;
+}
+
+.m-activity-rating--poor {
+    color: #f87171;
+}
+
+.m-activity-desc {
+    font-size: 0.85rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.65);
+    margin: 0;
+}
+
+.m-activity-dots {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 12px;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.m-activity-dots span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.35);
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.m-activity-dots span.active {
+    background: #ffffff;
+    transform: scale(1.15);
+}
+
+/* --- 7-Day Forecast (Vertical List rows) --- */
 .m-daily-items {
     display: flex;
     flex-direction: column;
+    width: 100%;
 }
 
 .m-daily-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.65rem 0.1rem;
-    border-bottom: 1px solid var(--glass-border);
+    width: 100%;
+    padding: 14px 2px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    color: #ffffff;
+    box-sizing: border-box;
 }
 
 .m-daily-row:last-child {
@@ -219,64 +769,1570 @@ html.is-mobile body {
 
 .m-daily-day {
     flex: 1;
-    font-size: 0.9rem;
+    font-size: 1rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.m-daily-humidity {
+    flex: 0 0 48px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.8rem;
     font-weight: 500;
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.m-daily-humidity i {
+    font-size: 0.75rem;
 }
 
 .m-daily-icon {
-    flex: 0 0 32px;
+    flex: 0 0 40px;
     display: flex;
     justify-content: center;
+    align-items: center;
+    font-size: 1.3rem;
 }
 
 .m-daily-range {
-    flex: 0 0 90px;
+    flex: 0 0 95px;
     display: flex;
     justify-content: flex-end;
-    gap: 0.5rem;
-    font-size: 0.9rem;
+    gap: 12px;
+    font-size: 0.95rem;
 }
 
 .m-daily-range .m-daily-max {
     font-weight: 600;
+    color: #ffffff;
 }
 
 .m-daily-range .m-daily-min {
-    color: var(--text-light);
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.4);
 }
 
-/* ---------- Bottom navigation ---------- */
+/* ---------- MODAL OVERLAYS (full-screen panels blending with the UI) ---------- */
+.m-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(14, 15, 19, 0.92);
+    backdrop-filter: blur(25px);
+    -webkit-backdrop-filter: blur(25px);
+    padding: calc(env(safe-area-inset-top, 20px) + 12px) 20px env(safe-area-inset-bottom, 16px);
+    overflow-y: auto;
+    box-sizing: border-box;
+}
+
+.m-modal-header {
+    display: flex;
+    justify-content: space-between;
+    items-center: center;
+    width: 100%;
+    margin-bottom: 16px;
+}
+
+.m-modal-title {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -0.01em;
+}
+
+.m-search-header {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    padding: calc(20px + env(safe-area-inset-top, 12px)) 20px 20px 20px !important;
+    background: #0b0c10 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 16px !important;
+    box-sizing: border-box !important;
+    z-index: 2;
+    transition: box-shadow .35s ease, border-color .35s ease;
+    border-bottom-left-radius: 2rem;
+    border-bottom-right-radius: 2rem;
+}
+
+#m-search-close {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: rgba(255, 255, 255, 0.07) !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    color: #ffffff !important;
+    width: 44px !important;
+    height: 44px !important;
+    border-radius: 14px !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+    transition: background 0.2s;
+}
+
+#m-search-close:active {
+    background: rgba(255, 255, 255, 0.15) !important;
+}
+
+#m-search-close i {
+    font-size: 1.25rem !important;
+}
+
+#m-search-input {
+    flex: 1 !important;
+    background: rgba(255, 255, 255, 0.05) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 14px !important;
+    color: #ffffff !important;
+    padding: 12px 16px !important;
+    font-size: 1rem !important;
+    outline: none !important;
+}
+
+#m-search-input::placeholder {
+    color: rgba(255, 255, 255, 0.5) !important;
+}
+
+/* ---------- SEARCH AND MAP SYSTEM ---------- */
+.m-search-wrapper {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 20px) + 10px);
+    left: 16px;
+    right: 16px;
+    z-index: 110;
+}
+
+.m-search-input-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    color: #ffffff;
+    box-sizing: border-box;
+}
+
+.m-search-input-box input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: #ffffff;
+    font-size: 0.98rem;
+    font-weight: 400;
+}
+
+.m-search-input-box input::placeholder {
+    color: rgba(255, 255, 255, 0.35);
+}
+
+.m-search-icon {
+    font-size: 1.1rem;
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.m-mobile-map-container {
+    flex: 1;
+    position: relative;
+    width: 100%;
+    height: 100%;
+}
+
+.m-mobile-map-container .leaflet-container {
+    background: #0f1013 !important;
+    width: 100%;
+    height: 100%;
+}
+
+.leaflet-top,
+.leaflet-bottom {
+    display: none !important;
+}
+
+/* --- FULL-SCREEN PANELS --- */
+#m-panel-search-map,
+#m-panel-saved-locations,
+#m-panel-login,
+#m-panel-settings {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    z-index: 10000 !important;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+#m-panel-saved-locations {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    z-index: 10000 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+}
+
+#m-panel-search-map {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    z-index: 10000 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    /* Rigid vertical Flexbox split */
+    overflow: hidden !important;
+    background: #0b0c10 !important;
+}
+
+/* Inner map container, so it fills all available space without clipping the view */
+#m-map-container {
+    flex: 1 !important;
+    width: 100% !important;
+    height: 100% !important;
+    position: relative !important;
+}
+
+#m-mobile-map {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    z-index: 1 !important;
+}
+
+/* ---------- ELEGANT MAP BOTTOM SHEET (FROM THE SECOND SCREENSHOT) ---------- */
+#m-map-popup {
+    position: absolute;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    background: rgba(26, 27, 33, 0.68) !important;
+    backdrop-filter: blur(30px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    border-radius: 26px !important;
+    padding: 20px !important;
+    box-shadow: 0 16px 45px rgba(0, 0, 0, 0.55);
+    z-index: 1001;
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    gap: 16px;
+    transform: translateY(100%);
+    opacity: 0;
+    transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+    box-sizing: border-box;
+}
+
+#m-map-popup.is-visible {
+    transform: translateY(100%);
+    opacity: 1;
+    display: flex !important;
+}
+
+.m-popup-body {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    width: 100%;
+}
+
+#m-popup-city-name {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 2px;
+}
+
+#m-popup-weather-desc {
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.45);
+    font-weight: 500;
+}
+
+.m-popup-metrics {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#m-popup-temp {
+    font-size: 1.45rem;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+/* Pill buttons, per the mockup */
+.m-popup-actions {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+.m-popup-pill-btn {
+    flex: 1;
+    padding: 11px 16px;
+    border-radius: 16px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    text-align: center;
+    transition: background-color 0.2s, transform 0.1s;
+}
+
+.m-popup-pill-btn--secondary {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+
+.m-popup-pill-btn--secondary:active {
+    background: rgba(255, 255, 255, 0.14);
+    transform: scale(0.98);
+}
+
+.m-popup-pill-btn--primary {
+    background: #388af6;
+    color: #ffffff;
+}
+
+.m-popup-pill-btn--primary:active {
+    background: #1d73e7;
+    transform: scale(0.98);
+}
+
+/* ---------- ICON BUTTONS ---------- */
+.m-icon-btn {
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: none;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.1s;
+}
+
+.m-icon-btn--acrylic {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+
+.m-icon-btn--acrylic:active {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.m-icon-btn--ghost {
+    background: transparent;
+    color: rgba(255, 255, 255, 0.5);
+    width: 32px;
+    height: 32px;
+}
 
 .m-bottom-nav {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 60;
-    display: flex;
-    justify-content: space-around;
-    align-items: center;
-    padding: 0.6rem 0.5rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
-    background-color: var(--bg-header-element);
-    border-top: 1px solid var(--glass-border);
+    position: fixed !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: calc(65px + env(safe-area-inset-bottom, 0px)) !important;
+    background: var(--wx-vignette-bottom-color, var(--wx-c3, #bfe4fb)) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    border-top: none !important;
+    box-shadow: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 0 32px env(safe-area-inset-bottom, 0px) !important;
+    z-index: 9999 !important;
+    box-sizing: border-box !important;
+    transition: background 1.2s cubic-bezier(0.25, 1, 0.5, 1) !important;
 }
 
-.m-nav-item {
+#m-bottom-vignette {
+    position: fixed !important;
+    bottom: calc(65px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 130px !important;
+    background: linear-gradient(to top,
+            var(--wx-vignette-bottom-color, var(--wx-c3, #bfe4fb)) 0%,
+            var(--wx-vignette-bottom-color, var(--wx-c3, #bfe4fb)) 15%,
+            rgba(255, 255, 255, 0) 100%) !important;
+    pointer-events: none !important;
+    z-index: 9998 !important;
+    transition: background 1.2s cubic-bezier(0.25, 1, 0.5, 1) !important;
+}
+
+.m-bottom-nav .m-nav-item {
+    background: none;
+    border: none;
+    color: #ffffff;
+    font-size: 1.5rem;
+    opacity: 0.55;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    transition: opacity 0.25s, transform 0.15s, color 0.4s ease;
+}
+
+/* When the bar background is very light (e.g. sunny) - icons switch to a
+   dark color to stay readable regardless of sky brightness. */
+.wx-light-bottom .m-bottom-nav .m-nav-item {
+    color: #1a2b45;
+    opacity: 0.65;
+}
+
+.wx-light-bottom .m-bottom-nav .m-nav-item:active {
+    opacity: 1;
+}
+
+.m-bottom-nav .m-nav-item:active {
+    opacity: 1;
+    transform: scale(0.9);
+}
+
+#m-hub-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 100%;
+    user-select: none;
+}
+
+/* Locks scrolling on the modal backdrop */
+body.modal-open {
+    overflow: hidden !important;
+}
+
+/* ---------- SMOOTH ENTRY ANIMATIONS ---------- */
+@keyframes oneUiSmoothFade {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.animate-oneui-fade {
+    animation: oneUiSmoothFade 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.m-daily-icons {
+    flex: 0 0 76px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.m-daily-icon-single {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+}
+
+.m-daily-row--muted .m-daily-day {
+    color: rgba(255, 255, 255, 0.5);
+    font-weight: 500;
+}
+
+#m-panel-weather {
+    touch-action: pan-y;
+}
+
+#m-panel-weather {
+    position: relative;
+}
+
+.m-swipe-ghost {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    pointer-events: none;
+    display: none;
+    z-index: 2;
+}
+
+.m-hero-skeleton {
+    width: 140px;
+    height: 64px;
+    margin: 12px auto;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.12);
+    animation: m-hero-skeleton-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes m-hero-skeleton-pulse {
+
+    0%,
+    100% {
+        opacity: 0.4;
+    }
+
+    50% {
+        opacity: 0.8;
+    }
+}
+
+/* ---------- "RADAR AND MAPS" TILE ---------- */
+.m-radar-headline {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.m-radar-map {
+    width: 100%;
+    height: 220px;
+    border-radius: 16px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.m-radar-map .leaflet-control-attribution {
+    font-size: 0.6rem;
+    background: rgba(0, 0, 0, 0.35);
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.m-radar-caption {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.75);
+    margin: 10px 0 0;
+}
+
+/* ---------- "AQI" TILE ---------- */
+.m-aqi-headline {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.m-aqi-value {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin: 2px 0 12px;
+}
+
+.m-aqi-bar-track {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.15);
+    overflow: hidden;
+}
+
+.m-aqi-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    width: 0%;
+    transition: width 0.6s ease, background-color 0.6s ease;
+}
+
+/* ---------- "POLLEN" TILE ---------- */
+.m-pollen-headline {
+    color: #ffffff;
+}
+
+.m-pollen-items {
+    display: flex;
+    justify-content: space-around;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.m-pollen-item {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.2rem;
-    border: none;
+    gap: 6px;
+    flex: 1;
+}
+
+.m-pollen-icon {
+    font-size: 2.2rem;
+}
+
+.m-pollen-label {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.m-pollen-value {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+/* ---------- GRID: UV / HUMIDITY / WIND / DEW POINT / PRESSURE / VISIBILITY ---------- */
+.m-metrics-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.m-metric-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 210px;
+}
+
+.m-metric-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.75);
+    margin-bottom: 8px;
+}
+
+.m-metric-header i {
+    font-size: 1rem;
+}
+
+.m-metric-desc {
+    font-size: 1.05rem;
+    font-weight: 500;
+    color: #ffffff;
+    line-height: 1.3;
+    margin: 0 0 auto;
+}
+
+.m-metric-value-big {
+    font-size: 2rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin: 16px 0 0;
+}
+
+/* UV bar */
+.m-uv-bar {
+    position: relative;
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: linear-gradient(to right, #22c55e, #eab308, #f97316, #ef4444, #a855f7);
+    margin-top: 12px;
+}
+
+.m-uv-marker {
+    position: absolute;
+    top: 50%;
+    left: 0%;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #eab308;
+    border: 3px solid #ffffff;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #1f2937;
+    transition: left 0.6s ease;
+}
+
+/* Humidity bar */
+.m-humidity-bar-track {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.15);
+    margin-top: 12px;
+    overflow: hidden;
+}
+
+.m-humidity-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    width: 0%;
+    background: linear-gradient(to right, rgba(191, 219, 254, 0.9), #38bdf8);
+    transition: width 0.6s ease;
+}
+
+/* Wind compass */
+.m-wind-compass-wrap {
+    position: relative;
+    width: 140px;
+    height: 140px;
+    margin: 8px auto 0;
+}
+
+.m-wind-compass-wrap svg {
+    width: 100%;
+    height: 100%;
+}
+
+.m-compass-label {
+    font-size: 9px;
+    fill: rgba(255, 255, 255, 0.55);
+    font-weight: 600;
+    text-anchor: middle;
+}
+
+.m-compass-label--n {
+    fill: #f87171;
+}
+
+.m-compass-label--sub {
+    font-size: 7px;
+    fill: rgba(255, 255, 255, 0.35);
+}
+
+.m-wind-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.m-metric-inline-value {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #ffffff;
+    display: block;
+    text-align: center;
+}
+
+.m-metric-inline-unit {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.75);
+    display: block;
+    text-align: center;
+}
+
+.m-pressure-gauge-wrap {
+    position: relative;
+    width: 140px;
+    height: 140px;
+    margin: 8px auto 0;
+}
+
+.m-pressure-gauge-wrap svg {
+    width: 100%;
+    height: 100%;
+}
+
+.m-pressure-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+/* ---------- "SUN" TILE ---------- */
+.m-sun-arc {
+    width: 100%;
+    aspect-ratio: 320 / 170;
+}
+
+.m-sun-arc svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.m-sun-times {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+}
+
+.m-sun-time-col {
+    flex: 1;
+    text-align: center;
+}
+
+.m-sun-time-label {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.65);
+    margin: 0 0 4px;
+}
+
+.m-sun-time-value {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin: 0;
+}
+
+/* ---------- "MOON" TILE ---------- */
+.m-moon-layout {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.m-moon-visual-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.m-moon-visual {
+    width: 110px;
+    height: 110px;
+}
+
+.m-moon-visual svg {
+    width: 100%;
+    height: 100%;
+}
+
+.m-moon-phase-name {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.85);
+    text-align: center;
+    margin: 0;
+}
+
+.m-moon-info-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.m-moon-info-label {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.65);
+    margin: 0 0 2px;
+}
+
+.m-moon-info-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin: 0;
+}
+
+/* --- STICKY LOCATION PILL IN MOBILE MODE ---
+ * A separate, always-present position:fixed element (NOT position:sticky on the
+ * original pill in .m-hero-top-row) - #mobile-shell has overflow-hidden (needed to
+ * clip the horizontal swipe between cities), which breaks position:sticky for its
+ * descendants. Fixed sidesteps this (it isn't clipped by an ancestor's overflow, as
+ * long as no ancestor has transform/filter). Smooth show/hide via opacity+transform
+ * (position itself isn't animated), driven by the .is-visible class from JS listening
+ * to the real window scroll. */
+.m-sticky-location-pill {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 12px) + 8px);
+    left: 50%;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 16px;
+    border-radius: 9999px;
+    background-color: rgba(35, 35, 42, 0.85);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    backdrop-filter: blur(16px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    color: #ffffff;
+    font-size: 1.05rem;
+    font-weight: 500;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-50%) translateY(-10px) scale(0.92);
+    transition: opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+        transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    will-change: opacity, transform;
+    cursor: pointer;
+    user-select: none;
+}
+
+.m-sticky-location-pill i {
+    font-size: 0.95rem;
+}
+
+.m-sticky-location-pill.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0) scale(1);
+}
+
+/* Button in the vignette bar/layer - fixed top-right position */
+.m-top-right-btn {
+    position: fixed !important;
+    top: calc(env(safe-area-inset-top, 20px) + 10px) !important;
+    right: 16px !important;
+    z-index: 60 !important;
+    /* Above the vignette's z-index: 50 */
+    pointer-events: auto !important;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 9999px;
+
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+
+    cursor: pointer;
+    transition: transform 0.2s ease, opacity 0.25s ease !important;
+}
+
+/* Account button - fixed top-left position (mirrors .m-top-right-btn) */
+.m-top-left-btn {
+    position: fixed !important;
+    top: calc(env(safe-area-inset-top, 20px) + 10px) !important;
+    left: 16px !important;
+    z-index: 60 !important;
+    pointer-events: auto !important;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 9999px;
+
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+    font-size: 1.05rem;
+
+    cursor: pointer;
+    transition: transform 0.2s ease, opacity 0.25s ease !important;
+    padding: 0;
+    overflow: hidden;
+}
+
+.m-top-left-btn:active {
+    transform: scale(0.92);
+}
+
+body.modal-open .m-top-left-btn {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.m-top-left-avatar {
+    width: 100%;
+    height: 100%;
+    border-radius: 9999px;
+    object-fit: cover;
+}
+
+.m-top-right-btn:active {
+    transform: scale(0.92);
+}
+
+/* Hides the button while a modal is open (same as the vignette) */
+body.modal-open .m-top-right-btn {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+/* ---------- TILE REORDER MODE ---------- */
+#m-panel-weather.is-reorder-mode>*:not(.m-hero-layout),
+#m-panel-weather.is-reorder-mode #m-metrics-grid>.m-metric-card {
+    animation: m-tile-wobble 0.28s ease-in-out infinite;
+    cursor: grab;
+    touch-action: none;
+}
+
+/* Excludes #m-metrics-grid from this rule - its children (.m-metric-card) are
+   separate draggable tiles, so they must NOT get pointer-events:none here
+   (previously they got it by accident as "panel grandchildren"). */
+#m-panel-weather.is-reorder-mode>*:not(.m-hero-layout):not(#m-metrics-grid)>* {
+    pointer-events: none;
+}
+
+/* Only the INSIDE of each metric card (one level deeper) loses pointer-events. */
+#m-panel-weather.is-reorder-mode #m-metrics-grid>.m-metric-card>* {
+    pointer-events: none;
+}
+
+/* The metrics grid itself shouldn't wobble as a whole in edit mode
+   (it's a direct child of the panel) - only its children above wobble. */
+#m-panel-weather.is-reorder-mode #m-metrics-grid {
+    animation: none;
+    cursor: default;
+    touch-action: pan-y;
+}
+
+#m-panel-weather.is-reorder-mode .m-hero-layout {
+    opacity: 0.55;
+}
+
+@keyframes m-tile-wobble {
+
+    0%,
+    100% {
+        transform: rotate(-0.6deg);
+    }
+
+    50% {
+        transform: rotate(0.6deg);
+    }
+}
+
+.m-tile-dragging {
+    animation: none !important;
+    cursor: grabbing !important;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4) !important;
+    opacity: 0.96;
+}
+
+#m-top-right-icon.is-active {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+/* ---------- LOGIN PANEL (MOBILE, FULL-SCREEN) ---------- */
+#m-panel-login {
+    justify-content: space-between;
+    background: rgba(12, 16, 24, 0.55) !important;
+    backdrop-filter: blur(30px) saturate(160%);
+    -webkit-backdrop-filter: blur(30px) saturate(160%);
+}
+
+.m-login-safearea {
+    height: env(safe-area-inset-top, 20px);
+    flex-shrink: 0;
+}
+
+.m-login-close-btn {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 20px) + 14px);
+    right: 16px;
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 20 !important;
+    /* Always above the panel content */
+}
+
+.m-login-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 24px;
+    box-sizing: border-box;
+}
+
+.m-login-header {
+    text-align: center;
+    margin-bottom: 28px;
+}
+
+.m-login-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin: 0 0 6px 0;
+}
+
+.m-login-subtitle {
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.6);
+    margin: 0;
+}
+
+.m-login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.m-login-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.m-login-field label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.55);
+    padding-left: 2px;
+}
+
+.m-login-field input {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    padding: 14px 16px;
+    font-size: 0.95rem;
+    color: #ffffff;
+    outline: none;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.m-login-field input::placeholder {
+    color: rgba(255, 255, 255, 0.35);
+}
+
+.m-login-field input:focus {
+    border-color: rgba(59, 130, 246, 0.7);
+    background: rgba(255, 255, 255, 0.11);
+}
+
+.m-login-error {
+    font-size: 0.78rem;
+    color: #f87171;
+    text-align: center;
+    margin: 0;
+}
+
+.m-login-ghost-btn {
     background: transparent;
-    color: var(--text-nav-inactive);
-    font-size: 0.65rem;
-    padding: 0.3rem 0.9rem;
+    border: none;
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 0.82rem;
+    font-weight: 500;
+    text-align: center;
+    padding: 6px;
+    cursor: pointer;
+    transition: color 0.2s ease;
 }
 
-.m-nav-item i {
+.m-login-ghost-btn:active {
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.m-login-primary-btn {
+    background: linear-gradient(135deg, #3b82f6, #2563eb);
+    border: none;
+    border-radius: 14px;
+    padding: 15px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #ffffff;
+    cursor: pointer;
+    box-shadow: 0 10px 24px rgba(37, 99, 235, 0.35);
+    transition: transform 0.15s ease, opacity 0.2s ease;
+}
+
+.m-login-primary-btn:active {
+    transform: scale(0.97);
+}
+
+.m-login-primary-btn:disabled {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+.m-login-otp-view {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.m-login-otp-info {
+    text-align: center;
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.65);
+    margin: 0 0 4px 0;
+}
+
+.m-login-otp-info strong {
+    color: #ffffff;
+}
+
+.m-login-otp-inputs {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+}
+
+.m-login-otp-box {
+    width: 44px;
+    height: 54px;
+    text-align: center;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 12px;
+    outline: none;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.m-login-otp-box:focus {
+    border-color: rgba(59, 130, 246, 0.7);
+    background: rgba(255, 255, 255, 0.11);
+}
+
+.m-login-social {
+    flex-shrink: 0;
+    padding: 0 24px calc(env(safe-area-inset-bottom, 16px) + 20px) 24px;
+}
+
+.m-login-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.m-login-divider::before,
+.m-login-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.m-login-divider span {
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.45);
+    white-space: nowrap;
+}
+
+.m-login-social-row {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+}
+
+.m-login-social-btn {
+    width: 52px;
+    height: 52px;
+    border-radius: 9999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #ffffff;
     font-size: 1.35rem;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.2s ease;
 }
 
-.m-nav-item.active {
-    color: var(--active-blue);
+.m-login-social-btn:active {
+    transform: scale(0.92);
+    background: rgba(255, 255, 255, 0.15);
+}
+
+/* ---------- ACCOUNT DROPDOWN MENU (logged-in user, click on m-top-left-icon) ---------- */
+.m-account-menu {
+    position: fixed !important;
+    top: calc(env(safe-area-inset-top, 20px) + 54px) !important;
+    left: 16px !important;
+    z-index: 65 !important;
+    min-width: 195px;
+    border-radius: 16px;
+    background: rgba(28, 32, 44, 0.72);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+    padding: 6px;
+    transform-origin: top left;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.m-account-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 11px 12px;
+    border-radius: 11px;
+    background: transparent;
+    border: none;
+    color: #ffffff;
+    font-size: 0.86rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.m-account-menu-item:active {
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.m-account-menu-item i {
+    font-size: 1.05rem;
+    opacity: 0.85;
+    flex-shrink: 0;
+}
+
+.m-account-menu-item--danger {
+    color: #f87171;
+}
+
+.m-account-menu-item--danger i {
+    color: #f87171;
+}
+
+/* --- SETTINGS PANEL WITH A MORE TRANSPARENT BACKGROUND --- */
+
+#m-panel-settings {
+    justify-content: flex-start;
+    background: transparent !important;
+}
+
+.m-settings-content {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: calc(env(safe-area-inset-top, 20px) + 52px) 22px calc(env(safe-area-inset-bottom, 16px) + 28px) 22px;
+    box-sizing: border-box;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    border: none !important;
+    overflow-y: auto;
+
+    /* Lighter darkening overlay and reduced blur (12px) */
+    background: rgba(12, 16, 24, 0.35) !important;
+    backdrop-filter: blur(12px) saturate(140%);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+}
+
+/* --- LOGIN PANEL --- */
+
+#m-panel-login {
+    justify-content: space-between;
+    background: rgba(12, 16, 24, 0.35) !important;
+    backdrop-filter: blur(12px) saturate(140%);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+}
+
+.m-settings-section {
+    margin-top: 26px;
+}
+
+.m-settings-section:first-of-type {
+    margin-top: 8px;
+}
+
+.m-settings-section-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #ffffff;
+    margin: 0 0 6px 0;
+}
+
+.m-settings-section-desc {
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.55);
+    margin: 0 0 12px 0;
+    line-height: 1.4;
+}
+
+.m-settings-subtitle {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.55);
+    margin: 14px 0 6px 0;
+}
+
+.m-settings-subtitle:first-of-type {
+    margin-top: 0;
+}
+
+.m-settings-pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.m-settings-pill {
+    padding: 9px 16px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.m-settings-pill:active {
+    transform: scale(0.95);
+}
+
+.m-settings-pill.is-active {
+    background: linear-gradient(135deg, var(--wx-accent-from, #3b82f6), var(--wx-accent-to, #2563eb));
+    border-color: transparent;
+    color: #ffffff;
+}
+
+/* ---------- SAVED LOCATIONS PANEL - same blur as login/settings ---------- */
+#m-panel-saved-locations {
+    background: rgba(12, 16, 24, 0.35) !important;
+    backdrop-filter: blur(12px) saturate(140%);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+}
+
+/* ---------- CITY SEARCH SUGGESTIONS (MOBILE) ---------- */
+.m-search-results {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 0;
+    right: 0;
+    max-height: 60vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    z-index: 50 !important;
+
+    border-radius: 24px;
+    background: linear-gradient(180deg,
+            rgba(11, 12, 16, 0.97) 0%,
+            rgba(16, 20, 28, 0.92) 35%,
+            rgba(16, 20, 28, 0.86) 100%);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.4);
+
+    /* Performance over animations: plain opacity+transform, no JS ticking (GSAP) */
+    opacity: 0;
+    transform: translateY(-8px);
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.m-search-results.is-open {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+.m-search-header.has-results {
+    border-bottom-color: transparent !important;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05);
+    /* Subtle "seam" instead of a hard edge */
+}
+
+.m-search-result-header {
+    padding: 10px 20px 6px 20px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.m-search-result-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 20px;
+    cursor: pointer;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+
+    /* Light fade+slide, no blur/scale - cheap to render on mobile */
+    opacity: 0;
+    transform: translateY(6px);
+    transition: background 0.15s ease, opacity 0.2s ease, transform 0.2s ease;
+}
+
+.m-search-result-item.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.m-search-result-star i {
+    display: inline-block;
+    transform-origin: center;
+}
+
+.m-search-result-item:active {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.m-search-result-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.m-search-result-name {
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.m-search-result-desc {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 0.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.m-search-result-star {
+    background: none;
+    border: none;
+    padding: 6px;
+    flex-shrink: 0;
+    color: rgba(255, 255, 255, 0.4);
+    font-size: 1.25rem;
+    display: flex;
+}
+
+.m-search-result-star.is-saved {
+    color: #facc15;
 }

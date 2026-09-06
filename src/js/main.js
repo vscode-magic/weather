@@ -2,21 +2,50 @@ import { auth, db, googleProvider, FIREBASE_FUNCTION_URL, NOTIFICATION_FUNCTION_
 import { doc, getDoc, setDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { initThemeObservers } from "./ui/theme.js";
 import { deviceMode } from "./deviceMode.js";
-import { initMobileShell, destroyMobileShell } from "./ui/mobileShell.js";
+import {
+    initMobileShell,
+    destroyMobileShell,
+    renderMobileHourlyCard,
+    renderMobileAlertCarousel,
+    renderMobileActivityCard,
+    renderMobileRadarCard,
+    renderMobileAirQualityCards,
+    renderMobileMetricsGrid,
+    renderMobileSunMoonCards,
+    renderMobileDailyList,
+    renderMobileHubDots,
+    cacheHeroSnapshot,
+    applyMobileLayoutOrder,
+    getMobileLayoutOrder,
+    onMobileLayoutSave,
+} from "./ui/mobileShell.js";
 import { renderHourlyView } from "./ui/hourlyForecast.js";
-import { fetchHybridWeatherData, fetchHourlyData, normalizeHybridData } from "./api/openMeteo.js";
+import { fetchHybridWeatherData, fetchHourlyData, fetchDailySummary, normalizeHybridData } from "./api/openMeteo.js";
 import { skycastScheduler } from "./api/weatherScheduler.js";
-import { convertTemp, mapWMOToIcon } from "./utils/weatherUtils.js";
+import { convertTemp, mapWMOToIcon, getWeatherDescription } from "./utils/weatherUtils.js";
 import { initMapAndChartLogic } from "./ui/layout.js";
-import { loadNotificationsFromFirebase, syncNotificationsWithFirebase, EventDispatcher, SkyCastDatabase, formatRelativeTimestamp } from "./services/notifications.js";
+import { loadNotificationsFromFirebase, syncNotificationsWithFirebase, EventDispatcher, SkyCastDatabase, formatRelativeTimestamp, notificationsReady } from "./services/notifications.js";
+import { AppLoader } from "./ui/loader.js";
+import { setMobileWeatherBackground } from "./ui/weatherBackground.js";
 
-// --- Orkiestracja trybu mobile/desktop ---
 document.addEventListener('DOMContentLoaded', () => {
-    deviceMode.init(); // synchroniczny bootstrap w <head> już ustawił klasy is-mobile/is-desktop,
-    // to tylko podpina reaktywny nasłuch na zmiany (resize/obrót)
+    deviceMode.init();
+
+    if (typeof onMobileLayoutSave === 'function') {
+        onMobileLayoutSave((newLayout) => {
+            saveMobileLayoutToFirebase(newLayout);
+        });
+    }
 
     if (deviceMode.isMobile()) {
         initMobileShell();
+
+        const localLayout = JSON.parse(localStorage.getItem('skycast_mobile_layout'));
+        if (localLayout && Array.isArray(localLayout)) {
+            setTimeout(() => {
+                applyMobileLayoutOrder(localLayout);
+            }, 50);
+        }
     }
 
     deviceMode.onChange((mode, prevMode) => {
@@ -24,26 +53,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (mode === 'mobile') {
             initMobileShell();
+            refreshMobileWeatherUI();
+
+            const localLayout = JSON.parse(localStorage.getItem('skycast_mobile_layout'));
+            if (localLayout && Array.isArray(localLayout)) {
+                setTimeout(() => {
+                    applyMobileLayoutOrder(localLayout);
+                }, 50);
+            }
         } else {
             destroyMobileShell();
         }
-
-        // TODO (kolejny krok): gdy layout.js będzie miał init()/destroy(),
-        // tutaj dołączymy: mode === 'desktop' ? initMapAndChartLogic() : (mapa.destroy())
-        // Na razie initMapAndChartLogic() i renderHourlyView() nadal odpalają się
-        // ZAWSZE w innych blokach DOMContentLoaded, niezależnie od trybu - to jest
-        // świadomie zostawione na osobny krok, bo wymaga rozbicia layout.js na init/destroy.
     });
 });
 
+// Fades in the main app shell once auth/init finishes, and plays the mobile nav-dot entrance animation.
 function revealApp() {
     const appRoot = document.getElementById('app-root');
     if (appRoot) {
         appRoot.classList.remove('opacity-0');
         appRoot.classList.add('opacity-100');
     }
+
+    if (deviceMode.isMobile() && typeof playNavDotsEntrance === 'function') {
+        playNavDotsEntrance();
+    }
 }
 
+// Syncs the theme toggle checkbox(es) with whatever theme class is currently applied to <body>.
 function syncThemeToggle() {
     const isCurrentlyLight = document.body.classList.contains('light-theme');
 
@@ -59,6 +96,7 @@ function syncThemeToggle() {
     }
 }
 
+// Pushes the current saved locations and recent searches to the user's Firestore document.
 async function syncWithFirebase() {
     const user = auth.currentUser;
     if (!user) return;
@@ -94,6 +132,7 @@ async function syncWithFirebase() {
     }
 }
 
+// Adds mouse-wheel and click-drag scrolling behavior to a horizontal slider element.
 function setupScrollLogic(slider) {
     if (!slider) return;
     let isDown = false;
@@ -124,6 +163,7 @@ function setupScrollLogic(slider) {
     });
 }
 
+// Persists the chosen theme (light/dark) to the signed-in user's Firestore document.
 async function saveThemeToFirebase(theme) {
     const user = auth.currentUser;
     if (!user) return;
@@ -140,6 +180,28 @@ async function saveThemeToFirebase(theme) {
     }
 }
 
+// Saves the mobile card layout order locally, and to Firestore when the user is signed in.
+async function saveMobileLayoutToFirebase(layoutOrder) {
+    localStorage.setItem('skycast_mobile_layout', JSON.stringify(layoutOrder));
+
+    const user = auth.currentUser;
+    if (!user) return;
+
+    try {
+        const userDoc = doc(db, "users", user.uid);
+        await setDoc(userDoc, {
+            mobileLayout: layoutOrder,
+            lastUpdated: new Date()
+        }, { merge: true });
+
+        console.log("💾 [Firebase] Pomyślnie zapisano nowy układ kafelków mobilnych.");
+    } catch (e) {
+        console.error("❌ Błąd zapisu układu kafelków do Firebase:", e);
+    }
+}
+
+// Loads the signed-in user's saved locations, searches, layout and theme from Firestore
+// and applies them to local state and the UI.
 async function loadFromFirebase() {
     const user = auth.currentUser;
     if (!user) return;
@@ -157,11 +219,15 @@ async function loadFromFirebase() {
             lastSearches = data.lastSearches || [];
             localStorage.setItem('lastSearches', JSON.stringify(lastSearches));
 
-            // Pobieramy motyw z chmury, a w przypadku jego braku – z localStorage (fallback na 'dark')
+            if (data.mobileLayout && Array.isArray(data.mobileLayout)) {
+                localStorage.setItem('skycast_mobile_layout', JSON.stringify(data.mobileLayout));
+                if (deviceMode.isMobile() && typeof applyMobileLayoutOrder === 'function') {
+                    applyMobileLayoutOrder(data.mobileLayout);
+                }
+            }
+
             const localTheme = localStorage.getItem('theme') || 'dark';
             const firebaseTheme = data.theme || localTheme;
-
-            // Jeśli w Firestore brakuje pola 'theme', automatycznie uzupełniamy profil w chmurze
             if (!data.theme && auth.currentUser) {
                 saveThemeToFirebase(localTheme);
             }
@@ -169,7 +235,6 @@ async function loadFromFirebase() {
             const isCurrentlyLight = document.body.classList.contains('light-theme');
             const wantsLight = firebaseTheme === 'light';
 
-            // Zmianę klas aplikujemy tylko wtedy, gdy stan z chmury wymusza realną zmianę
             if (isCurrentlyLight !== wantsLight) {
                 localStorage.setItem('theme', firebaseTheme);
                 if (wantsLight) {
@@ -206,50 +271,64 @@ let currentView = 'next 7 days';
 let searchInput;
 let resultsContainer;
 
+let allCities = [];
+let lastSearches = JSON.parse(localStorage.getItem('lastSearches')) || [];
+let savedLocations = JSON.parse(localStorage.getItem('savedLocations')) || [];
+
+// Remembers the currently active location in localStorage so it can be restored on reload.
+function saveActiveLocation(lat, lon, name) {
+    try {
+        localStorage.setItem('skycast_active_location', JSON.stringify({ lat, lon, name, ts: Date.now() }));
+    } catch (e) { }
+}
+
+// Reads back the last remembered active location from localStorage, if any.
+function getActiveLocation() {
+    try {
+        const raw = localStorage.getItem('skycast_active_location');
+        return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+// Requests the device's GPS coordinates via the browser Geolocation API.
 function getUserLocation() {
     return new Promise((resolve, reject) => {
         if (!navigator.geolocation) {
             console.error("🛰️ [SkyCast GPS] Geolokalizacja nie jest wspierana przez przeglądarkę.");
-            reject("Geolokalizacja nie jest wspierana.");
+            reject(new Error("Geolokalizacja nie jest wspierana."));
             return;
         }
 
-        // Rygorystyczna konfiguracja modułu GPS / Wi-Fi Triangulation
         const geoOptions = {
-            enableHighAccuracy: true,  // Wymuszenie fizycznego GPS/karty sieciowej zamiast przybliżenia IP z bazy ISP
-            timeout: 7000,             // Maksymalny czas oczekiwania na sprzęt: 7 sekund
-            maximumAge: 0              // Absolutny zakaz czytania przestarzałych rekordów z cache przeglądarki
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 60000
         };
 
         console.log("🛰️ [SkyCast GPS] Żądam precyzyjnych danych z modułu lokalizacji...");
 
         navigator.geolocation.getCurrentPosition(
             (position) => {
-                let lat = position.coords.latitude;
-                let lon = position.coords.longitude;
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
 
                 console.log(`🛰️ [SkyCast GPS] Urządzenie zwróciło pozycję: [Lat: ${lat}, Lon: ${lon}]`);
-                if (lat > 50.75 && lat < 50.85 && lon > 21.35 && lon < 21.50) {
-                    console.warn("⚠️ [SkyCast GPS] Wykryto przekłamany węzeł centralny ISP (Opatów). Koryguję pozycję na Orzesze.");
-                    lat = 50.1444;
-                    lon = 18.7744;
-                }
 
                 resolve({ lat, lon });
             },
             (error) => {
-                console.warn(`❌ [SkyCast GPS] Błąd modułu sprzętowego (Kod: ${error.code}). Uruchamiam procedurę fallback...`);
-                resolve({
-                    lat: 50.1444,
-                    lon: 18.7744,
-                    isFallback: true
-                });
+                console.warn(`❌ [SkyCast GPS] Błąd modułu sprzętowego (Kod: ${error.code}). Przekazuję do obsługi fallbacku...`);
+
+                reject(error);
             },
             geoOptions
         );
     });
 }
 
+// Wraps a function so repeated calls within `delay` collapse into a single trailing call.
 function debounce(func, delay) {
     let timeoutId;
     return function (...args) {
@@ -262,6 +341,7 @@ function debounce(func, delay) {
     };
 }
 
+// Handles the Google One Tap credential callback by signing the user into Firebase.
 async function handleCredentialResponse(response) {
     try {
         console.log("🎫 [One Tap] Otrzymano token uwierzytelniający od Google.");
@@ -281,6 +361,7 @@ window.handleCredentialResponse = handleCredentialResponse;
 window.autocompleteService = null;
 window.geocoder = null;
 
+// Lazily initializes the Google Maps Places/Geocoder services once the SDK has loaded.
 function initGoogleServices() {
     if (typeof google !== 'undefined' && google.maps && google.maps.places) {
         window.autocompleteService = new google.maps.places.AutocompleteService();
@@ -296,38 +377,64 @@ initGoogleServices();
 initMapAndChartLogic();
 
 const weatherIcons = {
-    // Day
+    // Dzień
     sunny: "https://lottie.host/942a5f4b-ac20-4515-a67e-b1f8ddcd7717/vFAzQT18X7.lottie",
+    clear: "https://lottie.host/942a5f4b-ac20-4515-a67e-b1f8ddcd7717/vFAzQT18X7.lottie",
+    partlyCloudy: "https://lottie.host/2e937a1d-7bb2-487a-ab81-31284f0aca5d/dovv1rIzQG.lottie",
     partlyCloudyDay: "https://lottie.host/2e937a1d-7bb2-487a-ab81-31284f0aca5d/dovv1rIzQG.lottie",
     cloudy: "https://lottie.host/7cc10b87-9d3f-42b1-8f39-08e01669f95d/zByMTqeLBV.lottie",
+
+    // Opady i Burze
+    rain: "https://lottie.host/fcb69efa-fce8-460a-80c2-c5fd3028d844/IUf5fgVaRL.lottie",
     rainy: "https://lottie.host/fcb69efa-fce8-460a-80c2-c5fd3028d844/IUf5fgVaRL.lottie",
+    drizzle: "https://lottie.host/d94210ed-ce9a-4194-8223-afc9f9390661/r44PToRcah.lottie",
     sunRain: "https://lottie.host/d94210ed-ce9a-4194-8223-afc9f9390661/r44PToRcah.lottie",
+    thunderstorm: "https://lottie.host/fc6fb364-7636-44f0-89b5-be36b15bdcd7/0J9VwNkY8j.lottie",
     storm: "https://lottie.host/fc6fb364-7636-44f0-89b5-be36b15bdcd7/0J9VwNkY8j.lottie",
 
-    // Night 
+    // Noc
     clearNight: "https://lottie.host/0d6ca7b6-417f-470e-9de9-1d6689b23c68/8qKbuGEnD1.lottie",
+    partlyCloudyNight: "https://lottie.host/d47e62ee-848b-4013-bfda-ae20787fa940/jlyw0wDs9o.lottie",
     cloudyNight: "https://lottie.host/d47e62ee-848b-4013-bfda-ae20787fa940/jlyw0wDs9o.lottie",
     rainNight: "https://lottie.host/08393b06-4255-4348-a989-39c1aa862092/BnqSilbyTw.lottie",
+
+    // Atmosferyczne
     snow: "https://lottie.host/fb2bdfa3-0cc1-4e6f-ac36-6f995fc0eadf/yzH8lwtoGf.lottie",
     fog: "https://lottie.host/6986818c-8a88-4a47-891c-6d47a372aa52/I7HBQba3Lk.lottie",
     fogSun: "https://lottie.host/3cec7945-b8e2-4cb4-8d6c-b62135acee44/GE1z3ecAcH.lottie",
 
+    // UI
     news: "ph-newspaper",
 };
 
 window.weatherIcons = weatherIcons;
 let isAppInitialized = false;
 
+let coreWeatherDataPromise = null;
+// Kicks off the first weather data load exactly once, memoizing the in-flight promise.
+function ensureCoreWeatherData() {
+    if (!coreWeatherDataPromise) {
+        coreWeatherDataPromise = initializeCoreWeatherData().then(() => {
+            isAppInitialized = true;
+        });
+    }
+    return coreWeatherDataPromise;
+}
+
 let googleSdkLoaded = false;
 window.oneTapInitialized = false;
 
+// Manually (re)attempts to show the Google One Tap sign-in prompt.
 window.triggerGoogleOneTap = function () {
     console.log("🚀 [One Tap] Próba uruchomienia z poziomu Bridge...");
     tryInitializeOneTap();
 };
 
+let isInitialAuthChecked = false;
+
+// Initializes and displays the Google One Tap prompt, guarded against re-entry or an existing session.
 function tryInitializeOneTap() {
-    if (!window.googleSdkReady || auth.currentUser || window.oneTapInitialized) {
+    if (!window.googleSdkReady || !isInitialAuthChecked || auth.currentUser || window.oneTapInitialized) {
         return;
     }
 
@@ -362,10 +469,11 @@ function tryInitializeOneTap() {
     }
 }
 
-/**
- * ASYNCHRONICZNY OBSERWATOR STRONY - ZOPTYMALIZOWANY POD KROK 2 (ZABEZPIECZONY PRZED RACINGIEM)
- */
+// Reacts to Firebase auth state changes: updates the header/UI for signed-in vs guest,
+// pulls the user's saved profile data, and kicks off the initial weather load either way.
 onAuthStateChanged(auth, async (user) => {
+    isInitialAuthChecked = true;
+
     const userIconDiv = document.querySelector('.user-icon');
     const rightSection = document.querySelector('.right-section');
     const mapElement = document.getElementById('map');
@@ -373,13 +481,14 @@ onAuthStateChanged(auth, async (user) => {
 
     const authStartTime = performance.now();
 
-    // Szybka synchronizacja przełączników na bazie tego, co wstrzyknął skrypt inline w <head>
     syncThemeToggle();
 
     if (user) {
-        console.log("🔒 [Auth] Użytkownik zweryfikowany pomyślnie:", user.uid);
-        if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
+        console.log("🔒 [Auth] User verified successfully:", user.uid);
+
+        if (window.oneTapInitialized && typeof google !== 'undefined' && google.accounts?.id) {
             google.accounts.id.cancel();
+            window.oneTapInitialized = false;
         }
 
         if (loginModal) loginModal.style.display = 'none';
@@ -387,57 +496,40 @@ onAuthStateChanged(auth, async (user) => {
         if (rightSection) rightSection.style.display = 'flex';
         if (mapElement) mapElement.style.pointerEvents = 'auto';
 
+        const mobileTopLeftBtn = document.getElementById('m-top-left-icon');
+        if (mobileTopLeftBtn) {
+            mobileTopLeftBtn.innerHTML = user.photoURL
+                ? `<img src="${user.photoURL}" class="m-top-left-avatar" alt="Zdjęcie profilowe">`
+                : '<i class="ph ph-user"></i>';
+        }
+
         try {
-            // Pobieramy dane profilu z Firebase
             await Promise.all([
                 loadFromFirebase(),
                 loadNotificationsFromFirebase()
             ]);
-
-            // Po załadowaniu z Firebase sprawdzamy, czy baza nie zmieniła nam motywu, i aktualizujemy suwaki
             syncThemeToggle();
-            console.log("✅ [Auth] Konfiguracja profilu zsynchronizowana z Firestore.");
+            console.log("✅ [Auth] Profile configuration synchronized with Firestore.");
         } catch (error) {
-            console.error("❌ [Auth] Krytyczny błąd pobierania danych profilu:", error);
+            console.error("❌ [Auth] Critical profile data retrieval error:", error);
             syncThemeToggle();
         }
-
-        if (!isAppInitialized) {
-            await initializeCoreWeatherData();
-            isAppInitialized = true;
-        } else {
-            if (typeof LAT !== 'undefined' && typeof LON !== 'undefined') {
-                skycastScheduler.start(LAT, LON);
-            }
-            refreshSavedLocationsWeather();
-        }
-
-        // Aktywacja MutationObservera dla motywu dopiero po pełnej autoryzacji i wyrenderowaniu klocków pogody
-        if (typeof activeMarkers !== 'undefined' && typeof createMarkerIcon === 'function') {
-            initThemeObservers(activeMarkers, createMarkerIcon);
-        }
-
-        const elapsedTime = performance.now() - authStartTime;
-        const remainingDelay = Math.max(0, 750 - elapsedTime);
-
-        setTimeout(() => {
-            revealApp();
-        }, remainingDelay);
-
     } else {
-        console.log("🔓 [Auth] Brak aktywnej sesji użytkownika. Czyszczenie środowiska.");
+        console.log("🔓 [Auth] No active user session. Clearing environment configurations.");
 
         if (typeof skycastScheduler !== 'undefined' && typeof skycastScheduler.stop === 'function') {
             skycastScheduler.stop();
         }
 
-        isAppInitialized = false;
         window.oneTapInitialized = false;
 
         if (loginModal) loginModal.style.display = 'flex';
         if (userIconDiv) userIconDiv.innerHTML = '<i class="ph ph-user"></i>';
         if (rightSection) rightSection.style.display = 'none';
         if (mapElement) mapElement.style.pointerEvents = 'none';
+
+        const mobileTopLeftBtnLoggedOut = document.getElementById('m-top-left-icon');
+        if (mobileTopLeftBtnLoggedOut) mobileTopLeftBtnLoggedOut.innerHTML = '<i class="ph ph-user"></i>';
 
         if (window.skycastManager) {
             window.skycastManager.queue = [];
@@ -450,50 +542,41 @@ onAuthStateChanged(auth, async (user) => {
 
         syncThemeToggle();
 
-        const elapsedTime = performance.now() - authStartTime;
-        const remainingDelay = Math.max(0, 750 - elapsedTime);
-
-        setTimeout(() => {
-            revealApp();
-        }, remainingDelay);
-
-        if (window.googleSdkReady) {
-            tryInitializeOneTap();
-        }
+        tryInitializeOneTap();
     }
+
+    if (!isAppInitialized) {
+        await ensureCoreWeatherData();
+    } else {
+        if (typeof LAT !== 'undefined' && typeof LON !== 'undefined') {
+            skycastScheduler.start(LAT, LON);
+        }
+        refreshSavedLocationsWeather();
+    }
+
+    if (typeof window.activeMarkers !== 'undefined' && typeof window.createMarkerIcon === 'function') {
+        initThemeObservers(window.activeMarkers, window.createMarkerIcon);
+    }
+
+    const elapsedTime = performance.now() - authStartTime;
+    const remainingDelay = Math.max(0, 750 - elapsedTime);
+
+    setTimeout(() => {
+        revealApp();
+    }, remainingDelay);
 });
 
-/**
- * Event listener drzewa DOM.
- */
-document.addEventListener('DOMContentLoaded', () => {
-    // Od razu ustawiamy odpowiedni stan przełącznika suwaka
+// Boots the app once the DOM is ready: wires up theme/search/logout controls,
+// then initializes the map and weather pipeline in sequence, reporting progress via AppLoader.
+document.addEventListener('DOMContentLoaded', async () => {
     syncThemeToggle();
-
     if (typeof updateBellColor === 'function') updateBellColor();
-
-    const bell = document.getElementById('notificationBell');
-    if (bell) {
-        // ✨ Dodajemy async, żeby móc użyć await w środku
-        bell.addEventListener('click', async () => {
-            if (typeof resetNotificationBell === 'function') {
-                resetNotificationBell();
-
-                // ✨ Wywołanie synchronizacji po zresetowaniu powiadomień
-                if (typeof syncNotificationsWithFirebase === 'function') {
-                    await syncNotificationsWithFirebase();
-                }
-            }
-        });
-    }
-
-    syncThemeToggle();
+    AppLoader.completeStep('CORE');
 
     const themeToggle = document.querySelector('.theme-switch input[type="checkbox"]') || document.getElementById('theme-switch-input');
     if (themeToggle) {
         themeToggle.addEventListener('change', async () => {
             const bodyElement = document.body;
-            // Zgodnie z Twoją logiką interfejsu: checked = true oznacza DARK, checked = false oznacza LIGHT
             const activeTheme = themeToggle.checked ? 'dark' : 'light';
 
             if (activeTheme === 'light') {
@@ -503,9 +586,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             localStorage.setItem('theme', activeTheme);
-
             await saveThemeToFirebase(activeTheme);
-
             if (typeof updateBellColor === 'function') updateBellColor();
         });
     }
@@ -516,6 +597,29 @@ document.addEventListener('DOMContentLoaded', () => {
     if (searchInput) {
         searchInput.addEventListener('input', handleSearch);
         searchInput.addEventListener('focus', showInitialResults);
+    }
+
+    if (!window._skycastSearchDismissHandlersAttached) {
+        window._skycastSearchDismissHandlersAttached = true;
+
+        document.addEventListener('click', (e) => {
+            if (!resultsContainer || resultsContainer.classList.contains('hidden')) return;
+            const clickedInsideInput = searchInput && searchInput.contains(e.target);
+            const clickedInsideResults = resultsContainer.contains(e.target);
+            if (!clickedInsideInput && !clickedInsideResults) {
+                resultsContainer.classList.add('hidden');
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (resultsContainer) resultsContainer.classList.add('hidden');
+                if (searchInput) {
+                    searchInput.value = '';
+                    searchInput.blur();
+                }
+            }
+        });
     }
 
     const logoutBtn = document.querySelector('aside .ph-sign-out')?.parentElement;
@@ -531,8 +635,60 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     if (typeof setupNavigation === 'function') setupNavigation();
+    AppLoader.completeStep('UI');
+
+    try {
+        if (typeof initMapAndChartLogic === 'function') {
+            initMapAndChartLogic();
+        }
+        AppLoader.completeStep('MAP');
+    } catch (e) {
+        console.error("Map initialization failed", e);
+        AppLoader.completeStep('MAP');
+    }
+
+    try {
+        const asyncTasks = [];
+
+        const authPromise = new Promise((resolve) => {
+            const unsubscribe = onAuthStateChanged(auth, (user) => {
+                AppLoader.completeStep('AUTH');
+                unsubscribe();
+                resolve();
+            });
+        });
+        asyncTasks.push(authPromise);
+
+        if (typeof fetchHybridWeatherData === 'function') {
+            const weatherPromise = authPromise
+                .then(async () => {
+                    if (typeof initializeCoreWeatherData === 'function') {
+                        await ensureCoreWeatherData();
+                    }
+                    return fetchHybridWeatherData(LAT, LON);
+                })
+                .then(() => {
+                    AppLoader.completeStep('WEATHER');
+                })
+                .catch((err) => {
+                    console.error("Weather data fetch failed", err);
+                    AppLoader.completeStep('WEATHER');
+                });
+            asyncTasks.push(weatherPromise);
+        } else {
+            AppLoader.completeStep('WEATHER');
+        }
+
+        await Promise.all(asyncTasks);
+
+    } catch (globalAsyncError) {
+        console.error("Critical error during async bootstrap pipeline", globalAsyncError);
+        AppLoader.completeStep('AUTH');
+        AppLoader.completeStep('WEATHER');
+    }
 });
 
+// Applies a scheduler-pushed weather update to the mobile hero UI and background.
 function handleWeatherUpdate(payload) {
     if (!payload) return;
 
@@ -541,6 +697,33 @@ function handleWeatherUpdate(payload) {
     if (payload.lat && payload.lon) {
         LAT = payload.lat;
         LON = payload.lon;
+        window.LAT = LAT; window.LON = LON;
+    }
+
+    const normalized = Array.isArray(payload) ? payload : normalizeHybridData(payload.dailyData || payload);
+
+    if (normalized && normalized.length > 0) {
+        const todayData = normalized[0];
+        const currentTemp = todayData.temp !== undefined ? parseFloat(todayData.temp) : 0;
+        const feelsLikeC = todayData.feel !== undefined ? parseFloat(todayData.feel) : currentTemp;
+        const maxC = todayData.tempMax ?? currentTemp;
+        const minC = todayData.tempMin ?? currentTemp;
+        const weatherCode = todayData.currentWeatherCode ?? todayData.wmoCode ?? todayData.weatherCode ?? 0;
+        const description = getWeatherDescription(weatherCode);
+        const isDay = todayData.isDay ?? 1;
+
+        const activeDeviceMode = typeof deviceMode !== 'undefined' ? deviceMode : window.deviceMode;
+        if (activeDeviceMode && typeof activeDeviceMode.updateMobileWeatherHero === 'function') {
+            activeDeviceMode.updateMobileWeatherHero(undefined, currentTemp, description, {
+                maxC: maxC,
+                minC: minC,
+                feelsLikeC: feelsLikeC
+            });
+        }
+
+        if (typeof setMobileWeatherBackground === 'function' && typeof mapWMOToIcon === 'function') {
+            setMobileWeatherBackground(mapWMOToIcon(weatherCode, isDay));
+        }
     }
 
     if (typeof updateActiveView === 'function') {
@@ -548,31 +731,59 @@ function handleWeatherUpdate(payload) {
     }
 }
 
+// Resolves the app's starting location (remembered, saved home, or GPS/default fallback),
+// then starts the weather scheduler and loads the initial data set.
 async function initializeCoreWeatherData() {
-    try {
-        console.log("⏳ [Core] Pobieranie współrzędnych urządzenia za pomocą GPS...");
-        const coords = await getUserLocation();
-        LAT = coords.lat;
-        LON = coords.lon;
-        console.log("🛰️ [Core] Geolokalizacja sprzętowa ustalona pomyślnie.");
-    } catch (error) {
-        console.warn("⚠️ [Core] Brak uprawnień GPS lub timeout. Sprawdzam bazę danych miast...");
 
-        if (savedLocations && savedLocations.length > 0) {
+    const remembered = getActiveLocation();
+
+    if (remembered && typeof remembered.lat === 'number' && typeof remembered.lon === 'number') {
+        LAT = remembered.lat;
+        LON = remembered.lon;
+        window.LAT = LAT; window.LON = LON;
+        console.log(`💾 [Core] Przywrócono zapamiętaną lokalizację: ${remembered.name || ''} [${LAT}, ${LON}].`);
+    } else {
+        const startupMode = localStorage.getItem('skycast_startup_location_mode') || 'gps';
+        const hasSavedHome = typeof savedLocations !== 'undefined' && savedLocations && savedLocations.length > 0;
+
+        if (startupMode === 'saved' && hasSavedHome) {
             const home = savedLocations[0];
             LAT = parseFloat(home.lat);
             LON = parseFloat(home.lng);
-            console.log(`🏠 [Core] Wczytano domyślną lokalizację profilu: ${home.name}`);
+            window.LAT = LAT; window.LON = LON;
+            console.log(`🏠 [Core] Ustawienie "Zapisana lokalizacja" - wczytano: ${home.name} [${LAT}, ${LON}]`);
         } else {
-            LAT = 52.2297;
-            LON = 21.0122;
-            console.log("🏙️ [Core] Brak punktów odniesienia. Używam lokalizacji domyślnej (Warszawa).");
+            try {
+                console.log("⏳ [Core] Pobieranie współrzędnych urządzenia za pomocą GPS...");
+                const coords = await getUserLocation();
+                LAT = coords.lat;
+                LON = coords.lon;
+                window.LAT = LAT; window.LON = LON;
+                console.log(`🛰️ [Core] Geolokalizacja sprzętowa ustalona pomyślnie: [${LAT}, ${LON}].`);
+            } catch (error) {
+                console.warn("⚠️ [Core] Brak uprawnień GPS, timeout lub błąd urządzenia. Sprawdzam bazę danych miast...");
+
+                if (hasSavedHome) {
+                    const home = savedLocations[0];
+                    LAT = parseFloat(home.lat);
+                    LON = parseFloat(home.lng);
+                    window.LAT = LAT; window.LON = LON;
+                    console.log(`🏠 [Core] Wczytano domyślną lokalizację profilu: ${home.name} [${LAT}, ${LON}]`);
+                } else {
+                    LAT = 52.2297;
+                    LON = 21.0122;
+                    window.LAT = LAT; window.LON = LON;
+                    console.log("🏙️ [Core] Brak punktów odniesienia. Używam lokalizacji domyślnej (Warszawa).");
+                }
+            }
         }
     }
 
     try {
         skycastScheduler.subscribe(handleWeatherUpdate);
         skycastScheduler.start(LAT, LON);
+
+        console.log(`⏳ [Core] Pobieranie danych pogodowych dla współrzędnych: [${LAT}, ${LON}]...`);
         await Promise.all([
             initWeather(),
             updateLocationName(LAT, LON),
@@ -585,6 +796,7 @@ async function initializeCoreWeatherData() {
     }
 }
 
+// Signs the user in via a Google popup.
 async function login() {
     try {
         await signInWithPopup(auth, googleProvider);
@@ -594,6 +806,7 @@ async function login() {
     }
 }
 
+// Signs the current user out and reloads the page.
 async function logout() {
     try {
         await signOut(auth);
@@ -604,6 +817,27 @@ async function logout() {
     }
 }
 
+// Re-renders only the mobile cards whose display depends on the 12h/24h time format
+// (activity, radar, sun/moon), without refetching the full weather payload.
+// Re-renders only the mobile cards whose display depends on the 12h/24h time format
+// (activity, radar, sun/moon), without refetching the full weather payload.
+window.refreshMobileTimeFormatDependentCards = async function () {
+    const lat = window.LAT, lon = window.LON;
+    if (typeof lat !== 'number' || typeof lon !== 'number') return;
+
+    if (typeof renderMobileActivityCard === 'function') {
+        await renderMobileActivityCard(() => fetchHourlyData(lat, lon));
+    }
+    if (typeof renderMobileRadarCard === 'function') {
+        await renderMobileRadarCard(lat, lon, () => fetchHourlyData(lat, lon));
+    }
+    if (typeof renderMobileSunMoonCards === 'function') {
+        await renderMobileSunMoonCards(lat, lon);
+    }
+};
+
+// Fetches and renders the full weather view: hero data, the 7-day strip, hourly view,
+// and (on mobile) all the dependent mobile cards.
 async function initWeather() {
     const container = document.getElementById('forecast-view');
     if (!container) return;
@@ -625,16 +859,108 @@ async function initWeather() {
         return;
     }
 
+    if (typeof window.updateWeatherChart === 'function') {
+        await window.updateWeatherChart();
+    }
+
+    const todayData = weatherData[0];
+    const currentTemp = todayData.temp !== undefined ? parseFloat(todayData.temp) : 0;
+    const feelsLikeC = todayData.feel !== undefined ? parseFloat(todayData.feel) : currentTemp;
+    const maxC = todayData.tempMax ?? currentTemp;
+    const minC = todayData.tempMin ?? currentTemp;
+    const weatherCode = todayData.currentWeatherCode ?? todayData.wmoCode ?? todayData.weatherCode ?? todayData.weather_code ?? 0;
+    const description = getWeatherDescription(weatherCode);
+
+    const activeDeviceMode = typeof deviceMode !== 'undefined' ? deviceMode : (window.deviceMode || null);
+    const isMobileDevice = activeDeviceMode?.isMobile ? activeDeviceMode.isMobile() : false;
+    const unit = typeof currentUnit !== 'undefined' ? currentUnit : (window.currentUnit || 'C');
+
+    if (activeDeviceMode && typeof activeDeviceMode.updateMobileWeatherHero === 'function') {
+        activeDeviceMode.updateMobileWeatherHero(undefined, currentTemp, description, {
+            maxC: maxC,
+            minC: minC,
+            feelsLikeC: feelsLikeC
+        });
+    }
+
+    if (isMobileDevice) {
+        const todayWeatherData = weatherData[0];
+        const initialWmoCode = todayWeatherData.currentWeatherCode ?? todayWeatherData.wmoCode ?? todayWeatherData.weatherCode ?? todayWeatherData.weather_code ?? 0;
+        const initialIsDay = todayWeatherData.isDay ?? dailyRaw.current_weather?.is_day ?? 1;
+
+        const currentIconKey = mapWMOToIcon(initialWmoCode, initialIsDay);
+        if (typeof setMobileWeatherBackground === 'function') {
+            setMobileWeatherBackground(currentIconKey);
+        }
+    }
+
+    if (isMobileDevice) {
+        if (typeof renderMobileHourlyCard === 'function') {
+            await renderMobileHourlyCard(
+                () => fetchHourlyData(LAT, LON),
+                mapWMOToIcon,
+                weatherIcons,
+                (t) => convertTemp(t, unit)
+            );
+        }
+        if (typeof renderMobileDailyList === 'function') {
+            await renderMobileDailyList(
+                () => fetchDailySummary(LAT, LON),
+                mapWMOToIcon,
+                weatherIcons,
+                (t) => convertTemp(t, unit)
+            );
+        }
+
+        if (Array.isArray(weatherData) && weatherData.length > 0 && typeof renderMobileAlertCarousel === 'function') {
+            if (typeof buildMobileAlertSlides === 'function') {
+                renderMobileAlertCarousel(buildMobileAlertSlides(weatherData));
+            } else if (typeof window.buildMobileAlertSlides === 'function') {
+                renderMobileAlertCarousel(window.buildMobileAlertSlides(weatherData));
+            }
+        }
+
+        if (typeof renderMobileActivityCard === 'function') {
+            await renderMobileActivityCard(() => fetchHourlyData(LAT, LON));
+        }
+
+        if (typeof renderMobileRadarCard === 'function') {
+            await renderMobileRadarCard(LAT, LON, () => fetchHourlyData(LAT, LON));
+        }
+
+        if (typeof renderMobileAirQualityCards === 'function') {
+            await renderMobileAirQualityCards(LAT, LON);
+        }
+
+        if (typeof renderMobileMetricsGrid === 'function') {
+            await renderMobileMetricsGrid(LAT, LON, (t) => convertTemp(t, unit));
+        }
+        if (typeof renderMobileSunMoonCards === 'function') {
+            await renderMobileSunMoonCards(LAT, LON);
+        }
+    }
+
     const fragment = document.createDocumentFragment();
     container.innerHTML = '';
     container.className = "flex-1 flex-grow min-w-[360px] max-w-full flex gap-4 overflow-x-auto lg:overflow-x-visible xl:overflow-x-auto";
 
     weatherData.forEach((data, index) => {
-        const wmoCode = data.wmoCode ?? data.weatherCode;
-        const isDay = data.isDay ?? dailyRaw.current_weather?.is_day ?? 1;
+        // Prawidłowe wyciągnięcie kodu WMO z uwzględnieniem wszystkich możliwych nazw właściwości
+        const wmoCode = data.currentWeatherCode
+            ?? data.wmoCode
+            ?? data.weatherCode
+            ?? data.weather_code
+            ?? data.code
+            ?? 0;
 
+        // Dla pierwszego dnia sprawdzamy porę dnia (dzień/noc), dla kolejnych dni wymuszamy dzień (1)
+        const isDay = index === 0
+            ? (data.isDay ?? dailyRaw.current_weather?.is_day ?? 1)
+            : 1;
+
+        // Pobranie klucza i weryfikacja z mapą ikon
         const iconKey = mapWMOToIcon(wmoCode, isDay);
-        const iconUrl = weatherIcons[iconKey];
+        const iconUrl = weatherIcons[iconKey] || weatherIcons.sunny || weatherIcons.clear || '';
 
         const displayDay = data.day;
         const displayDate = data.date ?? data.time;
@@ -654,14 +980,14 @@ async function initWeather() {
                 </div>
                 <div class="flex-1 px-5 py-4 flex flex-col justify-between text-black">
                     <div class="flex justify-between items-center w-full">
-                        <div class="text-[64px] font-bold leading-none">${convertTemp(maxTemp, currentUnit)}<span class="text-[32px] vertical-align-top">°</span></div>
+                        <div class="text-[64px] font-bold leading-none">${convertTemp(maxTemp, unit)}<span class="text-[32px] vertical-align-top">°</span></div>
                         <div class="w-[clamp(25%,55%,100%)] max-w-[150px] max-h-[80px] aspect-square shrink-0 ml-auto flex justify-end items-center">
                             <dotlottie-wc src="${iconUrl}" autoplay loop class="w-full h-full scale-[1.5] origin-right-center"></dotlottie-wc>
                         </div>
                     </div>
                     <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] leading-tight pb-2">
                         <div class="space-y-0.5">
-                            <p><span class="opacity-60">Odczuwalna:</span> <b>${convertTemp(appMax, currentUnit)}°</b></p>
+                            <p><span class="opacity-60">Odczuwalna:</span> <b>${convertTemp(appMax, unit)}°</b></p>
                             <p><span class="opacity-60">Wiatr:</span> <b>${wind} km/h</b></p>
                             <p><span class="opacity-60">Ciśnienie:</span> <b>${pressure} hPa</b></p>
                         </div>
@@ -679,7 +1005,7 @@ async function initWeather() {
                 <div class="h-[50px] shrink-0 flex items-center justify-center">
                     <dotlottie-wc src="${iconUrl}" autoplay loop class="w-full h-full scale-[1.4]"></dotlottie-wc>
                 </div>
-                <div class="text-[38px] text-[var(--text-primary)] font-bold leading-none">${convertTemp(maxTemp, currentUnit)}°</div>
+                <div class="text-[38px] text-[var(--text-primary)] font-bold leading-none">${convertTemp(maxTemp, unit)}°</div>
             </div>
         `;
 
@@ -697,9 +1023,11 @@ async function initWeather() {
 
     container.appendChild(fragment);
 
+    const activeView = typeof currentView !== 'undefined' ? currentView : (window.currentView || 'today');
+
     if (hourlyData && typeof renderHourlyView === 'function') {
         renderHourlyView(
-            currentView === 'tomorrow',
+            activeView === 'tomorrow',
             () => hourlyData,
             mapWMOToIcon,
             weatherIcons,
@@ -713,24 +1041,30 @@ async function initWeather() {
     if (weatherData.length >= 2 && typeof triggerConsoleNotifications === 'function') {
         const legacyToday = {
             ...weatherData[0],
-            weatherCode: weatherData[0].wmoCode ?? weatherData[0].weatherCode,
+            weatherCode: weatherData[0].currentWeatherCode ?? weatherData[0].wmoCode ?? weatherData[0].weatherCode ?? 0,
             temp: weatherData[0].tempMax ?? weatherData[0].temp,
             wind: weatherData[0].windMax ?? weatherData[0].wind,
             pressure: weatherData[0].pressureMax ?? weatherData[0].pressure,
             humidity: weatherData[0].humidityMax ?? weatherData[0].humidity,
             isDay: weatherData[0].isDay ?? dailyRaw.current_weather?.is_day ?? 1,
-            icon: mapWMOToIcon(weatherData[0].wmoCode ?? weatherData[0].weatherCode, weatherData[0].isDay ?? dailyRaw.current_weather?.is_day ?? 1)
+            icon: mapWMOToIcon(
+                weatherData[0].currentWeatherCode ?? weatherData[0].wmoCode ?? weatherData[0].weatherCode ?? 0,
+                weatherData[0].isDay ?? dailyRaw.current_weather?.is_day ?? 1
+            )
         };
 
         const legacyTomorrow = {
             ...weatherData[1],
-            weatherCode: weatherData[1].wmoCode ?? weatherData[1].weatherCode,
+            weatherCode: weatherData[1].currentWeatherCode ?? weatherData[1].wmoCode ?? weatherData[1].weatherCode ?? 0,
             temp: weatherData[1].tempMax ?? weatherData[1].temp,
             wind: weatherData[1].windMax ?? weatherData[1].wind,
             pressure: weatherData[1].pressureMax ?? weatherData[1].pressure,
             humidity: weatherData[1].humidityMax ?? weatherData[1].humidity,
-            isDay: weatherData[1].isDay ?? dailyRaw.current_weather?.is_day ?? 1,
-            icon: mapWMOToIcon(weatherData[1].wmoCode ?? weatherData[1].weatherCode, weatherData[1].isDay ?? dailyRaw.current_weather?.is_day ?? 1)
+            isDay: 1,
+            icon: mapWMOToIcon(
+                weatherData[1].currentWeatherCode ?? weatherData[1].wmoCode ?? weatherData[1].weatherCode ?? 0,
+                1
+            )
         };
 
         triggerConsoleNotifications(legacyToday, legacyTomorrow);
@@ -741,16 +1075,6 @@ async function initWeather() {
 document.addEventListener('DOMContentLoaded', () => {
     if (typeof updateBellColor === 'function') updateBellColor();
 
-    const bell = document.getElementById('notificationBell');
-    if (bell) {
-        bell.addEventListener('click', () => {
-            if (typeof resetNotificationBell === 'function') {
-                resetNotificationBell();
-            }
-        });
-    }
-
-    // Pobieramy przyciski nawigacji
     const todayBtn = document.getElementById('nav-today');
     const tomorrowBtn = document.getElementById('nav-tomorrow');
     const nextDaysBtn = document.getElementById('nav-next-days');
@@ -799,6 +1123,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof setupNavigation === 'function') setupNavigation();
 });
 
+// Highlights the active Today/Tomorrow/Next-days nav tab and dims the others.
 function setActiveNavTab(activeTarget) {
     const tabs = ['nav-today', 'nav-tomorrow', 'nav-next-days'];
     tabs.forEach(id => {
@@ -819,6 +1144,7 @@ function setActiveNavTab(activeTarget) {
     }
 }
 
+// Re-renders whichever forecast view (today/tomorrow/7-day) is currently selected.
 async function updateActiveView() {
     const todayBtn = document.getElementById('nav-today');
     const tomorrowBtn = document.getElementById('nav-tomorrow');
@@ -841,6 +1167,7 @@ async function updateActiveView() {
 
 window.updateActiveView = updateActiveView;
 
+// Globally switches the temperature unit and refreshes the active view to match.
 window.setUnit = function (newUnit) {
     currentUnit = newUnit;
     window.currentUnit = newUnit;
@@ -864,20 +1191,12 @@ window.skycast = {
         if (typeof saveNotificationsToFirebase === 'function') {
             saveNotificationsToFirebase(window.skycastManager.queue);
         }
-
-        if (typeof triggerNewNotificationAnimation === 'function') {
-            triggerNewNotificationAnimation();
-        }
     },
 
     pushAlert: (alertPayload) => {
         EventDispatcher.pushToQueue(alertPayload);
         if (typeof saveNotificationsToFirebase === 'function') {
             saveNotificationsToFirebase(window.skycastManager.queue);
-        }
-
-        if (typeof triggerNewNotificationAnimation === 'function') {
-            triggerNewNotificationAnimation();
         }
     },
 
@@ -894,29 +1213,16 @@ window.skycast = {
             saveNotificationsToFirebase([]);
         }
 
-        const bell = document.getElementById('notificationBell');
-        if (bell) bell.removeAttribute('data-has-notif');
-
         const container = document.getElementById('skycast-toast-container');
         if (container) container.innerHTML = '';
 
-        if (typeof updateBellColor === 'function') {
-            updateBellColor();
+        if (typeof EventDispatcher !== 'undefined' && typeof EventDispatcher.updateBadgeCount === 'function') {
+            EventDispatcher.updateBadgeCount(false);
         }
     }
 };
 
-window.dzwon = async function () {
-    window.skycast.pushAlert({
-        title: "System Update",
-        desc: "Native asset bindings for the system bell animation audio module have been synchronized.",
-        type: "system",
-        tag: "SYSTEM",
-        priority: SkyCastDatabase.priorities.INFO,
-        duration: 4000
-    });
-};
-
+// Runs the weather-alert analysis once per session and queues any resulting notifications.
 function triggerConsoleNotifications(today, tomorrow) {
     if (window.skycastLogRendered) return;
     window.skycastLogRendered = true;
@@ -931,6 +1237,7 @@ if (document.readyState === 'loading') {
     EventDispatcher.init();
 }
 
+// Converts a pollutant concentration (PM2.5/PM10) into a US AQI value via linear interpolation.
 function calculateUSAQI(concentration, type) {
     let breakpoints, aqis;
     if (type === 'pm2_5') {
@@ -953,6 +1260,7 @@ function calculateUSAQI(concentration, type) {
     return 500;
 }
 
+// Fetches (or reuses cached) air-quality data, extrapolates missing days, and renders the AQI cards.
 async function renderAirQuality() {
     const container = document.getElementById('forecast-view');
     if (!container) return;
@@ -1103,93 +1411,6 @@ async function renderAirQuality() {
     }
 }
 
-const bellElement = document.querySelector('#notificationBell');
-
-function getLottie() {
-    return bellElement ? bellElement.dotLottie : null;
-}
-
-window.dzwon = async function () {
-    const bellComponent = document.getElementById('notificationBell');
-    const popup = document.getElementById('skycast-notification');
-
-    if (!popup) {
-        console.error("System alertów: Nie znaleziono elementu #skycast-notification w DOM.");
-        return;
-    }
-
-    if (popup.classList.contains('show')) return;
-    const isLightTheme = document.body.classList.contains('light-theme');
-
-    try {
-        if (bellComponent) {
-            if (isLightTheme) {
-                bellComponent.style.filter = "invert(24%) sepia(13%) saturate(378%) hue-rotate(202deg) brightness(95%) contrast(89%)";
-            } else {
-                bellComponent.style.filter = "none";
-            }
-
-            if (typeof bellComponent.play === 'function') {
-                bellComponent.play();
-            } else if (bellComponent.dotLottie && typeof bellComponent.dotLottie.play === 'function') {
-                bellComponent.dotLottie.play();
-            } else {
-                bellComponent.setAttribute('playing', 'true');
-            }
-        }
-    } catch (error) {
-        console.warn("Wystąpił problem z odtworzeniem animacji dzwonka Lottie:", error);
-    }
-
-    popup.classList.remove('hide-active');
-    popup.classList.add('show');
-
-    setTimeout(() => {
-        popup.classList.remove('show');
-        popup.classList.add('hide-active');
-
-        try {
-            if (bellComponent) {
-                if (bellComponent.dotLottie && typeof bellComponent.dotLottie.stop === 'function') {
-                    bellComponent.dotLottie.stop();
-                } else if (typeof bellComponent.stop === 'function') {
-                    bellComponent.stop();
-                } else if (typeof bellComponent.pause === 'function') {
-                    bellComponent.pause();
-                } else {
-                    bellComponent.removeAttribute('playing');
-                }
-                if (isLightTheme) {
-                    bellComponent.style.filter = "invert(24%) sepia(13%) saturate(378%) hue-rotate(202deg) brightness(95%) contrast(89%)";
-                } else {
-                    bellComponent.style.filter = "none";
-                }
-            }
-        } catch (e) {
-            console.warn("Nie udało się zatrzymać odtwarzacza Lottie:", e);
-        }
-    }, 4000);
-};
-
-if (bellElement) {
-    bellElement.addEventListener('ready', () => {
-        const lottie = getLottie();
-        if (lottie) {
-            lottie.pause();
-            lottie.frame = 0;
-            console.log("System gotowy. Wpisz 'dzwon()' w konsoli, aby odtworzyć.");
-        }
-    });
-}
-
-window.resetDzwonka = function () {
-    const lottie = getLottie();
-    if (lottie) {
-        lottie.pause();
-        lottie.frame = 0;
-        console.log("Zresetowano dzwonek.");
-    }
-};
 
 document.querySelector('#toggle-input').addEventListener('change', function (e) {
     const container = document.getElementById('forecast-view');
@@ -1213,6 +1434,7 @@ const menuToggle = document.querySelector('#menu-toggle');
 const sidebar = document.querySelector('#main-sidebar');
 const overlay = document.querySelector('#sidebar-overlay');
 
+// Slides the sidebar menu in or out based on the menu toggle's checked state.
 function toggleSidebar() {
     const isOpen = menuToggle.checked;
 
@@ -1241,6 +1463,7 @@ if (overlay) overlay.addEventListener('click', () => {
 
 const SAVED_CITIES = ['Warsaw', 'London', 'New York', 'Tokyo'];
 
+// Renders the saved-locations sidebar list from the already-fetched weather cache.
 function renderSidebarFromCache() {
     const container = document.querySelector('.js-scroll-content-v2');
     if (!container || !savedLocationsCache || savedLocationsCache.length === 0) return;
@@ -1287,7 +1510,7 @@ function renderSidebarFromCache() {
                     </button>
                 </div>
             </div>
-        `; 
+        `;
     });
 
     htmlContent += '<div class="h-20"></div>';
@@ -1296,6 +1519,7 @@ function renderSidebarFromCache() {
     if (typeof initAdvancedScroll === 'function') initAdvancedScroll();
 }
 
+// Removes a city from saved locations, syncing the change to Firebase and the UI.
 function removeCity(cityName) {
     let saved = JSON.parse(localStorage.getItem('savedLocations')) || [];
     saved = saved.filter(city => city.name !== cityName);
@@ -1314,6 +1538,7 @@ function removeCity(cityName) {
 
 let customScroll = null;
 
+// Sets up the custom smooth-scrollbar and focus/next/hide animation states for the sidebar list.
 function initAdvancedScroll() {
     const scrollContainer = document.querySelector('.js-scroll-list-v2');
     if (!scrollContainer) return;
@@ -1363,6 +1588,7 @@ function initAdvancedScroll() {
     customScroll.addListener(updateAnimation);
 }
 
+// Switches the desktop unit toggle (°C/°F) and refreshes the weather display.
 function setUnit(unit) {
     if (currentUnit === unit) return;
     currentUnit = unit;
@@ -1397,6 +1623,7 @@ function setUnit(unit) {
     refreshWeatherDisplay();
 }
 
+// Re-renders whichever forecast view is currently active, then refreshes the sidebar.
 async function refreshWeatherDisplay() {
     const container = document.querySelector('.days-weather');
     const activeNavItem = document.querySelector('.days-nav .text-white, .days-nav .font-bold, .days-nav .active-nav-item');
@@ -1413,6 +1640,7 @@ async function refreshWeatherDisplay() {
     renderSidebarFromCache();
 }
 
+// Fetches weather for all saved locations up front so the sidebar can render immediately.
 async function preloadSidebarData() {
     try {
         let citiesToLoad = JSON.parse(localStorage.getItem('savedLocations')) || [];
@@ -1439,10 +1667,7 @@ async function preloadSidebarData() {
 
 preloadSidebarData();
 
-let allCities = [];
-let lastSearches = JSON.parse(localStorage.getItem('lastSearches')) || [];
-let savedLocations = JSON.parse(localStorage.getItem('savedLocations')) || [];
-
+// Loads the static city list used for search fallback/autocomplete.
 async function loadCities() {
     try {
         const response = await fetch('js/cities.json');
@@ -1454,6 +1679,7 @@ async function loadCities() {
 loadCities();
 
 
+// Queries Google Places autocomplete for the typed city search and renders the results.
 async function handleSearch(e) {
     const inputElement = e?.target || searchInput;
     if (!inputElement) return;
@@ -1464,7 +1690,7 @@ async function handleSearch(e) {
         showInitialResults(e);
         return;
     }
-    
+
     if (typeof google !== 'undefined' && google.maps) {
         if (!autocompleteService && google.maps.places) {
             autocompleteService = new google.maps.places.AutocompleteService();
@@ -1493,10 +1719,12 @@ async function handleSearch(e) {
     });
 }
 
+// Checks whether a given place ID is already among the user's saved locations.
 function isCitySaved(cityId) {
     return savedLocations.some(s => String(s.id) === String(cityId));
 }
 
+// Renders a list of search predictions or recent searches, each with a save/star toggle.
 function renderGoogleResults(predictions, isHistory = false) {
     resultsContainer.innerHTML = '';
 
@@ -1571,12 +1799,14 @@ function renderGoogleResults(predictions, isHistory = false) {
     });
 }
 
+// Switches the active location to the chosen city and refreshes all weather views for it.
 async function selectCity(lat, lng, name, id) {
-    // Przypisujemy do zmiennych modułu oraz globalnie do window dla wykresu
+
     LAT = parseFloat(lat);
     LON = parseFloat(lng);
     window.LAT = LAT;
     window.LON = LON;
+    saveActiveLocation(LAT, LON, name);
 
     await updateLocationName(LAT, LON);
 
@@ -1613,6 +1843,7 @@ async function selectCity(lat, lng, name, id) {
     }
 }
 
+// Adds or removes a city from the signed-in user's saved locations list.
 async function toggleSaveCity(city) {
     if (!auth.currentUser) {
         alert("Zaloguj się, aby dodać miasto do ulubionych!");
@@ -1646,6 +1877,7 @@ async function toggleSaveCity(city) {
     }
 }
 
+// Refetches weather for every saved location and re-renders the sidebar.
 async function refreshSavedLocationsWeather() {
     try {
         if (!savedLocations || savedLocations.length === 0) return;
@@ -1665,6 +1897,7 @@ async function refreshSavedLocationsWeather() {
     }
 }
 
+// Shows recent searches when the search input is focused/empty.
 function showInitialResults(e) {
     const inputElement = e?.target || searchInput;
     if (!inputElement) return;
@@ -1676,9 +1909,11 @@ function showInitialResults(e) {
     }
 }
 
+// Reverse-geocodes coordinates to a city/country name, trying BigDataCloud then Nominatim as fallback.
 async function updateLocationName(lat, lon) {
     const citySpan = document.getElementById('city-name');
     const countrySpan = document.getElementById('country-name');
+    const mobileCitySpan = document.getElementById('m-city-name');
 
     if (!citySpan || !countrySpan) {
         console.warn("⚠️ [SkyCast UI] Brak elementów 'city-name' lub 'country-name' w drzewie DOM.");
@@ -1687,7 +1922,17 @@ async function updateLocationName(lat, lon) {
 
     console.log(`🔍 [Geo Engine] Rozpoczynam dekodowanie punktu: [${lat}, ${lon}]`);
 
-    // --- STRATEGIA 1: BIGDATACLOUD API (Wysoka czułość dla małych miast i brak problemów z blokadami CORS) ---
+    const applyLocationUI = (city, country) => {
+        window.currentLocationName = city;
+
+        citySpan.innerText = city + ", ";
+        countrySpan.innerText = country;
+
+        if (mobileCitySpan) {
+            mobileCitySpan.innerText = city;
+        }
+    };
+
     try {
         const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=pl`;
         const response = await fetch(bdcUrl);
@@ -1695,10 +1940,8 @@ async function updateLocationName(lat, lon) {
         if (response.ok) {
             const data = await response.json();
 
-            // Ekstrakcja nazwy osady z uwzględnieniem podziału administracyjnego
             let city = data.city || data.locality;
 
-            // Jeżeli zapytanie zwróciło ogólną nazwę państwa, przeszukujemy hierarchię informatywną (gminy/dzielnice)
             if ((!city || city.toLowerCase() === 'polska' || city.toLowerCase() === 'poland') && data.localityInfo && data.localityInfo.informative) {
                 const subLocality = data.localityInfo.informative.find(item =>
                     item.order <= 4 && item.name && !item.name.toLowerCase().includes('województwo')
@@ -1709,8 +1952,7 @@ async function updateLocationName(lat, lon) {
             const country = data.countryName || "Polska";
 
             if (city && city.toLowerCase() !== 'polska' && city.toLowerCase() !== 'poland') {
-                citySpan.innerText = city + ", ";
-                countrySpan.innerText = country;
+                applyLocationUI(city, country);
                 console.log(`✅ [Geo BigDataCloud] Ustalono lokalizację: ${city}, ${country}`);
                 return;
             }
@@ -1719,7 +1961,6 @@ async function updateLocationName(lat, lon) {
         console.warn("⚠️ [Geo Pipeline] Strategia 1 (BigDataCloud) zawiodła, przełączam na Nominatim:", err);
     }
 
-    // --- STRATEGIA 2: NOMINATIM OPENSTREETMAP (Zwiększony zoom do 14 dla precyzyjnego wykrywania miejscowości) ---
     try {
         const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1`);
         const data = await response.json();
@@ -1727,24 +1968,23 @@ async function updateLocationName(lat, lon) {
         if (data && data.address) {
             const addr = data.address;
 
-            // Mapowanie polskich jednostek osadniczych (miasto, miasteczko, wieś, gmina lub ostatecznie powiat)
-            const city = addr.city || addr.town || addr.village || addr.municipality || addr.suburb || addr.county || "Orzesze";
+            const city = addr.city || addr.town || addr.village || addr.municipality || addr.suburb || addr.county || addr.state || "Nieznana lokalizacja";
             const country = addr.country || "Polska";
 
-            citySpan.innerText = city + ", ";
-            countrySpan.innerText = country;
+            applyLocationUI(city, country);
             console.log(`✅ [Geo Nominatim] Ustalono lokalizację: ${city}, ${country}`);
         } else {
             throw new Error("Brak prawidłowego węzła adresowego w strukturze OSM");
         }
     } catch (error) {
         console.error("❌ [Geo Critical] Wszystkie zewnętrzne bazy geokodowania zawiodły:", error);
-        // Ostateczny, bezpieczny bezpiecznik dla interfejsu UI
-        citySpan.innerText = "Orzesze, ";
-        countrySpan.innerText = "Polska";
+
+        const fallbackLabel = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+        applyLocationUI(fallbackLabel, "");
     }
 }
 
+// Re-requests the device's precise GPS location and refreshes the view around it.
 window.forceGPS = async function () {
     const icon = document.querySelector('.ph-crosshair');
     if (icon) icon.classList.add('animate-spin');
@@ -1753,13 +1993,12 @@ window.forceGPS = async function () {
         const coords = await getUserLocation();
         LAT = coords.lat;
         LON = coords.lon;
+        saveActiveLocation(LAT, LON, window.currentLocationName || null);
         weatherCache = null;
         window.weatherCache = null;
         aqiCache = null;
         await updateLocationName(LAT, LON);
         await updateActiveView();
-
-        if (window.dzwon) window.dzwon();
 
         console.log("Lokalizacja zaktualizowana pomyślnie.");
     } catch (error) {
@@ -1788,6 +2027,7 @@ const GLOBAL_METROPOLISES = [
     { name: "Stambuł", countryCode: "TR", lat: 41.0082, lon: 28.9784, desc: "Turcja" }
 ];
 
+// Maps a free-text weather condition string (from the GCP/OpenWeather service) to a Lottie icon key.
 function mapGcpWeatherToLottie(condition, isDay = 1) {
     if (!condition) {
         console.log("mapGcpWeatherToLottie: Brak condition! Zwracam domyślną ikonę.");
@@ -1798,17 +2038,14 @@ function mapGcpWeatherToLottie(condition, isDay = 1) {
 
     const cond = String(condition).toLowerCase().trim();
 
-    // Clear n Sunny
     if (cond.includes('clear') || cond.includes('sunny')) {
         return isDay ? 'sunny' : 'clearNight';
     }
 
-    // 2. Clouds
     if (cond.includes('clouds') || cond.includes('cloudy') || cond.includes('overcast')) {
         return isDay ? 'partlyCloudyDay' : 'cloudyNight';
     }
 
-    // 3. Rain
     if (cond.includes('rain') || cond.includes('drizzle')) {
         if (isDay && (cond.includes('light') || cond.includes('patchy'))) {
             return 'sunRain';
@@ -1816,17 +2053,14 @@ function mapGcpWeatherToLottie(condition, isDay = 1) {
         return isDay ? 'rainy' : 'rainNight';
     }
 
-    // 4. Thunderstorm
     if (cond.includes('thunderstorm') || cond.includes('storm')) {
         return 'storm';
     }
 
-    // 5. Snow
     if (cond.includes('snow')) {
         return 'snow';
     }
 
-    // 6. Fog and visibility restrictions (Mist, Smoke, Haze, Fog)
     if (cond.includes('mist') || cond.includes('smoke') || cond.includes('haze') || cond.includes('dust') || cond.includes('fog')) {
         return isDay ? 'fogSun' : 'fog';
     }
@@ -1835,6 +2069,7 @@ function mapGcpWeatherToLottie(condition, isDay = 1) {
     return isDay ? 'sunny' : 'clearNight';
 }
 
+// Fetches and renders current weather for the fixed list of global metropolises shown on the globe view.
 async function initGlobalCitiesWeather() {
     const contentContainer = document.querySelector('.js-scroll-content');
     if (!contentContainer) return;
@@ -1903,11 +2138,13 @@ async function initGlobalCitiesWeather() {
     }
 }
 
+// Switches the active location when a city is clicked on the global cities view.
 window.handleGlobalCityClick = async function (lat, lon, cityName, countryName) {
     window.LAT = lat;
     window.LON = lon;
     LAT = lat;
     LON = lon;
+    saveActiveLocation(lat, lon, cityName);
 
     weatherCache = null;
     window.weatherCache = null;
@@ -1926,7 +2163,6 @@ window.handleGlobalCityClick = async function (lat, lon, cityName, countryName) 
         await window.updateWeatherChart();
     }
 
-    if (window.dzwon) window.dzwon();
 };
 
 if (document.readyState === 'loading') {
@@ -1935,6 +2171,7 @@ if (document.readyState === 'loading') {
     initGlobalCitiesWeather();
 }
 
+// Logs a formatted today/tomorrow weather summary plus a random trivia fact to the console.
 async function displaySkyCastNotifications(today, tomorrow) {
     let randomTrivia = "Nie udało się załadować ciekawostki z API.";
 
@@ -1980,6 +2217,7 @@ async function displaySkyCastNotifications(today, tomorrow) {
     console.groupEnd();
 }
 
+// Sets a Lottie player to a given frame, falling back to whichever control method it actually supports.
 function safeSetFrame(player, frame) {
     if (!player) return;
     if (typeof player.setFrame === 'function') {
@@ -1993,229 +2231,10 @@ function safeSetFrame(player, frame) {
     }
 }
 
-function updateBellColor() {
-    const bell = document.getElementById('notificationBell');
-    if (!bell) return;
-
-    const targetSrc = "https://lottie.host/b927217a-5a32-454b-aaef-55efbd64ac93/nEMRZ9yVRs.lottie";
-    const player = bell.dotLottie || bell;
-    const isPlaying = player && !player.paused;
-
-    const hasNotifications = (
-        (window.skycastManager && (
-            (window.skycastManager.queue && window.skycastManager.queue.length > 0) ||
-            (window.skycastManager.history && window.skycastManager.history.length > 0)
-        )) ||
-        bell.getAttribute('data-has-notif') === 'true'
-    );
-
-    if (bell.getAttribute('src') !== targetSrc) {
-        bell.setAttribute('src', targetSrc);
-    }
-
-    const applyStateAfterLoad = () => {
-        if (!player) return;
-
-        if (hasNotifications) {
-            bell.setAttribute('data-has-notif', 'true');
-            if (typeof player.pause === 'function') player.pause();
-            safeSetFrame(player, 50);
-        }
-        else {
-            bell.removeAttribute('data-has-notif');
-            if (typeof player.pause === 'function') player.pause();
-            safeSetFrame(player, 0);
-        }
-    };
-
-    if (bell.dotLottie || bell.currentState === 'ready' || bell.isLoaded) {
-        applyStateAfterLoad();
-    } else {
-        bell.removeEventListener('ready', applyStateAfterLoad);
-        bell.addEventListener('ready', applyStateAfterLoad, { once: true });
-    }
-}
-
-function triggerNewNotificationAnimation() {
-    const bell = document.getElementById('notificationBell');
-    if (!bell) return;
-
-    bell.setAttribute('data-has-notif', 'true');
-    const targetSrc = "https://lottie.host/b927217a-5a32-454b-aaef-55efbd64ac93/nEMRZ9yVRs.lottie";
-
-    if (bell.getAttribute('src') !== targetSrc) {
-        bell.setAttribute('src', targetSrc);
-        return;
-    }
-
-    const player = bell.dotLottie || bell;
-
-    if (typeof player.setLoop === 'function') player.setLoop(false);
-    else player.loop = false;
-    safeSetFrame(player, 0);
-
-    if (typeof player.play === 'function') {
-        player.play();
-
-        const LIMIT_FRAME = 50;
-        const monitor = setInterval(() => {
-            const currentFrame = player.currentFrame !== undefined ? player.currentFrame : (player.frame || 0);
-
-            if (currentFrame >= LIMIT_FRAME) {
-                if (typeof player.pause === 'function') player.pause();
-                safeSetFrame(player, LIMIT_FRAME);
-                clearInterval(monitor);
-            }
-        }, 30);
-
-        setTimeout(() => clearInterval(monitor), 5000);
-    }
-}
-
-document.addEventListener('DOMContentLoaded', async () => {
-    const bodyElement = document.body;
-    const themeToggle = document.getElementById('theme-toggle') || document.getElementById('theme-switch-input');
-
-    // KROK 1 FIX: Zmieniamy klucz na 'theme' (taki sam jak w index.html)
-    const savedTheme = localStorage.getItem('theme') || 'dark';
-
-    if (savedTheme === 'light') {
-        bodyElement.classList.add('light-theme');
-        if (themeToggle) themeToggle.checked = false; // Jeśli light to checkbox odznaczony
-    } else {
-        bodyElement.classList.remove('light-theme');
-        if (themeToggle) themeToggle.checked = true;  // Jeśli dark to checkbox zaznaczony
-    }
-
-    if (window.customElements && customElements.whenDefined) {
-        customElements.whenDefined('dotlottie-wc').then(() => {
-            updateBellColor();
-        });
-    } else {
-        updateBellColor();
-    }
-
-    if (themeToggle) {
-        themeToggle.addEventListener('change', async () => {
-            let activeTheme = 'dark';
-            if (!themeToggle.checked) {
-                bodyElement.classList.add('light-theme');
-                activeTheme = 'light';
-            } else {
-                bodyElement.classList.remove('light-theme');
-                activeTheme = 'dark';
-            }
-            // KROK 1 FIX: Zapisujemy pod jednolitym kluczem 'theme'
-            localStorage.setItem('theme', activeTheme);
-            await saveThemeToFirebase(activeTheme);
-            updateBellColor();
-        });
-    }
-
-    searchInput = document.getElementById('city-input');
-    resultsContainer = document.getElementById('search-results');
-
-    if (searchInput) {
-        searchInput.addEventListener('input', handleSearch);
-        searchInput.addEventListener('focus', showInitialResults);
-    }
-
-    // Wywołanie ładowania z Firebase (pamiętaj o wdrożeniu bezpiecznego fallbacku z poprzedniej odpowiedzi)
-    await loadFromFirebase();
-
-    try {
-        console.log("Próba pobrania lokalizacji GPS...");
-        const coords = await getUserLocation();
-        LAT = coords.lat;
-        LON = coords.lon;
-        console.log("Pobrano dokładną lokalizację z urządzenia.");
-    } catch (error) {
-        console.warn("Błąd GPS, sprawdzam zapisane lokalizacje...");
-        if (savedLocations && savedLocations.length > 0) {
-            const home = savedLocations[0];
-            LAT = parseFloat(home.lat);
-            LON = parseFloat(home.lng);
-            console.log(`Załadowano miasto z Firebase: ${home.name}`);
-        } else {
-            console.log("Brak GPS i zapisanych miast, używam domyślnej Warszawy.");
-        }
-    }
-
-    await updateLocationName(LAT, LON);
-    if (typeof setupNavigation === 'function') setupNavigation();
-
-    await initWeather();
-    if (typeof preloadSidebarData === 'function') preloadSidebarData();
-});
-
-document.addEventListener('click', (e) => {
-    const inputEl = document.getElementById('city-input');
-    const resultsEl = document.getElementById('search-results');
-    if (!inputEl || !resultsEl) return;
-    const clickedOutside = !inputEl.contains(e.target) && !resultsEl.contains(e.target);
-    const clickedOnTrash = e.target.closest('.ph-trash') || e.target.closest('button[onclick*="removeCity"]');
-
-    if (clickedOutside && !clickedOnTrash) {
-        resultsEl.classList.add('hidden');
-        inputEl.blur();
-    }
-});
-
 window.selectCity = selectCity;
+window.toggleSaveCity = toggleSaveCity;
 window.removeCity = removeCity;
 window.setUnit = setUnit;
-
-window.startBell = function () {
-    const bell = document.getElementById('notificationBell');
-    if (!bell) return;
-    const player = bell.dotLottie || bell;
-    if (typeof player.setLoop === 'function') {
-        player.setLoop(false);
-    } else {
-        player.loop = false;
-    }
-
-    if (typeof player.seek === 'function') player.seek(0);
-
-    if (typeof player.play === 'function') {
-        player.play();
-        console.log("🔔 Animacja uruchomiona (tylko raz).");
-    }
-};
-
-window.stopBell = function () {
-    const bell = document.getElementById('notificationBell');
-    if (!bell) return;
-    const player = bell.dotLottie || bell;
-    if (typeof player.pause === 'function') {
-        player.pause();
-    }
-
-    if (typeof player.setFrame === 'function') {
-        player.setFrame(0);
-    } else if (typeof player.seek === 'function') {
-        player.seek(0);
-    }
-    console.log("🔕 Animacja dzwonka zatrzymana, ikona pozostaje.");
-};
-
-function resetNotificationBell() {
-    const bell = document.getElementById('notificationBell');
-    if (!bell) return;
-    bell.removeAttribute('data-has-notif');
-    const player = bell.dotLottie || bell;
-    safeSetFrame(player, 0);
-    if (typeof player.pause === 'function') player.pause();
-
-    if (window.skycastManager) {
-        window.skycastManager.queue = [];
-    }
-
-    if (typeof EventDispatcher.renderHistoryList === 'function') {
-        EventDispatcher.renderHistoryList();
-        EventDispatcher.updateBadgeCount(true);
-    }
-}
 
 let firestoreSaveTimeout = null;
 let hoverTimeout = null;
@@ -2234,12 +2253,14 @@ const availableServices = [
     { id: "fauna_telemetry", name: "Fauna Telemetry", label: "Biosphere" }
 ];
 
+// Returns the user's currently cached notification-service subscriptions.
 function getActiveUserSubscriptions() {
     return cachedSubscriptions;
 }
 
 let lastProcessedSubscriptions = [];
 
+// Compares two subscription lists for equality regardless of item shape or order.
 function areSubscriptionsEqual(arr1, arr2) {
     if (arr1.length !== arr2.length) return false;
 
@@ -2260,6 +2281,8 @@ function areSubscriptionsEqual(arr1, arr2) {
     return true;
 }
 
+// Subscribes to the user's Firestore document and rebuilds the services panel whenever
+// their subscription list actually changes.
 function initSubscriptionsListener(userId, onFirstLoadCallback) {
     let isFirstLoad = true;
     return onSnapshot(doc(db, "users", userId), (snapshot) => {
@@ -2292,6 +2315,8 @@ function initSubscriptionsListener(userId, onFirstLoadCallback) {
     });
 }
 
+// Fetches a notification feed's latest item, using a local rotation cache for the
+// biosphere feeds and a timeout-guarded request to the Cloud Function otherwise.
 async function fetchServiceNotification(serviceId) {
     if (activeFetches.has(serviceId)) {
         return null;
@@ -2382,7 +2407,9 @@ async function fetchServiceNotification(serviceId) {
             ? "http://127.0.0.1:5002/weather-app-6874d/us-central1/fetchExternalService"
             : NOTIFICATION_FUNCTION_URL;
 
-        const targetUrl = `${baseUrl}?serviceId=${serviceId}`;
+        const needsCoords = serviceId === "botanical_intel" || serviceId === "fauna_telemetry";
+        const coordsSuffix = needsCoords ? `&lat=${window.LAT}&lon=${window.LON}` : "";
+        const targetUrl = `${baseUrl}?serviceId=${serviceId}${coordsSuffix}`;
         console.log(`🔗 [SkyCast Gateway Outbound] Strzał pod adres: ${targetUrl}`);
 
         const response = await fetch(targetUrl, fetchOptions);
@@ -2515,6 +2542,7 @@ async function fetchServiceNotification(serviceId) {
     }
 }
 
+// Refreshes every service the user is subscribed to and forwards new items to the notification system.
 async function syncActiveNotificationFeeds() {
     const rawSubscriptions = getActiveUserSubscriptions();
     const currentSubscriptions = rawSubscriptions.map(item => {
@@ -2546,6 +2574,7 @@ async function syncActiveNotificationFeeds() {
     console.log(`🏁 [SkyCast Sync Engine] Przetworzono kanały: (${successCount}/${currentSubscriptions.length} pomyślnie)`);
 }
 
+// Builds the Follow/Following button markup for a notification service based on subscription state.
 function getServiceButtonMarkup(serviceId) {
     const activeSubs = getActiveUserSubscriptions();
     const isFollowing = activeSubs.includes(serviceId);
@@ -2557,9 +2586,6 @@ function getServiceButtonMarkup(serviceId) {
     }
 }
 
-// ============================================================================
-// --- MAIN DOM INITIALIZATION LOOP ---
-// ============================================================================
 document.addEventListener('DOMContentLoaded', () => {
     const trigger = document.getElementById('settings-trigger');
     const panel = document.getElementById('advanced-settings-panel');
@@ -2574,7 +2600,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 unsubscribeSubscriptions();
             }
             unsubscribeSubscriptions = initSubscriptionsListener(user.uid, () => {
-                setTimeout(() => syncActiveNotificationFeeds(), 1000);
+                notificationsReady.then(() => syncActiveNotificationFeeds());
             });
 
             const navigationEntries = performance.getEntriesByType("navigation");
@@ -3038,4 +3064,567 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => { panel.classList.add('hidden'); }, 300);
         }
     });
+});
+
+let mobileCityRequestToken = 0;
+
+// Resolves a city name (or preset coordinates) to weather data and updates the mobile hero UI,
+// discarding the result if a newer switch request has since superseded it.
+window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
+    const requestToken = ++mobileCityRequestToken;
+
+    console.log(`📱 [Bridge] Przełączanie miasta na mobile: ${city}`);
+
+    try {
+        let lat, lon;
+
+        if (presetLat !== undefined && presetLon !== undefined) {
+
+            lat = presetLat;
+            lon = presetLon;
+        } else {
+            const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(city)}&limit=1`);
+            const data = await response.json();
+
+            if (requestToken !== mobileCityRequestToken) {
+                console.log(`🛑 [Bridge] Żądanie dla "${city}" nieaktualne (geokodowanie) - odrzucam.`);
+                return;
+            }
+
+            if (!data || data.length === 0) {
+                console.error("❌ [Bridge] Nie znaleziono współrzędnych dla miasta:", city);
+                return;
+            }
+
+            lat = parseFloat(data[0].lat);
+            lon = parseFloat(data[0].lon);
+        }
+
+        window.LAT = lat;
+        window.LON = lon;
+
+        if (typeof saveActiveLocation === 'function') {
+            saveActiveLocation(lat, lon, city);
+        }
+
+        if (typeof skycastScheduler !== 'undefined' && typeof skycastScheduler.start === 'function') {
+            if (typeof skycastScheduler.stop === 'function') {
+                skycastScheduler.stop();
+            }
+            skycastScheduler.start(window.LAT, window.LON);
+        }
+
+        const rawWeatherData = await fetchHybridWeatherData(window.LAT, window.LON);
+
+        if (requestToken !== mobileCityRequestToken) {
+            console.log(`🛑 [Bridge] Żądanie dla "${city}" nieaktualne (dane pogodowe) - odrzucam.`);
+            return;
+        }
+
+        let normalized = Array.isArray(rawWeatherData)
+            ? rawWeatherData
+            : normalizeHybridData(rawWeatherData.dailyData || rawWeatherData);
+
+        console.log("📥 [Bridge Debug] Wykryta struktura danych:", normalized);
+
+        let today = null;
+        if (Array.isArray(normalized) && normalized.length > 0) {
+            today = normalized[0];
+        } else if (normalized && !Array.isArray(normalized) && Object.keys(normalized).length > 0) {
+            today = normalized;
+        }
+
+        const matchedSavedCity = (window.savedLocations || []).find(c =>
+            Math.abs(c.lat - window.LAT) < 0.05 && Math.abs(c.lng - window.LON) < 0.05
+        );
+
+        if (today) {
+            console.log("🔎 [Bridge Debug] Surowe klucze obiektu 'today':", Object.keys(today), today);
+
+            const currentTemp = today.temp !== undefined ? parseFloat(today.temp) : 0;
+            const feelsLikeC = today.feel !== undefined ? parseFloat(today.feel) : currentTemp;
+            const maxC = today.maxC ?? today.tempMax ?? currentTemp;
+            const minC = today.minC ?? today.tempMin ?? currentTemp;
+            const weatherCode = today.currentWeatherCode ?? today.weatherCode ?? today.wmoCode ?? 0;
+            const isDay = today.isDay ?? 1;
+
+            const description = typeof getWeatherDescription === 'function'
+                ? getWeatherDescription(weatherCode)
+                : (today.description ?? "Brak danych");
+
+            console.log("📤 [Bridge Debug] Przekazywanie do UI:", {
+                city, currentTemp, description, maxC, minC, feelsLikeC
+            });
+
+            const activeDeviceMode = typeof deviceMode !== 'undefined' ? deviceMode : window.deviceMode;
+
+            if (activeDeviceMode && typeof activeDeviceMode.updateMobileWeatherHero === 'function') {
+                activeDeviceMode.updateMobileWeatherHero(city, currentTemp, description, {
+                    maxC: maxC,
+                    minC: minC,
+                    feelsLikeC: feelsLikeC
+                });
+                console.log("✅ [Bridge] Interfejs One UI zaktualizowany pomyślnie.");
+            } else if (typeof window.updateMobileWeatherHero === 'function') {
+                window.updateMobileWeatherHero(city, currentTemp, description, {
+                    maxC: maxC,
+                    minC: minC,
+                    feelsLikeC: feelsLikeC
+                });
+                console.log("✅ [Bridge Fallback] Interfejs One UI zaktualizowany przez funkcję globalną.");
+            } else {
+                console.error("❌ [Bridge] Brak instancji deviceMode lub funkcji updateMobileWeatherHero!");
+            }
+
+            if (typeof cacheHeroSnapshot === 'function' && matchedSavedCity) {
+                const unit = window.currentUnit || 'C';
+                cacheHeroSnapshot(matchedSavedCity.id, {
+                    name: city,
+                    tempDisplay: convertTemp(currentTemp, unit),
+                    description,
+                    maxDisplay: convertTemp(maxC, unit),
+                    minDisplay: convertTemp(minC, unit),
+                    feelsDisplay: convertTemp(feelsLikeC, unit)
+                });
+            }
+
+            if (weatherCode !== undefined && typeof setMobileWeatherBackground === 'function' && typeof mapWMOToIcon === 'function') {
+                setMobileWeatherBackground(mapWMOToIcon(weatherCode, isDay));
+            }
+        } else {
+            console.warn("⚠️ [Bridge] Brak jakichkolwiek poprawnych danych pogodowych (nawet awaryjnych).");
+        }
+
+        if (requestToken !== mobileCityRequestToken) {
+            console.log(`🛑 [Bridge] Żądanie dla "${city}" nieaktualne (przed kartą godzinową) - odrzucam.`);
+            return;
+        }
+
+        if (typeof renderMobileHourlyCard === 'function') {
+            await renderMobileHourlyCard(
+                () => fetchHourlyData(window.LAT, window.LON),
+                mapWMOToIcon,
+                weatherIcons,
+                (t) => convertTemp(t, window.currentUnit || 'C')
+            );
+            if (typeof cachePanelSection === 'function' && matchedSavedCity) {
+                const hourlyEl = document.getElementById('m-hourly-strip');
+                if (hourlyEl) cachePanelSection(matchedSavedCity.id, 'hourlyHTML', hourlyEl.outerHTML);
+            }
+        }
+        if (requestToken !== mobileCityRequestToken) {
+            console.log(`🛑 [Bridge] Żądanie dla "${city}" nieaktualne (przed listą 7-dniową) - odrzucam.`);
+            return;
+        }
+
+        if (typeof renderMobileDailyList === 'function') {
+            await renderMobileDailyList(
+                () => fetchDailySummary(window.LAT, window.LON),
+                mapWMOToIcon,
+                weatherIcons,
+                (t) => convertTemp(t, window.currentUnit || 'C')
+            );
+            if (typeof cachePanelSection === 'function' && matchedSavedCity) {
+                const dailyEl = document.getElementById('m-daily-list');
+                if (dailyEl) cachePanelSection(matchedSavedCity.id, 'dailyHTML', dailyEl.outerHTML);
+            }
+        }
+
+        if (requestToken !== mobileCityRequestToken) {
+            console.log(`🛑 [Bridge] Żądanie dla "${city}" nieaktualne (przed karuzelą) - odrzucam.`);
+            return;
+        }
+
+        if (Array.isArray(normalized) && normalized.length > 0 && typeof renderMobileAlertCarousel === 'function') {
+            renderMobileAlertCarousel(buildMobileAlertSlides(normalized));
+        }
+
+        if (typeof renderMobileActivityCard === 'function') {
+            await renderMobileActivityCard(() => fetchHourlyData(window.LAT, window.LON));
+            if (typeof cachePanelSection === 'function') {
+                const matchedActivityCity = (window.savedLocations || []).find(c =>
+                    Math.abs(c.lat - window.LAT) < 0.05 && Math.abs(c.lng - window.LON) < 0.05
+                );
+                const activityEl = document.getElementById('m-activity-card');
+                if (matchedActivityCity && activityEl) {
+                    cachePanelSection(matchedActivityCity.id, 'activityHTML', activityEl.outerHTML);
+                }
+            }
+        }
+
+        if (typeof renderMobileRadarCard === 'function') {
+            await renderMobileRadarCard(window.LAT, window.LON, () => fetchHourlyData(window.LAT, window.LON));
+            if (typeof cachePanelSection === 'function') {
+                const matchedRadarCity = (window.savedLocations || []).find(c =>
+                    Math.abs(c.lat - window.LAT) < 0.05 && Math.abs(c.lng - window.LON) < 0.05
+                );
+                const radarEl = document.getElementById('m-radar-card');
+                if (matchedRadarCity && radarEl) {
+                    cachePanelSection(matchedRadarCity.id, 'radarHTML', radarEl.outerHTML);
+                }
+            }
+        }
+
+        if (typeof renderMobileAirQualityCards === 'function') {
+            await renderMobileAirQualityCards(window.LAT, window.LON);
+            if (typeof cachePanelSection === 'function') {
+                const matchedAqCity = (window.savedLocations || []).find(c =>
+                    Math.abs(c.lat - window.LAT) < 0.05 && Math.abs(c.lng - window.LON) < 0.05
+                );
+                const aqiEl = document.getElementById('m-aqi-card');
+                const pollenEl = document.getElementById('m-pollen-card');
+                if (matchedAqCity && aqiEl) {
+                    cachePanelSection(matchedAqCity.id, 'aqiHTML', aqiEl.outerHTML);
+                }
+                if (matchedAqCity && pollenEl) {
+                    cachePanelSection(matchedAqCity.id, 'pollenHTML', pollenEl.outerHTML);
+                }
+            }
+        }
+
+        if (typeof renderMobileMetricsGrid === 'function') {
+            await renderMobileMetricsGrid(window.LAT, window.LON, (t) => convertTemp(t, window.currentUnit || 'C'));
+            if (typeof cachePanelSection === 'function') {
+                const matchedMetricsCity = (window.savedLocations || []).find(c =>
+                    Math.abs(c.lat - window.LAT) < 0.05 && Math.abs(c.lng - window.LON) < 0.05
+                );
+                const metricsEl = document.getElementById('m-metrics-grid');
+                if (matchedMetricsCity && metricsEl) {
+                    cachePanelSection(matchedMetricsCity.id, 'metricsHTML', metricsEl.outerHTML);
+                }
+            }
+        }
+
+        if (typeof renderMobileSunMoonCards === 'function') {
+            await renderMobileSunMoonCards(window.LAT, window.LON);
+            if (typeof cachePanelSection === 'function') {
+                const matchedSunMoonCity = (window.savedLocations || []).find(c =>
+                    Math.abs(c.lat - window.LAT) < 0.05 && Math.abs(c.lng - window.LON) < 0.05
+                );
+                const sunEl = document.getElementById('m-sun-card');
+                const moonEl = document.getElementById('m-moon-card');
+                if (matchedSunMoonCity && sunEl) {
+                    cachePanelSection(matchedSunMoonCity.id, 'sunHTML', sunEl.outerHTML);
+                }
+                if (matchedSunMoonCity && moonEl) {
+                    cachePanelSection(matchedSunMoonCity.id, 'moonHTML', moonEl.outerHTML);
+                }
+            }
+        }
+
+        if (typeof renderMobileHubDots === 'function') {
+            renderMobileHubDots(savedLocations, window.LAT, window.LON);
+        }
+
+        document.dispatchEvent(new CustomEvent('skycast:weather-updated', {
+            detail: { city, lat: window.LAT, lon: window.LON, data: normalized }
+        }));
+
+    } catch (error) {
+        console.error("❌ Błąd podczas przełączania miasta w mostku mobilnym:", error);
+    }
+};
+
+// Refetches weather for the currently active mobile location and re-renders all mobile weather cards.
+async function refreshMobileWeatherUI() {
+    if (window.LAT === undefined || window.LON === undefined) return;
+
+    const requestToken = ++mobileCityRequestToken;
+
+    try {
+        const rawWeatherData = await fetchHybridWeatherData(window.LAT, window.LON);
+
+        if (requestToken !== mobileCityRequestToken) return;
+
+        const normalized = Array.isArray(rawWeatherData)
+            ? rawWeatherData
+            : normalizeHybridData(rawWeatherData.dailyData || rawWeatherData);
+
+        const today = Array.isArray(normalized) && normalized.length > 0 ? normalized[0] : null;
+        if (!today) return;
+
+        const currentTemp = today.temp !== undefined ? parseFloat(today.temp) : 0;
+        const feelsLikeC = today.feel !== undefined ? parseFloat(today.feel) : currentTemp;
+        const maxC = today.maxC ?? today.tempMax ?? currentTemp;
+        const minC = today.minC ?? today.tempMin ?? currentTemp;
+        const weatherCode = today.currentWeatherCode ?? today.weatherCode ?? today.wmoCode ?? 0;
+        const isDay = today.isDay ?? 1;
+        const description = typeof getWeatherDescription === 'function'
+            ? getWeatherDescription(weatherCode)
+            : (today.description ?? "Brak danych");
+
+        const activeDeviceMode = typeof deviceMode !== 'undefined' ? deviceMode : window.deviceMode;
+        if (activeDeviceMode && typeof activeDeviceMode.updateMobileWeatherHero === 'function') {
+            activeDeviceMode.updateMobileWeatherHero(undefined, currentTemp, description, { maxC, minC, feelsLikeC });
+        }
+
+        if (requestToken !== mobileCityRequestToken) return;
+
+        if (typeof renderMobileHourlyCard === 'function') {
+            await renderMobileHourlyCard(
+                () => fetchHourlyData(window.LAT, window.LON),
+                mapWMOToIcon,
+                weatherIcons,
+                (t) => convertTemp(t, window.currentUnit || 'C')
+            );
+        }
+
+        if (requestToken !== mobileCityRequestToken) return;
+
+        if (typeof renderMobileDailyList === 'function') {
+            await renderMobileDailyList(
+                () => fetchDailySummary(window.LAT, window.LON),
+                mapWMOToIcon,
+                weatherIcons,
+                (t) => convertTemp(t, window.currentUnit || 'C')
+            );
+        }
+
+        if (requestToken !== mobileCityRequestToken) return;
+
+        if (typeof renderMobileAlertCarousel === 'function') {
+            renderMobileAlertCarousel(buildMobileAlertSlides(normalized));
+        }
+
+        if (typeof renderMobileActivityCard === 'function') {
+            await renderMobileActivityCard(() => fetchHourlyData(window.LAT, window.LON));
+        }
+
+        if (typeof renderMobileRadarCard === 'function') {
+            await renderMobileRadarCard(window.LAT, window.LON, () => fetchHourlyData(window.LAT, window.LON));
+        }
+
+        if (typeof renderMobileAirQualityCards === 'function') {
+            await renderMobileAirQualityCards(window.LAT, window.LON);
+        }
+
+        if (typeof renderMobileMetricsGrid === 'function') {
+            await renderMobileMetricsGrid(window.LAT, window.LON, (t) => convertTemp(t, window.currentUnit || 'C'));
+        }
+
+        if (typeof renderMobileSunMoonCards === 'function') {
+            await renderMobileSunMoonCards(window.LAT, window.LON);
+        }
+
+        if (weatherCode !== undefined && typeof setMobileWeatherBackground === 'function' && typeof mapWMOToIcon === 'function') {
+            setMobileWeatherBackground(mapWMOToIcon(weatherCode, isDay));
+        }
+    } catch (error) {
+        console.error("❌ Błąd podczas odświeżania UI mobile przy zmianie trybu urządzenia:", error);
+    }
+}
+
+// Builds the slide data (trend, tomorrow's outlook, upcoming days) for the mobile alert carousel.
+function buildMobileAlertSlides(days) {
+    const slides = [];
+    const today = days[0];
+    const tomorrow = days[1];
+    if (!today) return slides;
+
+    const descToday = typeof getWeatherDescription === 'function' ? getWeatherDescription(today.weatherCode) : '';
+    slides.push({
+        icon: 'ph-thermometer-simple',
+        label: 'Dzisiaj',
+        text: descToday,
+        value: `${Math.round(today.maxC)}°C`,
+        caption: `Min ${Math.round(today.minC)}°C`
+    });
+
+    if (tomorrow) {
+        const descTomorrow = typeof getWeatherDescription === 'function' ? getWeatherDescription(tomorrow.weatherCode) : '';
+        slides.push({
+            icon: 'ph-calendar',
+            label: 'Jutro',
+            text: descTomorrow,
+            value: `${Math.round(tomorrow.maxC)}°C`,
+            caption: `Min ${Math.round(tomorrow.minC)}°C`
+        });
+
+        const diff = Math.round(tomorrow.maxC - today.maxC);
+        const isStormy = tomorrow.weatherCode >= 95;
+        const isRainy = tomorrow.weatherCode >= 51 && tomorrow.weatherCode <= 82 && !isStormy;
+
+        let trendText, trendIcon;
+        if (isStormy) {
+            trendText = 'Jutro możliwa burza - zabierz parasol!';
+            trendIcon = 'ph-cloud-lightning';
+        } else if (isRainy) {
+            trendText = 'Jutro spodziewane opady deszczu.';
+            trendIcon = 'ph-cloud-rain';
+        } else if (diff >= 3) {
+            trendText = `Jutro cieplej o ${diff}°C niż dziś.`;
+            trendIcon = 'ph-trend-up';
+        } else if (diff <= -3) {
+            trendText = `Jutro chłodniej o ${Math.abs(diff)}°C niż dziś.`;
+            trendIcon = 'ph-trend-down';
+        } else {
+            trendText = 'Stabilna pogoda - bez większych zmian.';
+            trendIcon = 'ph-equals';
+        }
+
+        slides.push({
+            icon: trendIcon,
+            label: 'Zmiana',
+            text: trendText,
+            value: `${diff > 0 ? '+' : ''}${diff}°C`,
+            caption: 'Dziś → Jutro'
+        });
+    }
+
+    for (let i = 2; i < days.length && slides.length < 5; i++) {
+        const d = days[i];
+        const desc = typeof getWeatherDescription === 'function' ? getWeatherDescription(d.weatherCode) : '';
+        slides.push({
+            icon: 'ph-calendar-blank',
+            label: d.day,
+            text: desc,
+            value: `${Math.round(d.maxC)}°C`,
+            caption: `Min ${Math.round(d.minC)}°C`
+        });
+    }
+
+    return slides;
+}
+
+
+// Handles the mobile city-switch event: loads the new city's weather and, if requested,
+// saves it to the shared savedLocations list.
+async function handleMobileCitySwitch(e) {
+    const { city, save, lat, lon } = e.detail;
+    if (!city) return;
+
+    if (window.isBridgeProcessing === city) return;
+    window.isBridgeProcessing = city;
+
+    try {
+        await mobileSwitchCityBridge(city, lat, lon);
+
+        if (save && auth.currentUser && window.LAT !== undefined && window.LON !== undefined) {
+            try {
+                const userDocRef = doc(db, "users", auth.currentUser.uid);
+                const docSnap = await getDoc(userDocRef);
+                let saved = docSnap.exists() ? (docSnap.data().savedLocations || []) : [];
+
+                const savedLat = window.LAT;
+                const savedLng = window.LON;
+                const newId = `mobile_${savedLat.toFixed(4)}_${savedLng.toFixed(4)}`;
+
+                const isDuplicate = saved.some(s =>
+                    String(s.id) === newId ||
+                    (Math.abs(s.lat - savedLat) < 0.05 && Math.abs(s.lng - savedLng) < 0.05)
+                );
+
+                if (!isDuplicate) {
+                    saved.push({ id: newId, name: city, lat: savedLat, lng: savedLng });
+                    await setDoc(userDocRef, { savedLocations: saved }, { merge: true });
+
+                    savedLocations = saved;
+                    localStorage.setItem('savedLocations', JSON.stringify(saved));
+                    window.savedLocations = saved;
+
+                    console.log(`✨ [Firebase Sync] Zapisano ${city} we wspólnej liście lokalizacji.`);
+                } else {
+                    console.log(`ℹ️ [Firebase Sync] ${city} już jest na liście - pomijam duplikat.`);
+                }
+            } catch (err) {
+                console.error("Błąd zapisu lokalizacji mobilnej do Firestore:", err);
+            }
+        }
+    } finally {
+        setTimeout(() => {
+            if (window.isBridgeProcessing === city) {
+                window.isBridgeProcessing = null;
+            }
+        }, 300);
+    }
+}
+
+document.removeEventListener('skycast:mobile-switch-city', handleMobileCitySwitch);
+document.addEventListener('skycast:mobile-switch-city', handleMobileCitySwitch);
+
+let mobileFirestoreUnsubscribe = null;
+
+// Removes a saved location from Firestore and local state (mobile save-list UI).
+async function removeSavedLocationMobile(id) {
+    if (!auth.currentUser) return;
+    try {
+        const userDocRef = doc(db, "users", auth.currentUser.uid);
+        const docSnap = await getDoc(userDocRef);
+        let saved = docSnap.exists() ? (docSnap.data().savedLocations || []) : [];
+        saved = saved.filter(s => String(s.id) !== String(id));
+        await setDoc(userDocRef, { savedLocations: saved }, { merge: true });
+
+        savedLocations = saved;
+        localStorage.setItem('savedLocations', JSON.stringify(saved));
+        window.savedLocations = saved;
+    } catch (err) {
+        console.error("Błąd usuwania lokalizacji (mobile):", err);
+    }
+}
+
+onAuthStateChanged(auth, (user) => {
+    if (user) {
+        mobileFirestoreUnsubscribe = onSnapshot(doc(db, "users", user.uid), (docSnap) => {
+            const mobileContainer = document.getElementById('m-saved-locations-list');
+            if (!mobileContainer) return;
+
+            const cities = docSnap.exists() ? (docSnap.data().savedLocations || []) : [];
+
+            savedLocations = cities;
+            localStorage.setItem('savedLocations', JSON.stringify(cities));
+            window.savedLocations = cities;
+
+            if (typeof renderMobileHubDots === 'function') {
+                renderMobileHubDots(cities, window.LAT, window.LON);
+            }
+
+            mobileContainer.innerHTML = '';
+
+            if (cities.length === 0) {
+                mobileContainer.innerHTML = `<p class="text-sm text-white/30 text-center py-6">Brak zapisanych miast</p>`;
+                return;
+            }
+
+            cities.forEach(cityObj => {
+                const card = document.createElement('div');
+                card.className = "frosted-glass-card p-4 mb-3 flex items-center justify-between cursor-pointer transition-all active:scale-95";
+                card.innerHTML = `
+                    <div class="flex flex-col">
+                        <span class="text-white text-base font-medium tracking-wide">${cityObj.name}</span>
+                        <span class="text-white/40 text-xs mt-0.5">Zapisana lokalizacja</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button class="m-saved-remove-btn p-2 hover:bg-red-500/20 rounded-full transition-colors" title="Usuń">
+                            <i class="ph ph-trash text-red-400 text-lg"></i>
+                        </button>
+                        <i class="ph ph-caret-right text-white/40 text-lg"></i>
+                    </div>
+                `;
+
+                card.addEventListener('click', (ev) => {
+                    if (ev.target.closest('.m-saved-remove-btn')) return;
+
+                    document.dispatchEvent(new CustomEvent('skycast:mobile-switch-city', {
+                        detail: { city: cityObj.name, save: false, lat: cityObj.lat, lon: cityObj.lng }
+                    }));
+                    const closeBtn = document.getElementById('m-saved-close');
+                    if (closeBtn) closeBtn.click();
+                });
+
+                card.querySelector('.m-saved-remove-btn').addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    removeSavedLocationMobile(cityObj.id);
+                });
+
+                mobileContainer.appendChild(card);
+            });
+
+            console.log("🔄 [Firebase Sync] Lista lokalizacji zsynchronizowana między urządzeniami.");
+        });
+    } else {
+        if (mobileFirestoreUnsubscribe) {
+            mobileFirestoreUnsubscribe();
+            mobileFirestoreUnsubscribe = null;
+        }
+    }
 });

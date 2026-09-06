@@ -127,7 +127,7 @@ export const SkyCastDatabase = {
         }
 
         const pressureDrop = tPress - tomPress;
-        if (pressureDrop > 12 && tWind > 18) {
+        if (pressureDrop > 12 && tWind > 55) {
             alerts.push({
                 title: `Severe Storm Warning: ${cityName}`,
                 desc: `Dangerous convective storm cell active over ${cityName}. Expect lightning discharges, heavy downpours, and destructive wind gusts.`,
@@ -156,7 +156,7 @@ export const SkyCastDatabase = {
         }
 
 
-        if (pressureDrop > 12 && tWind <= 18) {
+        if (pressureDrop > 12 && tWind <= 55) {
             alerts.push({
                 title: "Rapid Barometric Drop",
                 desc: `Atmospheric pressure is falling sharply by ${pressureDrop.toFixed(0)} hPa. High probability of incoming severe storms.`,
@@ -176,10 +176,10 @@ export const SkyCastDatabase = {
             });
         }
 
-        if (tWind > 25) {
+        if (tWind > 90) {
             alerts.push({
                 title: "Severe Gale Warning",
-                desc: `Wind speeds are reaching ${tWind} m/s. Secure loose outdoor items and avoid forested areas.`,
+                desc: `Wind speeds are reaching ${tWind} km/h. Secure loose outdoor items and avoid forested areas.`,
                 type: "wind",
                 tag: "METEOROLOGY",
                 priority: this.priorities.HIGH_ALERT
@@ -223,7 +223,7 @@ export const SkyCastDatabase = {
                     );
                 }
             }
-        } catch (e) { console.error("Błąd Open-Meteo Forecast:", e); }
+        } catch (e) { console.error("Open-Meteo Forecast error:", e); }
 
         try {
             const aqResponse = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${targetLat}&longitude=${targetLon}&current=pm10,pm2_5`);
@@ -241,7 +241,8 @@ export const SkyCastDatabase = {
                     }
                 }
             }
-        } catch (e) { console.error("Błąd Air Quality API:", e); }
+        } catch (e) { console.error("Air Quality API error:", e); }
+
         try {
             const newsResponse = await fetch('https://api.spaceflightnewsapi.net/v4/articles/?limit=2');
             if (newsResponse.ok) {
@@ -259,17 +260,34 @@ export const SkyCastDatabase = {
                     });
                 }
             }
-        } catch (e) { console.error("Błąd Portalu Informacyjnego:", e); }
+        } catch (e) { console.error("News Portal error:", e); }
+
+        // --- REAL REQUEST TO THE SPACEX DATA API (v4) ---
+        try {
+            const spacexResponse = await fetch('https://api.spacexdata.com/v4/launches/next');
+            if (spacexResponse.ok) {
+                const launchData = await spacexResponse.json();
+                if (launchData && typeof skycast !== 'undefined' && skycast.notifyFromService) {
+                    skycast.notifyFromService("spacex_launch", {
+                        id: launchData.id,
+                        name: launchData.name,
+                        flight_number: launchData.flight_number,
+                        date_utc: launchData.date_utc, // Uses the fixed date from the SpaceX API payload
+                        details: launchData.details
+                    });
+                }
+            }
+        } catch (e) { console.error("SpaceX API error:", e); }
     },
 };
 
 
-// --- WSPÓLNA LOGIKA FORMATOWANIA CZASU DLA WSZYSTKICH POWIADOMIEŃ ---
-// Today -> godzina, Yesterday -> "Yesterday", 2-7 dni -> "X days ago",
-// powyżej tygodnia -> pełna data. Używane przez KAŻDE powiadomienie w systemie
-// (ServiceNotificationMapper, NotificationFactory oraz render listy w Notification Center),
-// dzięki czemu zachowanie jest identyczne niezależnie od źródła powiadomienia
-// i przeliczane na nowo przy każdym renderze (nie "zamraża się" w momencie utworzenia).
+// --- SHARED TIME-FORMATTING LOGIC FOR ALL NOTIFICATIONS ---
+// Today -> time, Yesterday -> "Yesterday", 2-7 days -> "X days ago",
+// beyond a week -> full date. Used by EVERY notification in the system
+// (ServiceNotificationMapper, NotificationFactory, and the list render in the
+// Notification Center), so behavior is identical regardless of the notification's
+// source, and it's recalculated on every render (it never "freezes" at creation time).
 export function formatRelativeTimestamp(input) {
     if (!input) return '';
     try {
@@ -330,7 +348,7 @@ export const ServiceNotificationMapper = {
             }
 
             case "nasa_deep_space": {
-                const meta = payload.media_type ? `Typ mediów: ${payload.media_type}` : '';
+                const meta = payload.media_type ? `Media type: ${payload.media_type}` : '';
                 return {
                     id: `nasa_${payload.date || payload.title}`,
                     title: payload.title || "NASA Astronomy Picture of the Day",
@@ -347,12 +365,12 @@ export const ServiceNotificationMapper = {
                 const magVal = isFinite(magNum) ? magNum.toFixed(1) : (payload.mag ?? '—');
                 const hasTsunami = Number(payload.tsunami) === 1;
                 const isSevere = (isFinite(magNum) && magNum >= 6) || hasTsunami;
-                const tsunamiNote = hasTsunami ? ' ⚠️ Możliwe zagrożenie tsunami.' : '';
-                const meta = [`Magnituda ${magVal}`, when || null].filter(Boolean).join(' • ');
+                const tsunamiNote = hasTsunami ? ' ⚠️ Possible tsunami threat.' : '';
+                const meta = [`Magnitude ${magVal}`, when || null].filter(Boolean).join(' • ');
                 return {
                     id: `usgs_${payload.code || payload.place || ''}_${payload.time || ''}`,
-                    title: `Trzęsienie ziemi: ${payload.place || "Nieznana lokalizacja"}`,
-                    desc: `${this.metaLine(meta)}${tsunamiNote || "Brak zgłoszonego zagrożenia tsunami."}`,
+                    title: `Earthquake: ${payload.place || "Unknown location"}`,
+                    desc: `${this.metaLine(meta)}${tsunamiNote || "No tsunami threat reported."}`,
                     type: "seismology",
                     tag: "USGS",
                     priority: isSevere ? P.HIGH_ALERT : P.INFO
@@ -360,10 +378,10 @@ export const ServiceNotificationMapper = {
             }
 
             case "cosmic_physics": {
-                const meta = payload.formula ? `Wzór: ${payload.formula}` : '';
+                const meta = payload.formula ? `Formula: ${payload.formula}` : '';
                 return {
                     id: `physics_${payload.id || payload.theorem}`,
-                    title: payload.theorem || "Fizyka Kwantowa",
+                    title: payload.theorem || "Quantum Physics",
                     desc: `${this.metaLine(meta)}${this.truncate(payload.fact || "")}`,
                     type: "physics",
                     tag: "PHYSICS",
@@ -376,7 +394,7 @@ export const ServiceNotificationMapper = {
                 const article = Array.isArray(payload) ? payload[0] : payload;
                 if (!article) return null;
                 const isApple = serviceId === "apple_ecosystem";
-                const meta = article.author ? `Autor: ${article.author}` : '';
+                const meta = article.author ? `Author: ${article.author}` : '';
                 return {
                     id: `${serviceId}_${encodeURIComponent(article.link || article.title || '').substring(0, 60)}`,
                     title: article.title || (isApple ? "Apple News" : "Samsung News"),
@@ -390,7 +408,7 @@ export const ServiceNotificationMapper = {
             case "botanical_intel":
             case "fauna_telemetry": {
                 const isBot = serviceId === "botanical_intel";
-                const meta = payload.sourceName ? `Źródło: ${payload.sourceName}` : '';
+                const meta = payload.sourceName ? `Source: ${payload.sourceName}` : '';
                 return {
                     id: payload.id || `${serviceId}_${payload.title}`,
                     title: payload.title || (isBot ? "Botanical Intelligence" : "Fauna Telemetry"),
@@ -439,11 +457,11 @@ export const NotificationFactory = {
         }
 
         const timestamp = raw.timestamp || Date.now();
-        // Uwaga: formattedTime jest liczone tylko jako wartość startowa/fallback.
-        // Faktyczne wyświetlanie w Notification Center przelicza się na nowo
-        // z timestamp przy KAŻDYM renderHistoryList (patrz EventDispatcher.renderHistoryList),
-        // więc "Today/Yesterday/X days ago/data" zawsze odpowiada aktualnemu dniu,
-        // nawet dla powiadomień wczytanych z localStorage/Firebase sprzed kilku dni.
+        // Note: formattedTime is only computed as a starting/fallback value.
+        // The actual display in the Notification Center is recalculated
+        // from the timestamp on EVERY renderHistoryList (see EventDispatcher.renderHistoryList),
+        // so "Today/Yesterday/X days ago/date" always matches the current day,
+        // even for notifications loaded from localStorage/Firebase from several days ago.
         const formattedTime = raw.formattedTime || formatRelativeTimestamp(timestamp);
 
         return {
@@ -471,6 +489,8 @@ window.skycastManager = {
     config: {
         defaultDuration: 5000,
         maxQueueSize: 100,
+        maxHistorySize: 150,
+        maxSeenToastsSize: 300,
         initialGateDelay: 600,
         timeBetweenAlerts: 250
     }
@@ -579,6 +599,10 @@ export const EventDispatcher = {
             <div id="notif-badge" class="absolute -top-1 -right-1 bg-[#0a84ff] text-white text-[10px] font-bold min-w-[18px] min-h-[18px] px-1 rounded-full flex items-center justify-center z-10 opacity-0 scale-0 box-border transition-all duration-150">0</div>
         </div>
         `;
+
+        // 🛠️ Console test commands — the single definition lives in _registerBellConsoleTools(),
+        // to avoid two copies of the same logic drifting apart when edited.
+        this._registerBellConsoleTools();
     },
 
     buildPanelUI() {
@@ -760,8 +784,26 @@ export const EventDispatcher = {
     async executeDispatcherLoop() {
         const manager = window.skycastManager;
         const container = document.getElementById('skycast-toast-container');
+
+        // 1. When the queue is empty, check the history state before stopping the signalizer
         if (manager.queue.length === 0 || !container) {
             manager.isProcessing = false;
+
+            // Check whether there are still any unread notifications in the history
+            const hasUnread = manager.history.some(item => item.unread || item.unread === undefined);
+
+            // Only turn off the bell effects/animation if there are NO unread messages
+            if (!hasUnread) {
+                SkyCastSignalizer.executeStop();
+            }
+            return;
+        }
+
+        // The notification panel is already open - the user is looking at the full list,
+        // so we don't cover it with popups. We don't remove anything from the queue, we just
+        // wait and check again, so queued notifications show as toasts once the panel closes.
+        if (manager.panelOpen) {
+            setTimeout(() => this.executeDispatcherLoop(), manager.config.timeBetweenAlerts);
             return;
         }
 
@@ -770,6 +812,9 @@ export const EventDispatcher = {
 
         if (!manager.seenToasts.includes(activeItem.id)) {
             manager.seenToasts.push(activeItem.id);
+            if (manager.seenToasts.length > manager.config.maxSeenToastsSize) {
+                manager.seenToasts = manager.seenToasts.slice(-manager.config.maxSeenToastsSize);
+            }
             localStorage.setItem('skycast_seen_toasts', JSON.stringify(manager.seenToasts));
         }
 
@@ -787,12 +832,12 @@ export const EventDispatcher = {
         const textWrapper = document.createElement('div');
         textWrapper.style.cssText = "flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;";
         textWrapper.innerHTML = `
-            <div style="display: flex; align-items: baseline; justify-content: space-between;">
-                <h4 class="apple-title" style="color: var(--notif-text-primary); font-size: 14px; font-weight: 600; margin: 0; letter-spacing: -0.2px;">${activeItem.title}</h4>
-                <span style="font-size: 11px; color: var(--notif-text-secondary); font-weight: 400; margin-left: 8px; flex-shrink: 0; letter-spacing: -0.1px;">${activeItem.tag}</span>
-            </div>
-            <p class="apple-desc" style="color: var(--notif-text-secondary); font-size: 13px; font-weight: 400; line-height: 1.4; margin: 2px 0 0 0; word-wrap: break-word; white-space: normal; letter-spacing: -0.1px;">${activeItem.desc}</p>
-        `;
+        <div style="display: flex; align-items: baseline; justify-content: space-between;">
+            <h4 class="apple-title" style="color: var(--notif-text-primary); font-size: 14px; font-weight: 600; margin: 0; letter-spacing: -0.2px;">${activeItem.title}</h4>
+            <span style="font-size: 11px; color: var(--notif-text-secondary); font-weight: 400; margin-left: 8px; flex-shrink: 0; letter-spacing: -0.1px;">${activeItem.tag}</span>
+        </div>
+        <p class="apple-desc" style="color: var(--notif-text-secondary); font-size: 13px; font-weight: 400; line-height: 1.4; margin: 2px 0 0 0; word-wrap: break-word; white-space: normal; letter-spacing: -0.1px;">${activeItem.desc}</p>
+    `;
 
         toast.appendChild(iconBox);
         toast.appendChild(textWrapper);
@@ -813,7 +858,7 @@ export const EventDispatcher = {
                 gsap.to(toast, {
                     height: 0, paddingTop: 0, paddingBottom: 0, marginBottom: 0, duration: 0.35, ease: "power4.out", onComplete: () => {
                         toast.remove();
-                        SkyCastSignalizer.executeStop();
+                        // Removed the unconditional SkyCastSignalizer.executeStop() from here
                         res();
                     }
                 });
@@ -844,18 +889,18 @@ export const EventDispatcher = {
             row.className = "center-notif-item flex items-center gap-3.5 p-3 w-full box-border cursor-pointer";
             row.style.borderRadius = "16px";
             row.style.overflow = "hidden";
-            row.style.opacity = "1"; // Bezpośrednia widoczność po renderowaniu
+            row.style.opacity = "1"; // Immediately visible after render
 
             const itemColor = SkyCastDatabase.getAppleColor(item.type, item.priority);
             let actionAreaHtml = item.unread
                 ? `<div class="unread-dot-indicator" style="width: 6px; height: 6px; background: #0a84ff; border-radius: 99px; margin-left: 4px; flex-shrink: 0;"></div>`
                 : '';
 
-            // Przeliczamy etykietę czasu na bieżąco z timestamp (a nie ze statycznego,
-            // zapisanego kiedyś item.formattedTime), aby np. powiadomienie utworzone
-            // "dzisiaj" poprawnie zamieniło się na "Yesterday" / "X days ago" / datę
-            // po ponownym otwarciu panelu kolejnego dnia — dotyczy to WSZYSTKICH
-            // powiadomień, niezależnie od źródła (serwisy, pogoda, newsy, itd.).
+            // Recalculate the time label live from the timestamp (rather than the static,
+            // once-saved item.formattedTime), so e.g. a notification created "today"
+            // correctly turns into "Yesterday" / "X days ago" / a date once the panel
+            // is reopened the next day - this applies to ALL notifications, regardless
+            // of their source (services, weather, news, etc.).
             const displayTime = formatRelativeTimestamp(item.timestamp) || item.formattedTime || '';
 
             row.innerHTML = `
@@ -877,7 +922,7 @@ export const EventDispatcher = {
                 </div>
             `;
 
-            // Obsługa kliknięcia (expand/collapse)
+            // Click handling (expand/collapse)
             row.addEventListener('click', (e) => {
                 if (e.target.closest('.dismiss-single-btn')) return;
                 row.classList.toggle('expanded');
@@ -941,6 +986,266 @@ export const EventDispatcher = {
             gsap.killTweensOf(badge);
             gsap.to(badge, { scale: 0, opacity: 0, duration: 0.2, ease: "power1.in" });
         }
+        this.syncBellAnimation();
+    },
+
+    // ═══════════════════════════════════════════════════════════════════
+    // 🔔 BELL ANIMATION ENGINE — explicit state machine, single source of truth.
+    //
+    // States (_bellState):
+    //   'idle'    — frame 0, no unread notifications, never played
+    //   'playing' — animation currently running from 0 to END_FRAME
+    //   'settled' — animation finished and frozen on END_FRAME (3 frames from
+    //               the end of a 60-frame, 1-second animation @60fps)
+    //
+    // Detecting a "new notification": compare the current unread count against
+    // the remembered previous one (_lastUnreadCount). An increase = new
+    // notification = restart from frame 0, regardless of the current state
+    // (even if 'playing' — we interrupt and start over, so the latest
+    // notification always shows the full cycle). A drop to 0 (everything read)
+    // does NOT reset to frame 0 — we stay in 'settled' on END_FRAME.
+    // ═══════════════════════════════════════════════════════════════════
+
+    _bellState: 'idle',
+    _lastUnreadCount: 0,
+    _bellFrameHandler: null,
+    _bellCompleteHandler: null,
+    BELL_END_FRAME: 57, // 60fps × 1s = 60 frames (0-59); 3 frames from the end = 57
+
+    /** Single source of truth: whether there are any unread notifications at all. */
+    hasUnreadNotifications() {
+        const manager = window.skycastManager;
+        return !!(manager && manager.history && manager.history.some(item => item.unread));
+    },
+
+    _getUnreadCount() {
+        const manager = window.skycastManager;
+        if (!manager || !manager.history) return 0;
+        return manager.history.filter(item => item.unread).length;
+    },
+
+    /** The single player-instance getter — the duplicate _getBellPlayer() has been removed. */
+    _getDotLottieInstance() {
+        const bell = document.getElementById('notificationBell');
+        if (!bell) return null;
+        return bell.dotLottie || (typeof bell.getDotLottie === 'function' ? bell.getDotLottie() : null) || bell;
+    },
+
+    _applyBellThemeColor() {
+        const bell = document.getElementById('notificationBell');
+        if (!bell) return;
+        const isLight = document.body.classList.contains('light-theme');
+        bell.style.filter = isLight
+            ? "invert(24%) sepia(13%) saturate(378%) hue-rotate(202deg) brightness(95%) contrast(89%)"
+            : "none";
+    },
+
+    /** Clears the 'frame'/'complete' listeners from the previous playback, to avoid leaks and duplicate handlers. */
+    _clearBellListeners(bell) {
+        if (!bell) return;
+        if (this._bellFrameHandler) {
+            bell.removeEventListener('frame', this._bellFrameHandler);
+            this._bellFrameHandler = null;
+        }
+        if (this._bellCompleteHandler) {
+            bell.removeEventListener('complete', this._bellCompleteHandler);
+            this._bellCompleteHandler = null;
+        }
+    },
+
+    /** Ends playback: freezes on END_FRAME, unless a reset was requested in the meantime (see _pendingResetAfterPlay) — in that case it resets to frame 0 instead of freezing. */
+    _freezeAtEnd(player, bell) {
+        this._clearBellListeners(bell);
+        if (this._pendingResetAfterPlay) {
+            this._pendingResetAfterPlay = false;
+            this._resetToStart(player, bell);
+            return;
+        }
+        if (!player) { this._bellState = 'settled'; return; }
+        if (typeof player.pause === 'function') player.pause();
+        if (typeof player.setFrame === 'function') player.setFrame(this.BELL_END_FRAME);
+        else if (typeof player.seek === 'function') player.seek(this.BELL_END_FRAME);
+        this._bellState = 'settled';
+    },
+
+    /** Rewinds the animation to frame 0 and switches to the 'idle' state. Only used by console tools / manual reset. */
+    _resetToStart(player, bell) {
+        this._clearBellListeners(bell);
+        if (!player) { this._bellState = 'idle'; return; }
+        if (typeof player.pause === 'function') player.pause();
+        if (typeof player.setFrame === 'function') player.setFrame(0);
+        else if (typeof player.seek === 'function') player.seek(0);
+        this._bellState = 'idle';
+    },
+
+    /**
+     * Plays the animation [0 → BELL_END_FRAME] and stops exactly there
+     * (never disappears / never returns to 0 on its own). Safe to call in
+     * any state — if something is already playing, it clears the old listeners first.
+     */
+    _playBellOnce() {
+        const bell = document.getElementById('notificationBell');
+        if (!bell) {
+            console.warn('⚠️ [Bell Engine] Missing #notificationBell element in the DOM.');
+            return;
+        }
+
+        const player = this._getDotLottieInstance();
+        if (!player) {
+            console.warn('⚠️ [Bell Engine] Missing dotLottie instance.');
+            return;
+        }
+
+        // If the animation data is still loading (e.g. called from the console
+        // right after page load, before syncBellAnimation had a chance to filter
+        // readiness), don't fire silently into a void - wait for 'load' and retry.
+        if (typeof player.isLoaded === 'boolean' && !player.isLoaded) {
+            bell.addEventListener('load', () => this._playBellOnce(), { once: true });
+            return;
+        }
+
+        // Remove any listeners left over from the previous cycle, to avoid stacked handlers.
+        this._clearBellListeners(bell);
+
+        if (typeof player.setLoop === 'function') player.setLoop(false);
+        bell.removeAttribute('loop');
+
+        this._bellState = 'playing';
+
+        // 🛡️ SAFEGUARD: even if the animation reaches a natural 'complete' despite the segment,
+        // it still lands exactly on END_FRAME and never disappears.
+        this._bellCompleteHandler = () => this._freezeAtEnd(player, bell);
+        bell.addEventListener('complete', this._bellCompleteHandler, { once: true });
+
+        // METHOD 1: setSegment — the most precise, if the player supports it.
+        if (typeof player.setSegment === 'function') {
+            try {
+                player.setSegment(0, this.BELL_END_FRAME);
+                if (typeof player.setFrame === 'function') player.setFrame(0);
+                if (typeof player.play === 'function') player.play();
+                return;
+            } catch (err) {
+                console.warn('⚠️ [Bell Engine] setSegment error, falling back to frame listening:', err);
+            }
+        }
+
+        // METHOD 2 (fallback): manual 'frame' listener, stopping once past END_FRAME.
+        if (typeof player.setFrame === 'function') player.setFrame(0);
+        else if (typeof player.seek === 'function') player.seek(0);
+
+        this._bellFrameHandler = (e) => {
+            const currentFrame = e.detail?.frame ?? player.currentFrame ?? player.frame ?? 0;
+            if (currentFrame >= this.BELL_END_FRAME) {
+                this._freezeAtEnd(player, bell);
+            }
+        };
+        bell.addEventListener('frame', this._bellFrameHandler);
+
+        if (typeof player.play === 'function') player.play();
+        else if (typeof bell.play === 'function') bell.play();
+    },
+
+    /** Registers the console tools once — the single definition in the whole module. */
+    _registerBellConsoleTools() {
+        if (window.__skycastBellToolsRegistered) return;
+        window.__skycastBellToolsRegistered = true;
+
+        window.testBellAnimation = () => {
+            console.log('🔔 [Console] Testing full animation [0 → ' + this.BELL_END_FRAME + ']...');
+            this._playBellOnce();
+        };
+
+        window.resetBellAnimation = () => {
+            console.log('🔔 [Console] Resetting to frame 0...');
+            const bell = document.getElementById('notificationBell');
+            this._resetToStart(this._getDotLottieInstance(), bell);
+        };
+
+        window.freezeBellAtEnd = () => {
+            console.log(`🔔 [Console] Jumping to and freezing on frame ${this.BELL_END_FRAME}...`);
+            const bell = document.getElementById('notificationBell');
+            this._freezeAtEnd(this._getDotLottieInstance(), bell);
+        };
+        // Alias kept for backward compatibility with the earlier name.
+        window.freezeBellAt57 = window.freezeBellAtEnd;
+
+        console.log('💡 [Skycast] Bell ready. Commands: window.testBellAnimation(), window.resetBellAnimation(), window.freezeBellAtEnd()');
+    },
+
+    /**
+     * Called after every change to the unread count (via updateBadgeCount).
+     * The single place that decides whether the animation should restart,
+     * stay put, or freeze at the end.
+     */
+    syncBellAnimation() {
+        const bell = document.getElementById('notificationBell');
+        if (!bell) return;
+
+        // Readiness has two independent conditions in the real dotlottie-wc API:
+        //   1) a dotLottie instance exists on the element at all (custom element initialized)
+        //   2) dotLottie.isLoaded === true (.lottie data actually fetched and parsed)
+        // The mere existence of `bell.dotLottie` does NOT mean the data is loaded -
+        // that's a separate 'load' event (not 'ready', which only concerns WASM).
+        const player = bell.dotLottie;
+        const isDataLoaded = !!(player && player.isLoaded);
+
+        if (!isDataLoaded) {
+            // Listen for 'load' (animation data) - if the player doesn't exist yet,
+            // first wait for 'ready' (WASM), which is what makes waiting for 'load' possible.
+            if (!player) {
+                bell.addEventListener('ready', () => this.syncBellAnimation(), { once: true });
+            } else {
+                bell.addEventListener('load', () => this.syncBellAnimation(), { once: true });
+            }
+            // 🛡️ Safety net: if 'ready'/'load' happened to fire before we managed to
+            // attach the listener (a race condition on very fast WASM/cache), a short,
+            // bounded poll guarantees we still get to the isLoaded check instead of
+            // getting permanently stuck.
+            if (!this._bellReadyPollAttempts) this._bellReadyPollAttempts = 0;
+            if (this._bellReadyPollAttempts < 20) {
+                this._bellReadyPollAttempts++;
+                setTimeout(() => this.syncBellAnimation(), 100);
+            } else {
+                console.warn('⚠️ [Bell Engine] Animation did not load within the expected time.');
+            }
+            return;
+        }
+        this._bellReadyPollAttempts = 0;
+
+        this._applyBellThemeColor();
+
+        const unreadCount = this._getUnreadCount();
+        const isNewNotification = unreadCount > this._lastUnreadCount;
+        this._lastUnreadCount = unreadCount;
+
+        if (unreadCount === 0) {
+            // Everything read / no notifications: return to the neutral frame (0).
+            if (this._bellState === 'idle') {
+                // Already at 0, nothing to do.
+                return;
+            }
+            if (this._bellState === 'playing') {
+                // Don't interrupt mid-play - let it finish, and _freezeAtEnd
+                // will reset to 0 itself instead of freezing on END_FRAME.
+                this._pendingResetAfterPlay = true;
+                return;
+            }
+            // 'settled' state (already frozen at the end of the previous animation) - reset right away.
+            this._resetToStart(player, bell);
+            return;
+        }
+
+        if (isNewNotification) {
+            // New notification: always restart from 0, whether it's currently
+            // playing or frozen at the end.
+            this._playBellOnce();
+        } else if (this._bellState === 'idle') {
+            // Edge case: unread > 0, but the animation never started
+            // (e.g. a page refresh with existing unread notifications).
+            this._playBellOnce();
+        }
+        // In all other cases (unread > 0, count unchanged, state 'playing' or
+        // 'settled') - do nothing, the animation stays as it is.
     },
 
     clearAllHistory() {
@@ -959,7 +1264,7 @@ export const EventDispatcher = {
                 ease: "power2.in",
                 onComplete: () => {
                     manager.history = [];
-                    // Czyścimy od razu localStorage i wywołujemy Firebase z flagą true
+                    // Clear localStorage right away and call Firebase with the true flag
                     localStorage.removeItem('skycast_notif_history');
                     saveNotificationsToFirebase([], true);
 
@@ -968,7 +1273,7 @@ export const EventDispatcher = {
                 }
             });
         } else {
-            // Zabezpieczenie, gdyby UI nie miało elementów, a tablica w pamięci coś zawierała
+            // Safety net in case the UI has no elements but the in-memory array holds something
             manager.history = [];
             localStorage.removeItem('skycast_notif_history');
             saveNotificationsToFirebase([], true);
@@ -978,14 +1283,18 @@ export const EventDispatcher = {
     },
 
     saveToStorage() {
-        const history = window.skycastManager.history;
+        const manager = window.skycastManager;
+        if (manager.history.length > manager.config.maxHistorySize) {
+            manager.history = manager.history.slice(0, manager.config.maxHistorySize);
+        }
+        const history = manager.history;
         localStorage.setItem('skycast_notif_history', JSON.stringify(history));
-        // Przekazujemy true, aby Firebase pozwolił na zapis, nawet jeśli tablica jest pusta (np. po usunięciu ostatniego elementu)
+        // Pass true so Firebase allows the write even if the array is empty (e.g. after removing the last item)
         saveNotificationsToFirebase(history, true);
     }
 };
 
-// Globalny interfejs pomocniczy (używany w aplikacji przez skycast.notify)
+// Global helper interface (used across the app via skycast.notify)
 window.skycast = {
     notify(title, desc, type = "info", tag = "Alerts", priority = 3, duration = 5000, id = undefined) {
         EventDispatcher.pushToQueue({ title, desc, type, tag, priority, duration, id });
@@ -996,24 +1305,24 @@ window.skycast = {
             if (!built) return;
             this.notify(built.title, built.desc, built.type, built.tag, built.priority, built.duration || 5000, built.id);
         } catch (err) {
-            console.error(`❌ [SkyCast Notify Bridge] Błąd mapowania powiadomienia dla "${serviceId}":`, err.message);
+            console.error(`❌ [SkyCast Notify Bridge] Error mapping notification for "${serviceId}":`, err.message);
         }
     }
 };
 
-// --- INTEGRACJA Z FIREBASE CLOUD SYNC ---
+// --- FIREBASE CLOUD SYNC INTEGRATION ---
 
 export async function saveNotificationsToFirebase(notifications, isAppInitialized) {
     if (!auth.currentUser) {
-        console.warn("⚠️ Próba zapisu powiadomień, ale użytkownik nie jest zalogowany.");
+        console.warn("⚠️ Attempted to save notifications, but no user is logged in.");
         return;
     }
     if ((!notifications || notifications.length === 0) && !isAppInitialized) {
-        console.log("⏳ [Powiadomienia] Blokada nadpisania chmury pustą tablicą podczas startu aplikacji.");
+        console.log("⏳ [Notifications] Blocking an empty-array overwrite of the cloud during app startup.");
         return;
     }
 
-    console.log("💾 Próba zapisu powiadomień do Firebase. Liczba:", notifications.length);
+    console.log("💾 Attempting to save notifications to Firebase. Count:", notifications.length);
 
     try {
         const userRef = doc(db, "users", auth.currentUser.uid);
@@ -1021,36 +1330,51 @@ export async function saveNotificationsToFirebase(notifications, isAppInitialize
             notifications: notifications,
             updatedAt: new Date()
         }, { merge: true });
-        console.log("✅ Powiadomienia pomyślnie zapisane w chmurze.");
+        console.log("✅ Notifications saved successfully to the cloud.");
     } catch (error) {
-        console.error("❌ BŁĄD ZAPISU powiadomień w Firebase:", error);
+        console.error("❌ ERROR SAVING notifications to Firebase:", error);
     }
 }
 
+let notificationsLoadedResolve = null;
+export const notificationsReady = new Promise(resolve => {
+    notificationsLoadedResolve = resolve;
+});
+
 export async function loadNotificationsFromFirebase() {
-    if (!auth.currentUser) return;
+    if (!auth.currentUser) {
+        if (notificationsLoadedResolve) { notificationsLoadedResolve(); notificationsLoadedResolve = null; }
+        return;
+    }
 
     try {
         const userRef = doc(db, "users", auth.currentUser.uid);
         const docSnap = await getDoc(userRef);
 
-        if (docSnap.exists() && docSnap.data().notifications) {
+        if (docSnap.exists() && docSnap.data().notifications && window.skycastManager) {
             const savedNotifs = docSnap.data().notifications;
+            const merged = new Map();
+            savedNotifs.forEach(item => merged.set(item.id, item));
+            (window.skycastManager.history || []).forEach(item => merged.set(item.id, item));
 
-            if (window.skycastManager) {
+            let mergedArray = Array.from(merged.values()).sort((a, b) => b.timestamp - a.timestamp);
+            const maxSize = window.skycastManager.config.maxHistorySize;
+            if (mergedArray.length > maxSize) {
+                mergedArray = mergedArray.slice(0, maxSize);
+            }
 
-                savedNotifs.sort((a, b) => b.timestamp - a.timestamp);
-                window.skycastManager.history = savedNotifs;
-                localStorage.setItem('skycast_notif_history', JSON.stringify(savedNotifs));
+            window.skycastManager.history = mergedArray;
+            localStorage.setItem('skycast_notif_history', JSON.stringify(mergedArray));
 
-                if (typeof EventDispatcher.renderHistoryList === 'function') {
-                    EventDispatcher.renderHistoryList();
-                    EventDispatcher.updateBadgeCount(false);
-                }
+            if (typeof EventDispatcher.renderHistoryList === 'function') {
+                EventDispatcher.renderHistoryList();
+                EventDispatcher.updateBadgeCount(false);
             }
         }
     } catch (error) {
-        console.error("❌ BŁĄD ODCZYTU powiadomień z Firebase:", error);
+        console.error("❌ ERROR READING notifications from Firebase:", error);
+    } finally {
+        if (notificationsLoadedResolve) { notificationsLoadedResolve(); notificationsLoadedResolve = null; }
     }
 }
 
@@ -1065,8 +1389,8 @@ export async function syncNotificationsWithFirebase() {
             updatedAt: new Date()
         }, { merge: true });
 
-        console.log("💾 [Firebase] Powiadomienia pomyślnie zsynchronizowane z chmurą po modyfikacji.");
+        console.log("💾 [Firebase] Notifications synced successfully to the cloud after a modification.");
     } catch (error) {
-        console.error("❌ BŁĄD synchronizacji powiadomień z Firebase:", error);
+        console.error("❌ ERROR syncing notifications with Firebase:", error);
     }
 }

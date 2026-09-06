@@ -1,34 +1,27 @@
 const { onRequest } = require("firebase-functions/v2/https");
 const https = require("https");
-
-// W wersji v2, aby mieć łatwy dostęp do weryfikacji tożsamości projektu w emulatorze, 
-// opcjonalnie możemy zaimportować podstawowe narzędzia administracyjne
 const admin = require("firebase-admin");
+
 if (admin.apps.length === 0) {
     admin.initializeApp();
 }
 
+// ============================================================================
+// --- POGODA & AQI (OpenWeatherMap) ---
+// ============================================================================
 exports.getGoogleWeather = onRequest({ cors: true, invoker: "public", secrets: ["OWM_API_KEY"] }, async (req, res) => {
     res.set('Access-Control-Allow-Origin', '*');
     if (req.method === 'OPTIONS') return res.status(204).send('');
 
-    // ZABEZPIECZENIE: Sprawdzamy czy funkcja działa lokalnie w emulatorze
     const isEmulator = process.env.FUNCTIONS_EMULATOR === 'true';
-
     if (isEmulator) {
-        // Jeśli to emulator, a ktoś nie zainicjalizował poprawnie projektu przez Firebase CLI (brak uprawnień)
-        // process.env.GCLOUD_PROJECT nie będzie prawidłowo ustawiony na Twój projekt
-        if (!process.env.GCLOUD_PROJECT || process.env.GCLOUD_PROJECT === 'undefined') {
-            console.error("❌ Blokada bezpieczeństwa: Brak autoryzacji Firebase CLI w VS Code!");
-            return res.status(403).json({ error: "Unauthorized local environment. Please run 'firebase login' with an authorized developer account." });
+        const projectId = process.env.GCLOUD_PROJECT;
+        if (!projectId || projectId === 'undefined') {
+            console.warn("⚠️ [Emulator Warning] GCLOUD_PROJECT nie jest ustawiony w emulatorze. Kontynuacja trybu dev.");
         }
     }
 
     const { lat, lon, type } = req.query;
-
-    // Klucz pobieramy z Google Cloud Secrets. 
-    // W środowisku produkcyjnym process.env.OWM_API_KEY będzie wstrzyknięty automatycznie.
-    // Lokalnie emulator pobierze go bezpiecznie z chmury tylko jeśli użytkownik jest zalogowany w Firebase CLI.
     const apiKey = process.env.OWM_API_KEY;
 
     if (!apiKey) {
@@ -36,7 +29,6 @@ exports.getGoogleWeather = onRequest({ cors: true, invoker: "public", secrets: [
         return res.status(500).json({ error: "Server configuration error: Missing API Key." });
     }
 
-    // OBSŁUGA AIR QUALITY (AQI)
     if (type === 'aqi') {
         const url = `https://api.openweathermap.org/data/2.5/air_pollution/forecast?lat=${lat}&lon=${lon}&appid=${apiKey}`;
 
@@ -55,7 +47,6 @@ exports.getGoogleWeather = onRequest({ cors: true, invoker: "public", secrets: [
         }).on("error", (err) => res.status(500).json({ error: err.message }));
 
     } else {
-        // DOTYCHCZASOWA OBSŁUGA ZWYKŁEJ POGODY
         const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${apiKey}&units=metric`;
 
         https.get(url, (resp) => {
@@ -66,13 +57,13 @@ exports.getGoogleWeather = onRequest({ cors: true, invoker: "public", secrets: [
                     const json = JSON.parse(data);
                     if (json.cod !== 200) throw new Error(json.message);
 
-                    const iconCode = json.weather[0].icon || "01d";
+                    const iconCode = json.weather[0]?.icon || "01d";
                     const isDay = iconCode.endsWith('d') ? 1 : 0;
 
                     res.json({
                         ...json,
                         temperature: Math.round(json.main.temp),
-                        conditionCode: json.weather[0].main,
+                        conditionCode: json.weather[0]?.main || "Clear",
                         isDay: isDay
                     });
                 } catch (e) {
@@ -84,7 +75,7 @@ exports.getGoogleWeather = onRequest({ cors: true, invoker: "public", secrets: [
 });
 
 // ============================================================================
-// --- WŁASNY PARSER RSS/XML (zastępuje niestabilne rss2json.com) ---
+// --- UNIWERSALNY PARSER RSS & ATOM XML ---
 // ============================================================================
 
 const DEFAULT_THUMBNAIL = "https://images2.imgbox.com/eb/0f/Vev7xkUX_o.png";
@@ -121,32 +112,39 @@ function extractAttrFromTag(itemXml, tagName, attrName) {
     return match ? match[1] : "";
 }
 
-
 function parseRssItems(xmlText, limit, defaultAuthor) {
-    const itemBlocks = xmlText.match(/<item[\s\S]*?<\/item>/gi) || [];
+    // Wsparcie zarówno dla RSS <item>, jak i Atom <entry>
+    const itemBlocks = xmlText.match(/<(item|entry)[\s\S]*?<\/(item|entry)>/gi) || [];
 
     return itemBlocks.slice(0, limit).map((itemXml) => {
-        const title = stripHtmlTags(decodeHtmlEntities(extractTagContent(itemXml, "title")));
+        const rawTitle = extractTagContent(itemXml, "title");
+        const title = stripHtmlTags(decodeHtmlEntities(rawTitle));
 
         let link = extractTagContent(itemXml, "link");
-        if (!link) link = extractAttrFromTag(itemXml, "link", "href");
+        if (!link || link.startsWith("<")) {
+            link = extractAttrFromTag(itemXml, "link", "href");
+        }
         link = decodeHtmlEntities(link);
 
         const pubDate =
             extractTagContent(itemXml, "pubDate") ||
             extractTagContent(itemXml, "dc:date") ||
             extractTagContent(itemXml, "published") ||
+            extractTagContent(itemXml, "updated") ||
             new Date().toISOString();
 
         let author =
             extractTagContent(itemXml, "dc:creator") ||
             extractTagContent(itemXml, "author") ||
+            extractTagContent(itemXml, "name") ||
             defaultAuthor;
         author = stripHtmlTags(decodeHtmlEntities(author)) || defaultAuthor;
 
         const rawDescription =
             extractTagContent(itemXml, "content:encoded") ||
+            extractTagContent(itemXml, "content") ||
             extractTagContent(itemXml, "description") ||
+            extractTagContent(itemXml, "summary") ||
             "";
         let description = stripHtmlTags(decodeHtmlEntities(rawDescription));
         if (description.length > 180) {
@@ -173,8 +171,10 @@ async function fetchRssAsItems(url, limit, defaultAuthor) {
     const response = await fetch(url, {
         method: "GET",
         headers: {
-            "Accept": "application/rss+xml, application/xml, text/xml, */*",
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            "Accept": "application/rss+xml, application/xml, text/xml, application/atom+xml, text/html, */*",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.9,pl;q=0.8",
+            "Cache-Control": "no-cache"
         }
     });
 
@@ -183,43 +183,45 @@ async function fetchRssAsItems(url, limit, defaultAuthor) {
     }
 
     const xmlText = await response.text();
+
+    if (xmlText.trim().startsWith("<!DOCTYPE html>") || xmlText.trim().startsWith("<html")) {
+        throw new Error("Otrzymano odpowiedź HTML zamiast nagłówka XML/RSS (prawdopodobnie blokada Cloudflare/WAF).");
+    }
+
     const items = parseRssItems(xmlText, limit, defaultAuthor);
 
     if (items.length === 0) {
-        throw new Error("Nie znaleziono żadnych <item> w odpowiedzi RSS.");
+        throw new Error("Nie znaleziono żadnych <item> ani <entry> w odpowiedzi RSS.");
     }
 
     return items;
 }
 
 // ============================================================================
-// --- UNIFORM BACKEND-TO-BACKEND PROXY FOR EXTERNAL APIS (v2) ---
+// --- PROXY DLA ZEWNĘTRZNYCH USŁUG (fetchExternalService) ---
 // ============================================================================
-exports.fetchExternalService = onRequest({ cors: true, invoker: "public" }, async (req, res) => {
+exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secrets: ["NASA_API_KEY"] }, async (req, res) => {
     res.set('Access-Control-Allow-Origin', '*');
     if (req.method === 'OPTIONS') return res.status(204).send('');
 
-    const isEmulator = process.env.FUNCTIONS_EMULATOR === 'true';
-    if (isEmulator) {
-        if (!process.env.GCLOUD_PROJECT || process.env.GCLOUD_PROJECT === 'undefined') {
-            console.error("❌ Blokada bezpieczeństwa: Brak autoryzacji Firebase CLI w VS Code!");
-            return res.status(403).json({ error: "Unauthorized local environment. Please run 'firebase login'." });
-        }
-    }
-
-    const { serviceId } = req.query;
+    const { serviceId, lat, lon } = req.query;
 
     if (!serviceId) {
         return res.status(400).json({ success: false, error: "Missing serviceId parameter" });
     }
-    const BACKEND_NASA_KEY = "trvLhNKBWHzSCizXPb0q7FCdEcbVgHt22NCPOctq";
+
+    if (serviceId === "nasa_deep_space" && !process.env.NASA_API_KEY) {
+        console.error("❌ Brak klucza API NASA. Sprawdź konfigurację Secrets.");
+        return res.status(500).json({ success: false, error: "Server configuration error: Missing API Key." });
+    }
+    const BACKEND_NASA_KEY = process.env.NASA_API_KEY;
 
     if (serviceId === "apple_ecosystem" || serviceId === "samsung_galaxy") {
         try {
             let primaryNews, secondaryNews = [], sourceString;
 
             if (serviceId === "apple_ecosystem") {
-                console.log("🍏 [SkyCast Apple Proxy] Pobieranie i parsowanie RSS MacRumors...");
+                console.log("🍏 [SkyCast Apple Proxy] Pobieranie RSS...");
                 primaryNews = await fetchRssAsItems("https://macrumors.com/macrumors.xml", 3, "MacRumors Team");
                 sourceString = "MacRumors Live Technology Stream";
 
@@ -227,18 +229,24 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public" }, asyn
                     secondaryNews = await fetchRssAsItems("https://9to5mac.com/feed/", 2, "9to5Mac Team");
                     sourceString = "SkyCast Consolidated Apple News Aggregator (MacRumors & 9to5Mac)";
                 } catch (secError) {
-                    console.warn("⚠️ Nie udało się dołączyć 9to5mac, przesyłam wyłącznie MacRumors:", secError.message);
+                    console.warn("⚠️ [Apple Proxy] Fallback wyłącznie do MacRumors:", secError.message);
                 }
             } else {
-                console.log("📱 [SkyCast Samsung Proxy] Pobieranie i parsowanie RSS SamMobile...");
-                primaryNews = await fetchRssAsItems("https://www.sammobile.com/feed/", 3, "SamMobile Team");
-                sourceString = "SamMobile Premium Intelligence Feed";
+                console.log("📱 [SkyCast Samsung Proxy] Pobieranie RSS...");
+                try {
+                    primaryNews = await fetchRssAsItems("https://www.sammobile.com/feed/", 3, "SamMobile Team");
+                    sourceString = "SamMobile Premium Intelligence Feed";
+                } catch (samErr) {
+                    console.warn("⚠️ SamMobile niedostępny, przełączanie na źródło oficjalne Samsung:", samErr.message);
+                    primaryNews = await fetchRssAsItems("https://news.samsung.com/global/feed", 3, "Samsung Corporate Newsroom");
+                    sourceString = "Samsung Official Newsroom Feed";
+                }
 
                 try {
                     secondaryNews = await fetchRssAsItems("https://news.samsung.com/global/feed", 2, "Samsung Corporate Newsroom");
                     sourceString = "SkyCast Consolidated Samsung Data Stream (SamMobile & Official Newsroom)";
                 } catch (secError) {
-                    console.warn("⚠️ [Samsung Newsroom Bridge] Zgłoszono fallback do SamMobile:", secError.message);
+                    console.warn("⚠️ [Samsung Newsroom Bridge] Pomijanie dodatkowego feedu:", secError.message);
                 }
             }
 
@@ -291,58 +299,118 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public" }, asyn
 
     switch (serviceId) {
         case "botanical_intel": {
-            console.log("🌿 [SkyCast Biosphere Proxy] Inicjalizacja zintegrowanego strumienia Botanical Intelligence...");
+            console.log("🌿 [SkyCast Biosphere Proxy] Inicjalizacja Botanical Intelligence...");
             try {
                 let rssItems = [];
                 try {
                     rssItems = await fetchRssAsItems("https://www.sciencedaily.com/rss/earth_climate/earth_science.xml", 4, "ScienceDaily Biosphere");
                 } catch (rssErr) {
-                    console.warn("⚠️ [Biosphere RSS Bridge] Problem z pobraniem feedu RSS, pomijam:", rssErr.message);
+                    console.warn("⚠️ [Biosphere ScienceDaily Bridge] Próba Phys.org jako fallback:", rssErr.message);
+                    try {
+                        rssItems = await fetchRssAsItems("https://phys.org/rss-feed/earth-news/", 4, "Phys.org Earth Science");
+                    } catch (fallbackErr) {
+                        console.warn("⚠️ [Biosphere RSS Bridge] Pomijanie zewnętrznych artykułów RSS:", fallbackErr.message);
+                    }
                 }
 
-                const unifiedRss = rssItems.map((item, idx) => ({
+                const unifiedRss = rssItems.map((item) => ({
                     id: `bio_rss_${Buffer.from(item.link || item.title).toString('base64').substring(0, 12)}`,
                     type: "rss_article",
                     title: item.title,
                     value: item.description,
                     timestamp: item.pubDate,
-                    sourceName: item.author || "ScienceDaily Earth Science"
+                    sourceName: item.author || "Earth Science Intelligence"
                 }));
 
-                const biosphereMetrics = [
-                    {
-                        id: "bio_metric_01",
-                        type: "api_index",
-                        title: "Indeks Aktywności Fotosyntetycznej (PAR)",
-                        value: "Współczynnik absorpcji promieniowania wegetacyjnego wynosi optymalne 0.74. Stabilny cykl wymiany CO2 w warstwach przyziemnych.",
-                        timestamp: new Date().toISOString(),
-                        sourceName: "Global Biosphere Observatory"
-                    },
-                    {
-                        id: "bio_metric_02",
-                        type: "api_index",
-                        title: "Wskaźnik Transpiracji i Wilgotności Gleby",
-                        value: "Dynamika parowania aparatów szparkowych flory lokalnej na poziomie 68%. Brak symptomów stresu wodnego w ekosystemie.",
-                        timestamp: new Date().toISOString(),
-                        sourceName: "Botanical Research & Analytics"
-                    },
-                    {
-                        id: "bio_metric_03",
-                        type: "api_index",
-                        title: "Stabilność Fenologiczna Środowiska",
-                        value: "Sezonowy próg akumulacji ciepła (GDD) generuje 12% przyspieszenie wegetacji. Mikroflora wykazuje podwyższoną odporność strukturalną.",
-                        timestamp: new Date().toISOString(),
-                        sourceName: "Fenological Data Center"
-                    }
-                ];
+                let biosphereMetrics = [];
+                const hasCoords = lat !== undefined && lon !== undefined && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lon));
 
-                const combinedPool = [...unifiedRss, ...biosphereMetrics];
+                if (hasCoords) {
+                    try {
+                        // NASA POWER zwykle potrzebuje kilku dni buforu zanim dane satelitarne zostaną przetworzone,
+                        // więc pytamy o okno 5 dni kończące się 3 dni temu i bierzemy najnowszy dostępny wpis.
+                        const end = new Date();
+                        end.setUTCDate(end.getUTCDate() - 3);
+                        const start = new Date(end);
+                        start.setUTCDate(start.getUTCDate() - 4);
+                        const fmt = (d) => d.toISOString().slice(0, 10).replace(/-/g, "");
+
+                        const powerUrl = `https://power.larc.nasa.gov/api/temporal/daily/point?parameters=ALLSKY_SFC_PAR_TOT,GWETROOT,EVPTRNS&community=AG&longitude=${lon}&latitude=${lat}&start=${fmt(start)}&end=${fmt(end)}&format=JSON`;
+
+                        const powerRes = await fetch(powerUrl);
+                        if (!powerRes.ok) throw new Error(`NASA POWER HTTP ${powerRes.status}`);
+                        const powerData = await powerRes.json();
+                        const params = powerData?.properties?.parameter;
+                        if (!params) throw new Error("Brak pola properties.parameter w odpowiedzi NASA POWER");
+
+                        const latestKeyFor = (series) => {
+                            const keys = Object.keys(series || {}).filter((k) => series[k] !== -999 && series[k] !== undefined);
+                            return keys.sort().pop();
+                        };
+
+                        const parKey = latestKeyFor(params.ALLSKY_SFC_PAR_TOT);
+                        const gwetKey = latestKeyFor(params.GWETROOT);
+                        const evapKey = latestKeyFor(params.EVPTRNS);
+
+                        if (parKey) {
+                            const parValue = params.ALLSKY_SFC_PAR_TOT[parKey];
+                            biosphereMetrics.push({
+                                id: "bio_metric_par",
+                                type: "api_index",
+                                title: "Indeks Aktywności Fotosyntetycznej (PAR)",
+                                value: `Całkowite promieniowanie fotosyntetycznie czynne dla tej lokalizacji wynosi ${parValue.toFixed(1)} W/m² (dane z ${parKey.slice(0, 4)}-${parKey.slice(4, 6)}-${parKey.slice(6, 8)}).`,
+                                timestamp: new Date().toISOString(),
+                                sourceName: "NASA POWER (LaRC)"
+                            });
+                        }
+
+                        if (gwetKey) {
+                            const gwetValue = params.GWETROOT[gwetKey] * 100;
+                            biosphereMetrics.push({
+                                id: "bio_metric_soil",
+                                type: "api_index",
+                                title: "Wskaźnik Wilgotności Gleby (strefa korzeniowa)",
+                                value: `Nasycenie wilgocią w strefie korzeniowej wynosi ${gwetValue.toFixed(0)}% pojemności polowej (dane z ${gwetKey.slice(0, 4)}-${gwetKey.slice(4, 6)}-${gwetKey.slice(6, 8)}).`,
+                                timestamp: new Date().toISOString(),
+                                sourceName: "NASA POWER (LaRC)"
+                            });
+                        }
+
+                        if (evapKey) {
+                            const evapValue = params.EVPTRNS[evapKey];
+                            biosphereMetrics.push({
+                                id: "bio_metric_evap",
+                                type: "api_index",
+                                title: "Wskaźnik Ewapotranspiracji Roślinności",
+                                value: `Dobowa ewapotranspiracja szacowana jest na ${evapValue.toFixed(2)} mm (dane z ${evapKey.slice(0, 4)}-${evapKey.slice(4, 6)}-${evapKey.slice(6, 8)}).`,
+                                timestamp: new Date().toISOString(),
+                                sourceName: "NASA POWER (LaRC)"
+                            });
+                        }
+                    } catch (powerErr) {
+                        console.warn("⚠️ [Biosphere NASA POWER Bridge] Nie udało się pobrać metryk satelitarnych:", powerErr.message);
+                    }
+                } else {
+                    console.warn("⚠️ [Biosphere NASA POWER Bridge] Brak współrzędnych (lat/lon) w zapytaniu — pomijam metryki satelitarne.");
+                }
+
+                let combinedData = [...unifiedRss, ...biosphereMetrics];
+                if (combinedData.length === 0) {
+                    combinedData = [{
+                        id: "bio_fallback_01",
+                        type: "rss_article",
+                        title: "Dane biosfery chwilowo niedostępne",
+                        value: "Nie udało się pobrać aktualnych danych o roślinności ani artykułów naukowych. Spróbuj ponownie za chwilę.",
+                        timestamp: new Date().toISOString(),
+                        sourceName: "SkyCast System Cache"
+                    }];
+                }
 
                 isStaticResponse = true;
                 staticPayload = {
                     success: true,
-                    source: "SkyCast Combined Biosphere Engine (Simulated API & Live ScienceDaily RSS)",
-                    data: combinedPool
+                    source: "SkyCast Combined Biosphere Engine (NASA POWER & Live Earth Science RSS)",
+                    data: combinedData
                 };
             } catch (e) {
                 console.error("❌ Błąd krytyczny silnika Botanical Intelligence:", e.message);
@@ -352,13 +420,18 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public" }, asyn
         }
 
         case "fauna_telemetry": {
-            console.log("🐾 [SkyCast Biosphere Proxy] Inicjalizacja zintegrowanego strumienia Fauna Telemetry...");
+            console.log("🐾 [SkyCast Biosphere Proxy] Inicjalizacja Fauna Telemetry...");
             try {
                 let rssItems = [];
                 try {
                     rssItems = await fetchRssAsItems("https://www.sciencedaily.com/rss/plants_animals/zoology.xml", 4, "ScienceDaily Zoology");
                 } catch (rssErr) {
-                    console.warn("⚠️ [Biosphere RSS Bridge] Problem z pobraniem feedu zoologicznego RSS, pomijam:", rssErr.message);
+                    console.warn("⚠️ [Fauna ScienceDaily Bridge] Próba Phys.org jako fallback:", rssErr.message);
+                    try {
+                        rssItems = await fetchRssAsItems("https://phys.org/rss-feed/biology-news/", 4, "Phys.org Zoology");
+                    } catch (fallbackErr) {
+                        console.warn("⚠️ [Fauna RSS Bridge] Pomijanie zewnętrznych artykułów RSS:", fallbackErr.message);
+                    }
                 }
 
                 const unifiedRss = rssItems.map((item) => ({
@@ -367,43 +440,76 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public" }, asyn
                     title: item.title,
                     value: item.description,
                     timestamp: item.pubDate,
-                    sourceName: item.author || "ScienceDaily Zoology"
+                    sourceName: item.author || "Zoology Intelligence"
                 }));
 
-                const telemetryMetrics = [
-                    {
-                        id: "fauna_metric_01",
-                        type: "api_index",
-                        title: "Telemetria GPS: Korytarze Migracyjne Wilków",
-                        value: "Wataha bieszczadzka przemieściła się o 34 km na północny zachód. Odczyty z obroży GPS wskazują stabilne tempo przemieszczania i brak anomalii behawioralnych.",
-                        timestamp: new Date().toISOString(),
-                        sourceName: "Global Biosphere Observatory"
-                    },
-                    {
-                        id: "fauna_metric_02",
-                        type: "api_index",
-                        title: "Hydroakustyka: Wokalizacja Fiszbinowców",
-                        value: "Zarejestrowano wzrost częstotliwości sygnałów godowych wielorybów o 8.4% w sektorze północnym. Tło szumów antropogenicznych (statki) w normie.",
-                        timestamp: new Date().toISOString(),
-                        sourceName: "Botanical Research & Analytics"
-                    },
-                    {
-                        id: "fauna_metric_03",
-                        type: "api_index",
-                        title: "Wskaźnik Biomasy i Zagęszczenia Entomofauny",
-                        value: "Lokalne systemy radarowe teledetekcji potwierdzają 14% przyrost populacji zapylaczy na poligonach badawczych. Mikroklimat sprzyja stabilizacji populacji.",
-                        timestamp: new Date().toISOString(),
-                        sourceName: "Fenological Data Center"
-                    }
-                ];
+                let telemetryMetrics = [];
+                const hasCoords = lat !== undefined && lon !== undefined && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lon));
 
-                const combinedPool = [...unifiedRss, ...telemetryMetrics];
+                if (hasCoords) {
+                    try {
+                        // Promień wyszukiwania ok. 0.75 stopnia (~80km w szerokości geograficznej) wokół użytkownika.
+                        const latNum = parseFloat(lat);
+                        const lonNum = parseFloat(lon);
+                        const radius = 0.75;
+
+                        const gbifUrl = `https://api.gbif.org/v1/occurrence/search?decimalLatitude=${(latNum - radius).toFixed(4)},${(latNum + radius).toFixed(4)}&decimalLongitude=${(lonNum - radius).toFixed(4)},${(lonNum + radius).toFixed(4)}&kingdomKey=1&hasCoordinate=true&hasGeospatialIssue=false&limit=10&order=DESC&sortBy=eventDate`;
+
+                        const gbifRes = await fetch(gbifUrl);
+                        if (!gbifRes.ok) throw new Error(`GBIF HTTP ${gbifRes.status}`);
+                        const gbifData = await gbifRes.json();
+                        const records = Array.isArray(gbifData?.results) ? gbifData.results : [];
+
+                        // Wybieramy do 3 unikalnych gatunków, żeby uniknąć powtórzeń tego samego obserwatora/rekordu
+                        const seenSpecies = new Set();
+                        const picked = [];
+                        for (const rec of records) {
+                            const speciesName = rec.species || rec.scientificName;
+                            if (!speciesName || seenSpecies.has(speciesName)) continue;
+                            seenSpecies.add(speciesName);
+                            picked.push(rec);
+                            if (picked.length >= 3) break;
+                        }
+
+                        telemetryMetrics = picked.map((rec, idx) => {
+                            const speciesName = rec.species || rec.scientificName || "Nieznany gatunek";
+                            const vernacular = rec.vernacularName ? ` (${rec.vernacularName})` : "";
+                            const place = rec.locality || rec.county || rec.stateProvince || rec.country || "okolicy tej lokalizacji";
+                            const dateStr = rec.eventDate ? rec.eventDate.slice(0, 10) : "nieznana data";
+
+                            return {
+                                id: `fauna_metric_${idx + 1}`,
+                                type: "api_index",
+                                title: `Obserwacja gatunku: ${speciesName}${vernacular}`,
+                                value: `Zarejestrowana obserwacja w rejonie: ${place}, dnia ${dateStr}. Źródło: ${rec.institutionCode || rec.datasetName || "GBIF"}.`,
+                                timestamp: new Date().toISOString(),
+                                sourceName: "GBIF (Global Biodiversity Information Facility)"
+                            };
+                        });
+                    } catch (gbifErr) {
+                        console.warn("⚠️ [Fauna GBIF Bridge] Nie udało się pobrać obserwacji gatunków:", gbifErr.message);
+                    }
+                } else {
+                    console.warn("⚠️ [Fauna GBIF Bridge] Brak współrzędnych (lat/lon) w zapytaniu — pomijam telemetrię gatunków.");
+                }
+
+                let combinedData = [...unifiedRss, ...telemetryMetrics];
+                if (combinedData.length === 0) {
+                    combinedData = [{
+                        id: "fauna_fallback_01",
+                        type: "rss_article",
+                        title: "Dane o faunie chwilowo niedostępne",
+                        value: "Nie udało się pobrać aktualnych obserwacji gatunków ani artykułów naukowych. Spróbuj ponownie za chwilę.",
+                        timestamp: new Date().toISOString(),
+                        sourceName: "SkyCast System Cache"
+                    }];
+                }
 
                 isStaticResponse = true;
                 staticPayload = {
                     success: true,
-                    source: "SkyCast Combined Biosphere Engine (Fauna Telemetry & Live ScienceDaily Zoology RSS)",
-                    data: combinedPool
+                    source: "SkyCast Combined Biosphere Engine (GBIF Fauna Telemetry & Live Zoology RSS)",
+                    data: combinedData
                 };
             } catch (e) {
                 console.error("❌ Błąd krytyczny silnika Fauna Telemetry:", e.message);
@@ -412,29 +518,73 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public" }, asyn
             break;
         }
 
-        case "spacex_launch":
-            isStaticResponse = true;
-            staticPayload = {
-                success: true,
-                source: "SkyCast Static Data Engine (v5 Mirror)",
-                data: {
-                    id: "62ddbc707a82e90006477c66",
-                    name: "Starlink Group 10-4 (SkyCast Bridge)",
-                    flight_number: 294,
-                    date_utc: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
-                    date_precision: "hour",
-                    upcoming: true,
-                    details: "Zautomatyzowana misja orbitalna konstelacji Starlink, dostarczająca szerokopasmowy internet satelitarny nowej generacji.",
-                    links: {
-                        patch: { small: "https://images2.imgbox.com/eb/0f/Vev7xkUX_o.png" },
-                        webcast: "https://youtu.be/xY96v0OIcK4"
+        case "spacex_launch": {
+            console.log("🚀 [SkyCast SpaceX Proxy] Pobieranie danych o najbliższym starcie z The Space Devs API...");
+            try {
+                const spaceDevsUrl = "https://ll.thespacedevs.com/2.2.0/launch/upcoming/?lsp__name=SpaceX&limit=1";
+                const upstreamResponse = await fetch(spaceDevsUrl, {
+                    method: "GET",
+                    headers: {
+                        "Accept": "application/json",
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
                     }
+                });
+
+                if (!upstreamResponse.ok) {
+                    throw new Error(`The Space Devs API returned status code: ${upstreamResponse.status}`);
                 }
-            };
-            break;
+
+                const json = await upstreamResponse.json();
+                const launch = json.results?.[0];
+
+                if (!launch) {
+                    throw new Error("Brak nadchodzących misji w odpowiedzi API.");
+                }
+
+                // Mapowanie danych z Launch Library v2 do struktury SpaceX API oczekiwanej przez frontend
+                return res.json({
+                    success: true,
+                    source: "The Space Devs Launch Library API v2.2",
+                    data: {
+                        id: launch.id,
+                        name: launch.name,
+                        flight_number: null,
+                        date_utc: launch.net || launch.window_start,
+                        date_precision: "hour",
+                        upcoming: true,
+                        details: launch.mission?.description || launch.status?.description || "Brak szczegółowego opisu misji.",
+                        links: {
+                            patch: {
+                                small: launch.image || launch.rocket?.configuration?.image_url || DEFAULT_THUMBNAIL
+                            },
+                            webcast: launch.vidURLs?.[0]?.url || "https://www.youtube.com/@SpaceX"
+                        }
+                    }
+                });
+            } catch (e) {
+                console.warn("⚠️ Błąd pobierania live z Launch Library API, serwuję buforowany fallback:", e.message);
+                return res.json({
+                    success: true,
+                    source: "SkyCast Static Data Engine (SpaceX Fallback Cache)",
+                    data: {
+                        id: "spacex_fallback_01",
+                        name: "Starlink Mission (SkyCast Cache)",
+                        flight_number: 294,
+                        date_utc: new Date(Date.now() + 86400000 * 2).toISOString(),
+                        date_precision: "hour",
+                        upcoming: true,
+                        details: "Zautomatyzowana misja orbitalna konstelacji Starlink. Wyświetlasz dane z pamięci podręcznej ze względu na chwilowy brak odpowiedzi serwera zewnętrznego.",
+                        links: {
+                            patch: { small: DEFAULT_THUMBNAIL },
+                            webcast: "https://www.youtube.com/@SpaceX"
+                        }
+                    }
+                });
+            }
+        }
 
         case "nasa_deep_space":
-            console.log("🌌 [SkyCast Node Proxy] Initiating secure handshake with NASA APOD Server...");
+            console.log("🌌 [SkyCast Node Proxy] Handshake z NASA APOD Server...");
             url = `https://api.nasa.gov/planetary/apod?api_key=${BACKEND_NASA_KEY}`;
             break;
 
@@ -455,7 +605,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public" }, asyn
             const selectedFact = physicsFacts[randomIndex];
 
             console.log("⚛️ [SkyCast Cosmic Proxy] Wywołano silnik fizyki teoretycznej.");
-            console.log(`💾 Losowanie pomyślne. Wybrany indeks: ${randomIndex} (${selectedFact.theorem})`);
+            console.log(`💾 Losowanie pomyślne: ${selectedFact.theorem}`);
 
             isStaticResponse = true;
             staticPayload = {
@@ -479,13 +629,13 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public" }, asyn
             method: "GET",
             headers: {
                 "Accept": "application/json",
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
             }
         });
 
         if (!upstreamResponse.ok) {
-            if (serviceId === "nasa_deep_space" && upstreamResponse.status === 503) {
-                console.warn("⚠️ Serwer NASA zwrócił status 503 (Przeciążenie/Limit). Serwuję dane z lokalnego Mirror Cache...");
+            if (serviceId === "nasa_deep_space" && (upstreamResponse.status === 503 || upstreamResponse.status === 429)) {
+                console.warn("⚠️ Serwer NASA zwrócił status przeciążenia/limitu. Serwuję dane z lokalnego Mirror Cache...");
                 return res.json({
                     success: true,
                     source: "SkyCast Static Data Engine (v5 Mirror Fallback)",
@@ -507,8 +657,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public" }, asyn
 
         if (serviceId === "nasa_deep_space") {
             sourceString = "NASA APOD Cloud Infrastructure";
-            console.log("🚀 [200 OK] Otrzymano poprawne dane z NASA APOD:");
-            console.log(`📌 Tytuł: ${json.title}`);
+            console.log(`🚀 [200 OK] NASA APOD: ${json.title}`);
         } else if (serviceId === "usgs_seismology") {
             finalPayload = json.features?.[0]?.properties || null;
             sourceString = "USGS Global Seismology Stream";
@@ -544,3 +693,173 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public" }, asyn
         });
     }
 });
+
+// ============================================================================
+// --- WERYFIKACJA EMAIL PRZY REJESTRACJI (6-CYFROWY KOD) ---
+// ============================================================================
+const nodemailer = require("nodemailer");
+
+const OTP_COLLECTION = "emailOtps";
+const OTP_CODE_TTL_MS = 10 * 60 * 1000;      // kod ważny 10 minut
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;    // min. 60s między wysyłkami
+const OTP_MAX_ATTEMPTS = 5;                  // maks. 5 błędnych prób na kod
+
+function generateOtpCode() {
+    return String(Math.floor(100000 + Math.random() * 900000)); // zawsze dokładnie 6 cyfr
+}
+
+function isValidEmailAddress(email) {
+    return typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function createSmtpTransporter() {
+    return nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT || 587),
+        secure: false,
+        auth: {
+            user: process.env.SMTP_USER,
+            pass: process.env.SMTP_PASS,
+        },
+    });
+}
+
+exports.manageEmailVerification = onRequest(
+    { cors: true, invoker: "public", secrets: ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"] },
+    async (req, res) => {
+        res.set('Access-Control-Allow-Origin', '*');
+        if (req.method === 'OPTIONS') return res.status(204).send('');
+
+        const { action } = req.query;
+        if (!action) {
+            return res.status(400).json({ success: false, error: "Missing action parameter" });
+        }
+
+        const otpCollection = admin.firestore().collection(OTP_COLLECTION);
+
+        // ------------------------------------------------------------------
+        // action=send-code
+        // ------------------------------------------------------------------
+        if (action === "send-code") {
+            try {
+                const email = String(req.body?.email || "").trim().toLowerCase();
+                if (!isValidEmailAddress(email)) {
+                    return res.status(400).json({ success: false, error: "invalid-email", message: "Nieprawidłowy adres email." });
+                }
+
+                // Nie wysyłaj kodu, jeśli konto z tym adresem już istnieje (email/password lub OAuth)
+                try {
+                    await admin.auth().getUserByEmail(email);
+                    return res.status(409).json({ success: false, error: "email-already-in-use", message: "Konto z tym adresem email już istnieje." });
+                } catch (err) {
+                    if (err.code !== "auth/user-not-found") throw err;
+                    // user-not-found = dobrze, kontynuujemy
+                }
+
+                const docRef = otpCollection.doc(email);
+                const existing = await docRef.get();
+                if (existing.exists) {
+                    const data = existing.data();
+                    if (data.lastSentAt && Date.now() - data.lastSentAt < OTP_RESEND_COOLDOWN_MS) {
+                        const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (Date.now() - data.lastSentAt)) / 1000);
+                        return res.status(429).json({ success: false, error: "cooldown", message: `Poczekaj ${waitSec}s przed ponownym wysłaniem kodu.`, retryAfterSeconds: waitSec });
+                    }
+                }
+
+                const code = generateOtpCode();
+                await docRef.set({
+                    code,
+                    expiresAt: Date.now() + OTP_CODE_TTL_MS,
+                    lastSentAt: Date.now(),
+                    attempts: 0,
+                });
+
+                const transporter = createSmtpTransporter();
+                await transporter.sendMail({
+                    from: process.env.SMTP_FROM || process.env.SMTP_USER,
+                    to: email,
+                    subject: "Twój kod weryfikacyjny SkyCast",
+                    text: `Twój kod weryfikacyjny to: ${code}\n\nKod jest ważny przez 10 minut.`,
+                    html: `<div style="font-family:sans-serif;font-size:16px;">
+                             <p>Twój kod weryfikacyjny to:</p>
+                             <p style="font-size:32px;font-weight:700;letter-spacing:6px;">${code}</p>
+                             <p style="color:#666;">Kod jest ważny przez 10 minut.</p>
+                           </div>`,
+                });
+
+                console.log(`✉️ [EmailOTP] Kod wysłany do ${email}`);
+                return res.status(200).json({ success: true });
+            } catch (e) {
+                console.error("❌ [EmailOTP] Błąd send-code:", e.message);
+                return res.status(500).json({ success: false, error: "internal-error", message: "Nie udało się wysłać kodu. Spróbuj ponownie." });
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // action=verify-code
+        // ------------------------------------------------------------------
+        if (action === "verify-code") {
+            try {
+                const email = String(req.body?.email || "").trim().toLowerCase();
+                const code = String(req.body?.code || "").trim();
+
+                if (!isValidEmailAddress(email) || !/^\d{6}$/.test(code)) {
+                    return res.status(400).json({ success: false, error: "invalid-input", message: "Nieprawidłowe dane." });
+                }
+
+                const docRef = otpCollection.doc(email);
+                const snap = await docRef.get();
+
+                if (!snap.exists) {
+                    return res.status(400).json({ success: false, error: "no-code", message: "Najpierw wyślij kod weryfikacyjny." });
+                }
+
+                const data = snap.data();
+
+                if (Date.now() > data.expiresAt) {
+                    await docRef.delete();
+                    return res.status(400).json({ success: false, error: "code-expired", message: "Kod wygasł. Wyślij nowy." });
+                }
+
+                if (data.attempts >= OTP_MAX_ATTEMPTS) {
+                    await docRef.delete();
+                    return res.status(429).json({ success: false, error: "too-many-attempts", message: "Zbyt wiele błędnych prób. Wyślij nowy kod." });
+                }
+
+                if (data.code !== code) {
+                    await docRef.update({ attempts: admin.firestore.FieldValue.increment(1) });
+                    const remaining = OTP_MAX_ATTEMPTS - (data.attempts + 1);
+                    return res.status(400).json({ success: false, error: "wrong-code", message: `Nieprawidłowy kod. Pozostało prób: ${remaining}.` });
+                }
+
+                // Kod poprawny - usuwamy go (jednorazowego użytku) i potwierdzamy sukces
+                await docRef.delete();
+                console.log(`✅ [EmailOTP] Kod potwierdzony dla ${email}`);
+                return res.status(200).json({ success: true, verified: true });
+            } catch (e) {
+                console.error("❌ [EmailOTP] Błąd verify-code:", e.message);
+                return res.status(500).json({ success: false, error: "internal-error", message: "Nie udało się zweryfikować kodu." });
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // action=mark-verified (wywoływane PO utworzeniu konta przez klienta)
+        // ------------------------------------------------------------------
+        if (action === "mark-verified") {
+            try {
+                const uid = String(req.body?.uid || "").trim();
+                if (!uid) {
+                    return res.status(400).json({ success: false, error: "invalid-input", message: "Brak identyfikatora użytkownika." });
+                }
+
+                await admin.auth().updateUser(uid, { emailVerified: true });
+                return res.status(200).json({ success: true });
+            } catch (e) {
+                console.error("❌ [EmailOTP] Błąd mark-verified:", e.message);
+                return res.status(500).json({ success: false, error: "internal-error", message: "Nie udało się zaktualizować statusu weryfikacji." });
+            }
+        }
+
+        return res.status(400).json({ success: false, error: `Action '${action}' not supported.` });
+    }
+);

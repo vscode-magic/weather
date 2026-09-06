@@ -85,7 +85,7 @@ export async function renderHourlyView(
     const maxTemp = Math.max(...subset.temp);
     const range = (maxTemp - minTemp) || 1;
 
-    // Konfiguracja geometrii - sztywna szerokość mapuje się 1:1 z layoutem kolumn
+    // Geometry config - fixed width maps 1:1 to the column layout
     const columnWidth = 80;
     const svgHeight = 40;
     const totalSvgWidth = subset.time.length * columnWidth;
@@ -93,7 +93,7 @@ export async function renderHourlyView(
     // Calculate (x, y) coordinates for the temperature plot line
     const points = subset.temp.map((t, i) => {
         const x = i * columnWidth + columnWidth / 2;
-        // Marginesy pionowe 6px od góry i dołu dla bezpieczeństwa kropek
+        // 6px vertical margin top and bottom, to keep the dots safely inside
         const y = svgHeight - ((t - minTemp) / range * (svgHeight - 12) + 6);
         return { x, y };
     });
@@ -105,14 +105,14 @@ export async function renderHourlyView(
         pathD += ` C ${cpX} ${points[i].y}, ${cpX} ${points[i + 1].y}, ${points[i + 1].x} ${points[i + 1].y}`;
     }
 
-    // Sztywna klasa szerokości dla zachowania idealnego wyrównania z grafiką wektorową SVG
+    // Fixed width class to keep perfect alignment with the SVG vector graphic
     const columnTailwindClass = "w-[80px] min-w-[80px] max-w-[80px]";
 
     // --- DOM TEMPLATE INJECTION ---
     container.innerHTML = `
         <div class="today-ui-container w-full h-[220px] rounded-[24px] p-4 flex flex-col justify-between transition-all duration-300 border bg-[var(--bg-card)] border-[var(--glass-border)] shadow-[var(--mac-shadow)]">
             <h3 class="text-[10px] font-bold tracking-[0.15em] uppercase mb-1 ml-2 transition-colors duration-300 text-[var(--text-light)]">
-                ${isTomorrow ? 'Prognoza na jutro' : 'Prognoza godzinowa'}
+                ${isTomorrow ? 'Tomorrow\'s Forecast' : 'Hourly Forecast'}
             </h3>
             
             <div class="hourly-wrapper overflow-x-auto overflow-y-hidden w-full scrollbar-none select-none">
@@ -125,11 +125,11 @@ export async function renderHourlyView(
         const iconKey = typeof mapWMOToIcon === 'function' ? mapWMOToIcon(subset.code[i], subset.isDay[i]) : '';
         const event = sunEvents.find(e => e.hour === h);
 
-        let timeLabel = (i === 0 && !isTomorrow) ? 'Teraz' : `${h}:00`;
+        let timeLabel = (i === 0 && !isTomorrow) ? 'Now' : `${h}:00`;
         let conditionalTextClass = "text-[var(--text-light)]";
 
         if (event) {
-            timeLabel = event.type === 'Sunrise' ? 'Wschód' : 'Zachód';
+            timeLabel = event.type === 'Sunrise' ? 'Sunrise' : 'Sunset';
             conditionalTextClass = event.type === 'Sunrise' ? "text-orange-400 font-bold animate-pulse" : "text-indigo-400 font-bold";
         }
 
@@ -183,7 +183,7 @@ export async function renderHourlyView(
         </div>
     `;
 
-    // Inicjalizacja logiki scrollowania (np. Drag-to-scroll / Momentum)
+    // Initialize scroll logic (e.g. drag-to-scroll / momentum)
     if (typeof setupScrollLogic === 'function') {
         setupScrollLogic(container.querySelector('.hourly-wrapper'));
     }

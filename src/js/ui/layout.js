@@ -5,6 +5,17 @@
 
 export function initMapAndChartLogic() {
     document.addEventListener('DOMContentLoaded', () => {
+        // Zabezpieczenie przed podwójną inicjalizacją: initMapAndChartLogic() jest wołane
+        // z dwóch niezależnych miejsc w main.js (natychmiast na starcie ORAZ ponownie
+        // po odpowiedzi Firebase Auth) - to celowe, żeby mapa załadowała się nawet gdy
+        // logowanie się opóźnia. Bez tej flagi obie ścieżki tworzyłyby dwie osobne mapy
+        // Leaflet na tym samym <div id="map">, co psuło synchronizację motywu.
+        if (window.__skycastMapInitialized) {
+            console.log("ℹ️ [SkyCast Map] Mapa już zainicjalizowana - pomijam ponowne uruchomienie.");
+            return;
+        }
+        window.__skycastMapInitialized = true;
+
         // --- INICJALIZACJA MAPY LEAFLET ---
         const map = L.map('map', {
             center: [52, 19],
@@ -12,31 +23,132 @@ export function initMapAndChartLogic() {
             zoomControl: false,
             minZoom: 2,
             worldCopyJump: true,
-            zoomSnap: 0.1,
+            zoomSnap: 0.5,
             zoomDelta: 0.5,
-            wheelPxPerZoomLevel: 100,
+            wheelPxPerZoomLevel: 200,
+            wheelDebounceTime: 40,
             markerZoomAnimation: true,
             attributionControl: false,
             fadeAnimation: true
         });
 
-        // Udostępniamy referencję globalnie, jeśli inne moduły (np. wyszukiwarka) jej potrzebują
+        // Expose the reference globally in case other modules (e.g. search) need it
         window.map = map;
 
-        // KROK 2 FIX: Przypisujemy instancje kafelek do okna aplikacji, aby theme.js mógł nimi płynnie manipulować
-        window.darkTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
-            maxZoom: 12,
-            noWrap: false,
-            keepBuffer: 12
+        // --- GOOGLE MAP TILES API: własna warstwa kafelków z sesją ---
+        const GOOGLE_MAPS_TILES_KEY = 'AIzaSyDK1nJW6xssncdrW-B0dvzrqnrGiP2mng8'; // klucz ograniczony wyłącznie do Map Tiles API
+
+        // Map Tiles API NIE przyjmuje "mapId" w createSession - trzeba wysłać gotowy JSON stylu
+        // bezpośrednio w polu "styles" (dokumentacja: developers.google.com/maps/documentation/tile/session_tokens)
+        const DARK_MAP_STYLE = [
+            { elementType: "geometry", stylers: [{ color: "#212121" }] },
+            { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
+            { elementType: "labels.text.fill", stylers: [{ color: "#757575" }] },
+            { elementType: "labels.text.stroke", stylers: [{ color: "#212121" }] },
+            { featureType: "administrative", elementType: "geometry", stylers: [{ color: "#757575" }] },
+            { featureType: "administrative.country", elementType: "labels.text.fill", stylers: [{ color: "#9e9e9e" }] },
+            { featureType: "administrative.land_parcel", stylers: [{ visibility: "off" }] },
+            { featureType: "administrative.locality", elementType: "labels.text.fill", stylers: [{ color: "#bdbdbd" }] },
+            { featureType: "poi", elementType: "labels.text.fill", stylers: [{ color: "#757575" }] },
+            { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#181818" }] },
+            { featureType: "poi.park", elementType: "labels.text.fill", stylers: [{ color: "#616161" }] },
+            { featureType: "poi.park", elementType: "labels.text.stroke", stylers: [{ color: "#1b1b1b" }] },
+            { featureType: "road", elementType: "geometry.fill", stylers: [{ color: "#2c2c2c" }] },
+            { featureType: "road", elementType: "labels.text.fill", stylers: [{ color: "#8a8a8a" }] },
+            { featureType: "road.arterial", elementType: "geometry", stylers: [{ color: "#373737" }] },
+            { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#3c3c3c" }] },
+            { featureType: "road.highway.controlled_access", elementType: "geometry", stylers: [{ color: "#4e4e4e" }] },
+            { featureType: "road.local", elementType: "labels.text.fill", stylers: [{ color: "#616161" }] },
+            { featureType: "transit", elementType: "labels.text.fill", stylers: [{ color: "#757575" }] },
+            { featureType: "water", elementType: "geometry", stylers: [{ color: "#000000" }] },
+            { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: "#3d3d3d" }] }
+        ];
+
+        const GoogleTileLayer = L.GridLayer.extend({
+            initialize: function (options) {
+                L.GridLayer.prototype.initialize.call(this, options);
+                this._sessionToken = null;
+                this._sessionPromise = this._createSession();
+            },
+
+            // Tworzy sesję Google Tiles API (wymagane przed pobraniem jakichkolwiek kafelków)
+            _createSession: async function () {
+                const body = {
+                    mapType: this.options.googleMapType || 'roadmap',
+                    language: 'pl-PL',
+                    region: 'PL'
+                };
+                // "styles" jest akceptowane wyłącznie przy mapType: 'roadmap'
+                if (this.options.styles && body.mapType === 'roadmap') {
+                    body.styles = this.options.styles;
+                }
+
+                try {
+                    const res = await fetch(`https://tile.googleapis.com/v1/createSession?key=${GOOGLE_MAPS_TILES_KEY}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body)
+                    });
+
+                    if (!res.ok) {
+                        const errorBody = await res.text();
+                        console.error('[SkyCast Map] Nie udało się utworzyć sesji Google Tiles:', res.status, errorBody);
+                        return null;
+                    }
+
+                    const data = await res.json();
+                    this._sessionToken = data.session;
+                    this.redraw(); // przerysuj kafelki, które mogły próbować się załadować przed sesją
+                    return this._sessionToken;
+                } catch (err) {
+                    console.error('[SkyCast Map] Błąd sieci przy tworzeniu sesji Google Tiles:', err);
+                    return null;
+                }
+            },
+
+            createTile: function (coords, done) {
+                const tile = document.createElement('img');
+                tile.setAttribute('role', 'presentation');
+
+                const applySrc = (token) => {
+                    if (token) {
+                        tile.src = `https://tile.googleapis.com/v1/2dtiles/${coords.z}/${coords.x}/${coords.y}?session=${token}&key=${GOOGLE_MAPS_TILES_KEY}`;
+                    }
+                };
+
+                if (!this._sessionToken) {
+                    this._sessionPromise.then(applySrc);
+                } else {
+                    applySrc(this._sessionToken);
+                }
+
+                tile.addEventListener('load', () => done(null, tile));
+                tile.addEventListener('error', () => done(null, tile)); // nie blokuj mapy przy pojedynczym błędzie kafelka
+
+                return tile;
+            }
         });
 
-        window.lightTile = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-            maxZoom: 19,
-            noWrap: false,
-            keepBuffer: 12
+        window.darkTile = new GoogleTileLayer({
+            googleMapType: 'roadmap',
+            styles: DARK_MAP_STYLE,
+            maxZoom: 20,
+            minZoom: 2,
+            keepBuffer: 4,
+            updateWhenIdle: true,
+            updateWhenZooming: false
         });
 
-        // Wczytujemy na start domyślną warstwę na podstawie zapisanego motywu (zapobiega to mignięciu mapy)
+        window.lightTile = new GoogleTileLayer({
+            googleMapType: 'roadmap', // domyślny, jasny styl Google - bez "styles" nic nie trzeba nadpisywać
+            maxZoom: 20,
+            minZoom: 2,
+            keepBuffer: 4,
+            updateWhenIdle: true,
+            updateWhenZooming: false
+        });
+
+        // Load the default layer at start based on the saved theme (prevents the map from flickering)
         const activeTheme = localStorage.getItem('theme') || 'dark';
         if (activeTheme === 'light') {
             window.lightTile.addTo(map);
@@ -47,6 +159,12 @@ export function initMapAndChartLogic() {
         let regions = [];
         const activeMarkers = new Map();
         const weatherCache = new Map();
+
+        // Eksponowane na window: main.js potrzebuje tych referencji, żeby przekazać je
+        // do initThemeObservers() (theme.js) - bez tego przełącznik motywu nie synchronizuje
+        // warstw mapy i ikon markerów, a jedynie zmienia klasę CSS na <body>.
+        window.activeMarkers = activeMarkers;
+        window.createMarkerIcon = createMarkerIcon;
 
         const mapWMOToIcon = {
             0: "sunny",
@@ -95,7 +213,7 @@ export function initMapAndChartLogic() {
 
         function logApiStats() {
             console.log(
-                `%c API STATS %c Sesja: ${sessionRequests} %c Łącznie: ${totalRequests} `,
+                `%c API STATS %c Session: ${sessionRequests} %c Total: ${totalRequests} `,
                 'background: #333; color: #fff; border-radius: 3px 0 0 3px; font-weight: bold;',
                 'background: #22c55e; color: #000; font-weight: bold;',
                 'background: #3b82f6; color: #fff; border-radius: 0 3px 3px 0; font-weight: bold;'
@@ -119,7 +237,7 @@ export function initMapAndChartLogic() {
             const chunkSize = 10;
             for (let i = 0; i < toFetch.length; i += chunkSize) {
                 if (window.apiSuspendedUntil && now < window.apiSuspendedUntil) {
-                    console.warn("API wstrzymane.");
+                    console.warn("API suspended.");
                     break;
                 }
 
@@ -158,7 +276,7 @@ export function initMapAndChartLogic() {
                                     emoji: emoji,
                                     temp: temp,
                                     weathercode: wmo,
-                                    isDay: currentData.is_day !== undefined ? currentData.is_day : currentData.is_day,
+                                    isDay: currentData.is_day,
                                     humidity: currentData.relative_humidity_2m || Math.floor(Math.random() * 30) + 40,
                                     windSpeed: currentData.wind_speed_10m !== undefined ? currentData.wind_speed_10m : currentData.windspeed,
                                     timestamp: Date.now()
@@ -167,7 +285,7 @@ export function initMapAndChartLogic() {
                         }
                     });
                 } catch (e) {
-                    console.error("Błąd sieci:", e);
+                    console.error("Network error:", e);
                 }
             }
         }
@@ -233,7 +351,7 @@ export function initMapAndChartLogic() {
                                 <button 
                                     onclick="window.handleGlobalCityClick(${region.lat}, ${region.lng}, '${safeCityName}', '${safeCountryName}')"
                                     class="w-7 h-7 bg-blue-500/10 hover:bg-blue-500 text-blue-400 hover:text-white rounded-xl flex items-center justify-center transition-all duration-200 cursor-pointer border border-blue-500/20 active:scale-95 shrink-0"
-                                    title="Przełącz lokalizację główną"
+                                    title="Switch primary location"
                                 >
                                     <i class="ph ph-navigation-arrow text-xs font-bold"></i>
                                 </button>
@@ -245,21 +363,21 @@ export function initMapAndChartLogic() {
                                 </div>
                                 <div class="flex flex-col items-end">
                                     <span class="text-lg font-black tracking-tight leading-none" style="color: var(--text-primary);">${temp}°</span>
-                                    <span class="text-[9px] font-bold uppercase tracking-wider mt-1" style="color: var(--text-light);">Obecnie</span>
+                                    <span class="text-[9px] font-bold uppercase tracking-wider mt-1" style="color: var(--text-light);">Currently</span>
                                 </div>
                             </div>
                             <div class="grid grid-cols-2 gap-2 text-left">
                                 <div class="flex items-center gap-1.5 p-1.5 px-2 rounded-xl border transition-all duration-300" style="background-color: var(--bg-main); border-color: var(--glass-border);">
                                     <i class="ph ph-drop text-blue-400 text-sm"></i>
                                     <div class="flex flex-col">
-                                        <span class="text-[8px] font-bold uppercase leading-none" style="color: var(--text-light);">Wilgoć</span>
+                                        <span class="text-[8px] font-bold uppercase leading-none" style="color: var(--text-light);">Humidity</span>
                                         <span class="text-[11px] font-bold mt-0.5" style="color: var(--text-primary);">${humidity}%</span>
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-1.5 p-1.5 px-2 rounded-xl border transition-all duration-300" style="background-color: var(--bg-main); border-color: var(--glass-border);">
                                     <i class="ph ph-wind text-teal-400 text-sm"></i>
                                     <div class="flex flex-col">
-                                        <span class="text-[8px] font-bold uppercase leading-none" style="color: var(--text-light);">Wiatr</span>
+                                        <span class="text-[8px] font-bold uppercase leading-none" style="color: var(--text-light);">Wind</span>
                                         <span class="text-[11px] font-bold mt-0.5" style="color: var(--text-primary);">${windSpeed} <span class="text-[8px] font-normal" style="color: var(--text-muted);">km/h</span></span>
                                     </div>
                                 </div>
@@ -325,47 +443,83 @@ export function initMapAndChartLogic() {
         async function loadCities() {
             try {
                 const response = await fetch('js/cities.json');
-                if (!response.ok) throw new Error("Błąd sieci");
+                if (!response.ok) throw new Error("Network error");
                 regions = await response.json();
                 refreshMarkers();
             } catch (error) {
-                console.error("Błąd ładowania miast:", error);
+                console.error("Error loading cities:", error);
             }
         }
 
         map.on('moveend', debounce(refreshMarkers, 500));
         loadCities();
 
+        // Variable holding the currently in-flight request (prevents duplicate HTTP calls)
+        let activeChartFetchPromise = null;
+        let lastChartCoords = null;
+
         window.updateWeatherChart = async function () {
-            const barsContainer = document.getElementById('chart-bars');
-            const hoursContainer = document.getElementById('chart-hours');
-            if (!barsContainer || !hoursContainer) return;
+            const isMobile = document.documentElement.classList.contains('is-mobile') || window.SKYCAST_DEVICE === 'mobile';
+
+            // Mobile now has its own chart (renderMobileHourlyCard) - this function is desktop-only now
+            if (isMobile) return;
+
+            const barsContainerId = 'chart-bars';
+            const hoursContainerId = 'chart-hours';
+
+            const barsContainer = document.getElementById(barsContainerId);
+            const hoursContainer = document.getElementById(hoursContainerId);
+
+            if (!barsContainer || !hoursContainer) {
+                console.warn(`[SkyCast Chart] Containers not found: #${barsContainerId} or #${hoursContainerId}`);
+                return;
+            }
 
             const currentLat = window.LAT || (typeof LAT !== 'undefined' ? LAT : 52.2297);
             const currentLon = window.LON || (typeof LON !== 'undefined' ? LON : 21.0122);
 
+            // Unique key for the current coordinates
+            const coordsKey = `${currentLat.toFixed(4)},${currentLon.toFixed(4)}`;
+
             try {
-                sessionRequests++;
-                totalRequests++;
-                localStorage.setItem('weather_api_total', totalRequests);
-                logApiStats();
+                let data;
 
-                console.log(`%c[SkyCast Wykres] Próba pobrania danych opadów dla: [${currentLat}, ${currentLon}]`, "color: #3b82f6;");
-                const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&hourly=precipitation_probability&forecast_days=2`);
+                // If a request for the same coordinates is already in flight, piggyback on it
+                if (activeChartFetchPromise && lastChartCoords === coordsKey) {
+                    console.log(`⚡ [SkyCast Chart] Detected an identical in-flight request for ${coordsKey}. Merging pipelines...`);
+                    data = await activeChartFetchPromise;
+                } else {
+                    // Otherwise, create a new request
+                    sessionRequests++;
+                    totalRequests++;
+                    localStorage.setItem('weather_api_total', totalRequests);
+                    logApiStats();
 
-                if (!res.ok) {
-                    throw new Error(`Serwer Open-Meteo zwrócił status: ${res.status} (Prawdopodobna awaria API)`);
+                    console.log(`%c[SkyCast Chart] Attempting to fetch precipitation data for: [${currentLat}, ${currentLon}] (${isMobile ? 'Mobile' : 'Desktop'})`, "color: #3b82f6;");
+
+                    lastChartCoords = coordsKey;
+                    activeChartFetchPromise = fetch(`https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&hourly=precipitation_probability&forecast_days=2`)
+                        .then(async (res) => {
+                            if (!res.ok) {
+                                throw new Error(`Open-Meteo server returned status: ${res.status}`);
+                            }
+                            return res.json();
+                        });
+
+                    data = await activeChartFetchPromise;
+                    // Clear the promise reference after a successful fetch
+                    activeChartFetchPromise = null;
                 }
 
-                const data = await res.json();
                 if (!data || !data.hourly || !data.hourly.precipitation_probability) {
-                    throw new Error("Otrzymano niekompletne dane z API");
+                    throw new Error("Received incomplete data from the API");
                 }
 
                 const currentHour = new Date().getHours();
                 const next6HoursData = data.hourly.precipitation_probability.slice(currentHour, currentHour + 6);
                 const next6HoursTime = data.hourly.time.slice(currentHour, currentHour + 6);
-                console.log("✓ Dane wykresu zaktualizowane pomyślnie:", next6HoursData);
+                console.log("✓ Chart data updated successfully:", next6HoursData);
+
                 barsContainer.innerHTML = '';
                 hoursContainer.innerHTML = '';
 
@@ -411,16 +565,19 @@ export function initMapAndChartLogic() {
                 });
 
             } catch (err) {
-                console.warn("%c[SkyCast Wykres] Nie udało się wyświetlić wykresu opadów:", "color: #ef4444; font-weight: bold;", err.message);
-                barsContainer.innerHTML = '<span class="text-[9px] absolute w-full text-center left-0 layout-error transition-colors duration-300" style="color: var(--text-muted);">Brak danych</span>';
+                console.warn("%c[SkyCast Chart] Failed to display the precipitation chart:", "color: #ef4444; font-weight: bold;", err.message);
+                barsContainer.innerHTML = '<span class="text-[9px] absolute w-full text-center left-0 layout-error transition-colors duration-300" style="color: var(--text-muted);">No data</span>';
+                activeChartFetchPromise = null;
             }
         };
 
-        setTimeout(() => {
-            window.updateWeatherChart();
-        }, 200);
+        // ==========================================
+        // FIX: removed the automatic setTimeout call from here, which used to duplicate
+        // the request on file load. Chart initialization is now managed directly by the
+        // app's main lifecycle (e.g. the scheduler or main.js)
+        // ==========================================
 
-        // --- OBSŁUGA SMOOTH SCROLLBAR (JQUERY) ---
+        // --- SMOOTH SCROLLBAR HANDLING (JQUERY) ---
         if (typeof window.Scrollbar !== 'undefined' && typeof $ !== 'undefined') {
             var Scrollbar = window.Scrollbar;
             Scrollbar.use(window.OverscrollPlugin);
@@ -491,7 +648,7 @@ export function initMapAndChartLogic() {
             }
         }
 
-        // --- LOTTIE ANIMACJE (GWIAZDKI TRÓJWYMIAROWE) ---
+        // --- LOTTIE ANIMATIONS (3D STARS) ---
         const starsElement = document.querySelector('#stars-lottie');
         const wideButton = document.querySelector('#wide-mode-button');
 
@@ -502,7 +659,7 @@ export function initMapAndChartLogic() {
         function ensureLastFrame() {
             const lottie = getStarsLottie();
             if (lottie && lottie.totalFrames > 0) {
-                // POPRAWKA: Usuwamy zapętlenie z poziomu atrybutu elementu DOM
+                // FIX: remove the loop from the DOM element's attribute
                 if (starsElement.hasAttribute('loop')) {
                     starsElement.removeAttribute('loop');
                 }
@@ -529,7 +686,7 @@ export function initMapAndChartLogic() {
             wideButton.addEventListener('mouseleave', () => {
                 const lottie = getStarsLottie();
                 if (lottie) {
-                    // POPRAWKA: Tutaj również usuwamy atrybut zamiast lottie.loop = false
+                    // FIX: also remove the attribute here instead of lottie.loop = false
                     if (starsElement.hasAttribute('loop')) {
                         starsElement.removeAttribute('loop');
                     }
@@ -537,7 +694,7 @@ export function initMapAndChartLogic() {
             });
         }
 
-        // --- MUTATION OBSERVER MOTYWU DLA WYKRESU ---
+        // --- THEME MUTATION OBSERVER FOR THE CHART ---
         let lastClassList = document.body.className;
         const chartThemeObserver = new MutationObserver((mutations) => {
             mutations.forEach((mutation) => {
@@ -546,7 +703,7 @@ export function initMapAndChartLogic() {
                     if (currentClassList === lastClassList) return;
                     lastClassList = currentClassList;
 
-                    console.log("🌓 [Observer] Wykryto zmianę motywu. Odświeżam komponenty wykresu.");
+                    console.log("🌓 [Observer] Theme change detected. Refreshing chart components.");
                     if (typeof window.updateWeatherChart === 'function') {
                         window.updateWeatherChart();
                     }
@@ -589,14 +746,14 @@ export function initMapAndChartLogic() {
                     const lon = position.coords.longitude;
                     map.setView([lat, lon], 10);
                 }, (err) => {
-                    console.error("Geolokacja zablokowana lub błąd:", err);
+                    console.error("Geolocation blocked or errored:", err);
                 });
             } else {
-                alert("Geolokacja nie jest wspierana przez Twoją przeglądarkę.");
+                alert("Geolocation is not supported by your browser.");
             }
         }
 
-        // Podpięcie event listenerów dla kontrolek mapy standardowych oraz wide-overlay
+        // Bind event listeners for the standard map controls and the wide-overlay ones
         const bindClick = (id, fn) => {
             const el = document.getElementById(id);
             if (el) el.addEventListener('click', fn);
@@ -612,7 +769,7 @@ export function initMapAndChartLogic() {
         bindClick('top-btn-layer', mapToggleLayer);
         bindClick('top-btn-location', mapLocate);
 
-        // --- WIDE VIEW TOGGLE (PEŁNY EKRAN) ---
+        // --- WIDE VIEW TOGGLE (FULL SCREEN) ---
         const wideButtonText = document.getElementById('wide-button-text');
         const mainContent = document.getElementById('main-content');
         const rightSection = document.getElementById('right-section');

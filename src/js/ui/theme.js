@@ -1,19 +1,22 @@
 /**
- * UI Theme Management Module - Performance & Animation Optimized
- * Słucha zmian motywu (dark/light) i zarządza wyłącznie warstwą prezentacji (CSS/Map Tiles),
- * bez dotykania struktury DOM i bez przerywania animacji DotLottie.
+ * UI Theme Management Module - Performance & Animation Optimized.
+ * Listens for theme changes (dark/light) and manages only the presentation
+ * layer (CSS/map tiles), without touching the DOM structure or interrupting
+ * DotLottie animations.
  */
 
 let lastClassList = document.body.className;
 let isMicrotaskQueued = false;
 
-/**
- * Wyizolowana logika synchronizacji komponentów wizualnych (mapa, markery, wykres).
- */
-function syncThemeComponents(activeMarkers, createMarkerIcon) {
+function syncThemeComponents(activeMarkersParam, createMarkerIconParam) {
+    // Czytamy zawsze świeżo z window (z fallbackiem na przekazane parametry dla wstecznej
+    // kompatybilności) - layout.js i Firebase Auth inicjalizują się niezależnie od siebie,
+    // więc w momencie initThemeObservers() te wartości mogły jeszcze nie istnieć.
+    const activeMarkers = window.activeMarkers || activeMarkersParam;
+    const createMarkerIcon = window.createMarkerIcon || createMarkerIconParam;
+
     const isCurrentlyLight = document.body.classList.contains('light-theme');
 
-    // 1. Płynna zamiana kafelków mapy bez reinstancjonowania i dotykania Lottie w DOM
     if (window.map && window.darkTile && window.lightTile) {
         try {
             if (isCurrentlyLight) {
@@ -24,11 +27,10 @@ function syncThemeComponents(activeMarkers, createMarkerIcon) {
                 if (!window.map.hasLayer(window.darkTile)) window.darkTile.addTo(window.map);
             }
         } catch (mapError) {
-            console.error("⏳ [Theme Layer Sync] Mapa nie była jeszcze w pełni gotowa do podmiany warstw.");
+            console.error("⏳ [Theme Layer Sync] Map wasn't fully ready to swap layers yet.");
         }
     }
 
-    // 2. Dynamiczne odświeżenie markerów (tylko emoji, jeśli są dostępne)
     if (activeMarkers && typeof createMarkerIcon === 'function') {
         activeMarkers.forEach((marker) => {
             const currentIcon = marker.options.icon;
@@ -42,18 +44,12 @@ function syncThemeComponents(activeMarkers, createMarkerIcon) {
         });
     }
 
-    // 3. Aktualizacja kolorów serii wykresu (jeśli funkcja istnieje)
     if (typeof window.updateWeatherChart === 'function') {
         window.updateWeatherChart();
     }
 }
 
-/**
- * Initializes DOM observers to handle visual style transitions across the app.
- * Zmiana: activeMarkers i createMarkerIcon są teraz w pełni opcjonalne przy starcie.
- */
 export function initThemeObservers(activeMarkers = null, createMarkerIcon = null) {
-    // Synchronizujemy stan na starcie (First Run) – zabezpieczenie przed paraliżem po F5
     lastClassList = document.body.className;
     syncThemeComponents(activeMarkers, createMarkerIcon);
 
@@ -62,7 +58,6 @@ export function initThemeObservers(activeMarkers = null, createMarkerIcon = null
             if (mutation.attributeName === 'class') {
                 const currentClassList = document.body.className;
 
-                // Zabezpieczenie przed zapętleniem - reagujemy tylko na realną zmianę flagi light-theme
                 const wasLight = lastClassList.includes('light-theme');
                 const isLight = currentClassList.includes('light-theme');
 
@@ -72,7 +67,6 @@ export function initThemeObservers(activeMarkers = null, createMarkerIcon = null
                 if (isMicrotaskQueued) continue;
                 isMicrotaskQueued = true;
 
-                // Przekierowanie do mikro-zadania (Microtask Queue) chroni przed Layout Thrashing
                 queueMicrotask(() => {
                     syncThemeComponents(activeMarkers, createMarkerIcon);
                     isMicrotaskQueued = false;

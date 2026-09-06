@@ -1,7 +1,7 @@
 /**
- * style.css - reguły WYŁĄCZNIE dla trybu desktop.
- * Zmienne motywu (--bg-main, --text-primary itd.) i przełączanie powłok
- * żyją teraz w core.css, który jest ładowany zawsze, przed tym plikiem.
+ * style.css - rules for DESKTOP mode only.
+ * Theme variables (--bg-main, --text-primary, etc.) and shell switching
+ * live in core.css, which is always loaded before this file.
  */
 
 html,
@@ -21,8 +21,8 @@ body {
     height: 100vh;
 }
 
+/* 7-day forecast tiles */
 .days-weather {
-    display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: stretch;
@@ -98,8 +98,8 @@ body.light-theme .active-block {
     font-family: 'KardustCustom', sans-serif;
 }
 
+/* Global map (Leaflet) */
 #map {
-    width: 100%;
     height: 100%;
     background-color: #0f0f0f;
 }
@@ -191,8 +191,8 @@ body.light-theme .custom-tooltip {
     border-radius: 10px !important;
 }
 
+/* Hamburger menu toggle (sidebar) */
 #menu-toggle {
-    position: absolute;
     opacity: 0;
     width: 0;
     height: 0;
@@ -255,8 +255,8 @@ body.light-theme .custom-tooltip {
     border-radius: 10px;
 }
 
+/* Notification bell icon */
 .bell-container {
-    cursor: pointer;
     transition: transform 0.2s;
     display: flex;
     align-items: center;
@@ -282,8 +282,8 @@ body:has(#menu-toggle:checked) #sidebar-overlay {
     opacity: 1;
 }
 
+/* Sidebar and saved-cities list */
 .js-scroll-list-v2 {
-    height: 200px !important;
     outline: none;
 }
 
@@ -329,9 +329,8 @@ body:has(#menu-toggle:checked) #sidebar-overlay {
     transform: scale(0.95) translateY(10px) !important;
 }
 
-.custom-scrollbar::-webkit-scrollbar {
-    width: 6px;
-}
+/* Custom scrollbar */
+.custom-scrollbar::-webkit-scrollbar {}
 
 .custom-scrollbar::-webkit-scrollbar-track {
     background: transparent;
@@ -363,8 +362,8 @@ body.light-theme #search-results {
     scrollbar-color: rgba(0, 0, 0, 0.1) transparent;
 }
 
+/* Hourly forecast drag-to-scroll */
 .hourly-wrapper {
-    cursor: grab;
     user-select: none;
 }
 
@@ -405,8 +404,8 @@ body.light-theme #search-results {
     transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* Leaflet map popups */
 .leaflet-popup {
-    position: absolute;
     text-align: center;
     pointer-events: auto;
 }
@@ -449,8 +448,8 @@ body.light-theme .theme-icon-invert {
     filter: invert(1) brightness(0.2);
 }
 
+/* Forecast / Air Quality toggle switch */
 .toggle-container {
-    background-color: var(--toggle-bg);
     border-radius: 50px;
     display: flex;
     position: relative;
@@ -513,19 +512,17 @@ body.light-theme .theme-icon-invert {
 }
 
 /* ==========================================================================
-   KROK 3: ZAAWANSOWANE PRZEJŚCIA MOTYWÓW (APPLE-STYLE THEME TRANSITIONS)
+   STEP 3: ADVANCED THEME TRANSITIONS (APPLE-STYLE)
    ========================================================================== */
 
-/* Płynne przejście tła i tekstu dla głównego kontenera body */
+/* Smooth background/text transition for the main body container */
 body {
     transition: background-color 0.4s cubic-bezier(0.4, 0, 0.2, 1),
         color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Aplikujemy płynne przejścia kolorów dla kluczowych paneli i kafelków.
-   Używamy selektorów dopasowanych do Twojej struktury w index.html 
-   (aside, główne kafelki sekcji, kontenery tła, nagłówki i przyciski tekstowe).
-*/
+/* Smooth color transitions for the key panels and tiles (asides, main section
+   tiles, background containers, headings, and text buttons). */
 aside,
 main,
 section,
@@ -547,21 +544,20 @@ button {
         border-color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Ochrona filtrów odwracających kolory ikon systemowych (.theme-icon-invert), 
-   które masz już zdefiniowane w style.css – synchronizujemy czas trwania
-*/
+/* Keeps the system icon color-inversion filter (.theme-icon-invert) in sync
+   with the same transition duration used above. */
 .theme-icon-invert {
     transition: filter 0.4s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
 /* ==========================================================================
-   OPTYMALIZACJA WYDAJNOŚCI (ZERO LAGS / HARDWARE ACCELERATION PROTECT)
+   PERFORMANCE OPTIMIZATION (ZERO LAGS / HARDWARE ACCELERATION PROTECT)
    ========================================================================== 
 */
 
-/* BEZWZGLĘDNA BLOKADA TRANZYCJI DLA ELEMENTÓW MAPY LEAFLET
-   Gdybyśmy pozwolili przeglądarce animować elementy mapy przy zmianie motywu, 
-   każde przesunięcie (pan) lub przybliżenie (zoom) mapy lagowałoby i gubiło klatki.
+/* HARD BLOCK ON TRANSITIONS FOR LEAFLET MAP ELEMENTS.
+   If the browser were allowed to animate map elements on theme change,
+   every pan or zoom would lag and drop frames.
 */
 .leaflet-container,
 .leaflet-container *,
@@ -573,10 +569,10 @@ button {
     will-change: auto;
 }
 
-/* OCHRONA ANIMACJI DOTLOTTIE I WYKRESÓW CANVAS
-   Animacje pogodowe Lottie oraz wykresy SVG/Canvas w karuzeli godzinowej są 
-   kontrolowane bezpośrednio przez silnik JS. Tranzycje CSS na tych tagach 
-   powodowałyby błędy renderowania i spadek klatek (Layout Thrashing).
+/* PROTECT DOTLOTTIE AND CANVAS CHART ANIMATIONS.
+   Weather Lottie animations and the SVG/Canvas charts in the hourly carousel
+   are controlled directly by the JS engine. CSS transitions on these tags
+   would cause rendering glitches and dropped frames (layout thrashing).
 */
 dotlottie-player,
 .dotlottie-container,
@@ -585,18 +581,17 @@ svg:not(.transition-allowed) {
     transition: none !important;
 }
 
-/* Zezwalamy na płynne animacje wyłącznie dla konkretnych linii i punktów 
-   wykresu w hourlyForecast.js (które jawnie posiadają klasę transition-all)
-*/
+/* Allow smooth animation only for specific lines/points of the chart in
+   hourlyForecast.js (which explicitly carry the transition-all class). */
 svg.transition-all * {
     transition: all 0.3s ease;
 }
 
 #advanced-settings-panel {
-    /* Nadpisujemy tło na idealny, głęboki grafit z przezroczystością Alpha */
+    /* Overrides the background to a deep, neutral graphite with alpha transparency */
     background: rgba(30, 30, 30, 0.45) !important;
 
-    /* Dodanie prefiksu -webkit- jest kluczowe dla pełnego wsparcia w Safari i niektórych wersjach Chrome */
+    /* The -webkit- prefix is required for full support in Safari and some Chrome versions */
     backdrop-filter: blur(24px) saturate(130%) !important;
     -webkit-backdrop-filter: blur(24px) saturate(130%) !important;
 
@@ -607,7 +602,7 @@ svg.transition-all * {
     opacity: 0;
     pointer-events: none;
 
-    /* Gwarancja zachowania kontekstu renderowania efektów pod spodem panelu: */
+    /* Preserves the rendering context for the effects underneath the panel */
     transform-style: preserve-3d;
     will-change: transform, opacity;
 
@@ -617,20 +612,20 @@ svg.transition-all * {
     width: 350px;
 }
 
-/* Stan aktywny */
+/* Active state */
 #advanced-settings-panel.active {
     transform: translateX(200px) translateY(-200px) scale(1) !important;
     opacity: 1 !important;
     pointer-events: auto !important;
 }
 
-/* KARTY ELEMENTÓW - Zoptymalizowana wysokość i kompozycja */
+/* ITEM CARDS - optimized height and composition */
 .list-item-js {
     background: rgba(255, 255, 255, 0.04) !important;
     border: 1px solid rgba(255, 255, 255, 0.05) !important;
     box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.1);
 
-    /* Zapobieganie migotaniu pikseli podczas agresywnego przewijania */
+    /* Prevents pixel flicker during aggressive scrolling */
     will-change: transform, opacity;
     transform: translateZ(0);
     backface-visibility: hidden;
@@ -642,7 +637,7 @@ svg.transition-all * {
     border-color: rgba(255, 255, 255, 0.12) !important;
 }
 
-/* Adaptacja panelu pod dedykowany jasny motyw aplikacji (Light Theme) */
+/* Adapts the panel to the app's dedicated light theme */
 .light-theme #advanced-settings-panel {
     background: rgba(245, 245, 247, 0.6) !important;
     backdrop-filter: blur(25px) saturate(140%) !important;
@@ -667,33 +662,33 @@ svg.transition-all * {
 #advanced-sub-panel {
     position: absolute !important;
     left: 101% !important;
-    /* Wyrzuca sub-panel idealnie na prawo poza krawędź głównego panelu (350px) */
+    /* Pushes the sub-panel exactly past the right edge of the main panel (350px) */
     width: 140px !important;
     padding: 1rem !important;
     border-radius: 1.5rem !important;
 
-    /* STYLIZACJA DLA TRYBU CIEMNEGO (DARK THEME - DOMYŚLNY) */
+    /* DARK THEME STYLING (DEFAULT) */
     background: rgba(30, 30, 30, 0.45) !important;
-    /* Idealny głęboki grafit, taki sam jak panel główny */
+    /* Same deep graphite as the main panel */
     backdrop-filter: blur(24px) saturate(130%) !important;
     -webkit-backdrop-filter: blur(24px) saturate(130%) !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    /* Subtelna, jasna krawędź szkła */
+    /* Subtle, light glass edge */
 
-    /* Głęboki, kinowy cień w przestrzeni 3D */
+    /* Deep, cinematic 3D shadow */
     box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.5),
         0 0 0 1px rgba(255, 255, 255, 0.02) !important;
 
     z-index: 100000 !important;
-    /* Nad panelem głównym */
+    /* Above the main panel */
 
-    /* Początkowy stan ukryty z subtelnym zmniejszeniem i przesunięciem */
+    /* Initial hidden state with a slight scale-down and offset */
     opacity: 0 !important;
     visibility: hidden !important;
     pointer-events: none !important;
     transform: scale(0.95) translateX(-5px) !important;
 
-    /* Płynna zmiana pozycji w pionie (top) przy przechodzeniu między kafelkami oraz płynne otwieranie */
+    /* Smooth vertical (top) repositioning when switching between tiles, plus smooth opening */
     transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1),
         transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
         visibility 0.25s cubic-bezier(0.16, 1, 0.3, 1),
@@ -702,33 +697,33 @@ svg.transition-all * {
     will-change: transform, opacity, top;
 }
 
-/* WIRTUALNY MOST: Niewidzialna strefa hover łącząca oba panele, zapobiegająca zamykaniu okna */
+/* VIRTUAL BRIDGE: invisible hover zone linking both panels, preventing the window from closing */
 #advanced-sub-panel::before {
     content: '';
     position: absolute;
     top: 0;
     left: -15px;
-    /* Rozciąga strefę wykrywania myszy w lewo, zakrywając szczelinę */
+    /* Extends the mouse detection zone to the left, covering the gap */
     width: 15px;
     height: 100%;
     background: transparent !important;
     pointer-events: auto !important;
 }
 
-/* Stan aktywny (Hover zatwierdzony) */
+/* Active state (hover confirmed) */
 #advanced-sub-panel.active {
     opacity: 1 !important;
     visibility: visible !important;
     pointer-events: auto !important;
     transform: scale(1) translateX(0px) !important;
-    /* Miękki powrót na pozycję zero względem left: 101% */
+    /* Soft return to zero position relative to left: 101% */
 }
 
 /* ==========================================================================
    ULTRA-SMOOTH APPLE ACCELERATED SWITCHER WITH GSAP KINETICS
    ========================================================================== */
 
-/* Podstawowy kontener sub-panelu z zachowaniem perspektywy 3D dla kaskadowych wierszy */
+/* Base sub-panel container, preserving 3D perspective for the cascading rows */
 #advanced-sub-panel {
     display: flex;
     flex-direction: column;
@@ -746,7 +741,6 @@ svg.transition-all * {
     will-change: transform, filter, opacity;
 }
 
-/* Dokładne nadpisanie wymiarów kafelka powiadomień zgodnie z Twoją zmianą */
 #advanced-sub-panel.sub-panel-large {
     width: 250px !important;
     height: 300px !important;
@@ -756,7 +750,7 @@ svg.transition-all * {
     pointer-events: auto !important;
 }
 
-/* Warstwa cząsteczek szumu pikseli (Digital Pixels/Grain Blend Mechanism) */
+/* Pixel grain overlay (digital pixels/grain blend mechanism) */
 #advanced-sub-panel .pixel-grain-overlay {
     position: absolute;
     inset: 0;
@@ -770,7 +764,7 @@ svg.transition-all * {
     will-change: opacity, transform;
 }
 
-/* Wewnętrzne elementy kaskadowe */
+/* Cascading inner elements */
 .notif-item-anim {
     will-change: transform, opacity;
     transform-origin: top center;
@@ -780,7 +774,7 @@ svg.transition-all * {
     box-sizing: border-box !important;
 }
 
-/* Kontener przełącznika jednostek core */
+/* Core unit-switcher container */
 #advanced-sub-panel .isolate {
     background: var(--bg-unit-container) !important;
     border-color: var(--glass-border) !important;
@@ -804,7 +798,7 @@ svg.transition-all * {
     outline: none !important;
 }
 
-/* Customowy minimalistyczny scroller dla listy serwisów */
+/* Minimal custom scrollbar for the services list */
 #advanced-sub-panel .custom-scroll-area::-webkit-scrollbar {
     width: 3px;
 }
@@ -822,7 +816,7 @@ svg.transition-all * {
     background: rgba(0, 0, 0, 0.12);
 }
 
-/* INTEGRACJA Z TRYBEM JASHYM (LIGHT THEME INTEGRATION) */
+/* LIGHT THEME INTEGRATION */
 .light-theme #advanced-sub-panel {
     background: rgba(255, 255, 255, 0.45) !important;
     backdrop-filter: blur(25px) saturate(160%) !important;
@@ -847,19 +841,19 @@ svg.transition-all * {
    ========================================================================== */
 
 #gear-icon {
-    /* Wymuszenie sprzętowej akceleracji dla obrotu */
+    /* Forces hardware acceleration for the rotation */
     will-change: transform;
     transform: rotate(0deg);
-    /* Krzywa cubic-bezier(0.16, 1, 0.3, 1) to natywny profil Apple (ease-out power4) */
+    /* cubic-bezier(0.16, 1, 0.3, 1) is Apple's native ease-out power4 curve */
     transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
-/* Stan 1: Obrót podczas hoveru na wiersz triggera */
+/* State 1: rotates on hover over the trigger row */
 #settings-trigger:hover #gear-icon {
     transform: rotate(45deg);
 }
 
-/* Stan 2: Blokada obrotu, gdy panel jest aktywny (nadpisuje hover i stan spoczynku) */
+/* State 2: locks the rotation while the panel is active (overrides hover and rest state) */
 #settings-trigger.panel-open #gear-icon {
     transform: rotate(45deg) !important;
 }
