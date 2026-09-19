@@ -420,7 +420,7 @@ function setupSearchMapPanel() {
 
     const showMobileInitialResults = () => {
         let lastSearches = [];
-        try { lastSearches = JSON.parse(localStorage.getItem('lastSearches')) || []; } catch (e) {}
+        try { lastSearches = JSON.parse(localStorage.getItem('lastSearches')) || []; } catch (e) { }
         if (lastSearches.length > 0) {
             renderMobileSearchResults(lastSearches, true);
         } else if (resultsContainer) {
@@ -954,7 +954,7 @@ function setupSettingsPanel() {
 
     const refreshPerfActiveState = () => {
         let saved = 'auto';
-        try { saved = localStorage.getItem('skycast_wx_perf_mode') || 'auto'; } catch (e) {}
+        try { saved = localStorage.getItem('skycast_wx_perf_mode') || 'auto'; } catch (e) { }
         setActivePill(perfOptionsWrap, 'perfTier', saved);
     };
 
@@ -977,7 +977,7 @@ function setupSettingsPanel() {
 
     const refreshStartupLocationActiveState = () => {
         let saved = 'gps';
-        try { saved = localStorage.getItem('skycast_startup_location_mode') || 'gps'; } catch (e) {}
+        try { saved = localStorage.getItem('skycast_startup_location_mode') || 'gps'; } catch (e) { }
         setActivePill(startupLocationOptionsWrap, 'startupLocation', saved);
     };
 
@@ -1080,7 +1080,7 @@ function setupSettingsPanel() {
                 const format = btn.dataset.timeFormat;
                 if (window.currentTimeFormat === format) return;
                 window.currentTimeFormat = format;
-                try { localStorage.setItem('skycast_time_format', format); } catch (e) {}
+                try { localStorage.setItem('skycast_time_format', format); } catch (e) { }
                 refreshTimeFormatActiveState();
                 if (typeof window.refreshMobileTimeFormatDependentCards === 'function') {
                     window.refreshMobileTimeFormatDependentCards();
@@ -1093,7 +1093,7 @@ function setupSettingsPanel() {
         startupLocationOptionsWrap.querySelectorAll('.m-settings-pill').forEach(btn => {
             on(btn, 'click', () => {
                 const mode = btn.dataset.startupLocation;
-                try { localStorage.setItem('skycast_startup_location_mode', mode); } catch (e) {}
+                try { localStorage.setItem('skycast_startup_location_mode', mode); } catch (e) { }
                 refreshStartupLocationActiveState();
             });
         });
@@ -1631,11 +1631,12 @@ const ACTIVITY_DEFS = [
 ];
 
 const ACTIVITY_RATING_META = {
-    good: { label: 'Good', emoji: '🙂' },
-    fair: { label: 'Fair', emoji: '😐' },
-    poor: { label: 'Poor', emoji: '🙁' }
+    excellent: { label: 'Excellent', emoji: '🤩', iconFile: 'assets/images/grin.webp' },
+    good: { label: 'Good', emoji: '🙂', iconFile: 'assets/images/slighty-happy.webp' },
+    fair: { label: 'Fair', emoji: '😐', iconFile: 'assets/images/neutral-face.webp' },
+    poor: { label: 'Poor', emoji: '🙁', iconFile: 'assets/images/scrunched-mouth.webp' },
+    bad: { label: 'Bad', emoji: '😖', iconFile: 'assets/images/conceerned.webp' }
 };
-
 const ACTIVITY_DESCRIPTIONS = {
     poor: 'Adverse weather is occurring or expected. Stay safe.',
     fair: 'Conditions are so-so - check the forecast before heading out.',
@@ -1712,7 +1713,9 @@ function renderActivitySlideMarkup(slide) {
                     ${slide.hours.map(h => `
                         <div class="m-activity-hour">
                             <span class="m-activity-hour-time">${h.time}</span>
-                            <span class="m-activity-hour-face m-activity-hour-face--${h.rating}">${ACTIVITY_RATING_META[h.rating].emoji}</span>
+                            <span class="m-activity-hour-face m-activity-hour-face--${h.rating}">
+                                <img class="m-activity-hour-face-icon" src="${ACTIVITY_RATING_META[h.rating].iconFile}" alt="${ACTIVITY_RATING_META[h.rating].label}" onerror="this.replaceWith(document.createTextNode('${ACTIVITY_RATING_META[h.rating].emoji}'))">
+                            </span>
                             <span class="m-activity-hour-label">${ACTIVITY_RATING_META[h.rating].label}</span>
                         </div>
                     `).join('')}
@@ -1765,18 +1768,18 @@ export function renderMobileActivityCarousel(slides) {
 
     const reel = document.getElementById('m-activity-reel');
     const slideEls = Array.from(reel.children);
-    const GUTTER = 16;
+    const GAP = 16; // odstęp między slajdami (.m-activity-reel { gap })
+    const TRACK_PADDING = 32; // 16px z każdej strony (.m-activity-track), żeby slajd nie wystawał poza wcięcie karty
 
-    let slideWidth = track.clientWidth || 1;
+    let boxWidth = Math.max((track.clientWidth || 1) - TRACK_PADDING, 0);
+    let slideWidth = boxWidth + GAP; // krok przesunięcia karuzeli = szerokość slajdu + odstęp do następnego
     const applySizing = () => {
-        slideWidth = track.clientWidth || 1;
-        const boxWidth = Math.max(slideWidth - GUTTER, 0);
+        boxWidth = Math.max((track.clientWidth || 1) - TRACK_PADDING, 0);
+        slideWidth = boxWidth + GAP;
         slideEls.forEach(el => {
             el.style.width = `${boxWidth}px`;
-            el.style.marginLeft = `${GUTTER / 2}px`;
-            el.style.marginRight = `${GUTTER / 2}px`;
         });
-        reel.style.width = `${slideWidth * extended.length}px`;
+        reel.style.width = `${slideWidth * extended.length - GAP}px`;
     };
     applySizing();
 
@@ -1784,15 +1787,20 @@ export function renderMobileActivityCarousel(slides) {
         const rawIndex = -currentX / slideWidth;
         slideEls.forEach((el, i) => {
             const delta = Math.min(Math.abs(i - rawIndex), 1);
-            const blurPx = 18 + delta * 16;
+            const blurPx = 10 + delta * 10;
 
             gsap.set(el, {
-                scale: 1 - delta * 0.08,
-                opacity: 1 - delta * 0.4
+                scale: 1 - delta * 0.06,
+                opacity: 1 - delta * 0.35
             });
 
-            el.style.backdropFilter = `blur(${blurPx}px)`;
-            el.style.webkitBackdropFilter = `blur(${blurPx}px)`;
+            // Zaokrąglenie do 0.5px ogranicza liczbę realnych zmian stylu przy ciągłym drag/animacji.
+            const roundedBlur = Math.round(blurPx * 2) / 2;
+            if (el._skycastBlur !== roundedBlur) {
+                el._skycastBlur = roundedBlur;
+                el.style.backdropFilter = `blur(${roundedBlur}px)`;
+                el.style.webkitBackdropFilter = `blur(${roundedBlur}px)`;
+            }
         });
     };
 
@@ -1814,8 +1822,8 @@ export function renderMobileActivityCarousel(slides) {
         currentIndex = extIndex;
         gsap.to(reel, {
             x: xForIndex(currentIndex),
-            duration: 0.55,
-            ease: "power4.out",
+            duration: 0.5,
+            ease: "expo.out",
             onUpdate: function () {
                 updateSlideVisuals(gsap.getProperty(reel, "x"));
             },
@@ -1834,6 +1842,12 @@ export function renderMobileActivityCarousel(slides) {
 
     updateActivityDots(N, 0, (i) => goTo(i + 1));
     setPositionInstant(currentIndex);
+
+    // Delikatne "wjechanie" karuzeli przy pierwszym renderze, zamiast statycznego pojawienia się.
+    gsap.fromTo(reel,
+        { opacity: 0, y: 10, filter: "blur(6px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.45, ease: "power2.out", clearProps: "filter" }
+    );
 
     const onPointerDown = (e) => {
         if (activePointerId !== null) return;
@@ -2808,18 +2822,18 @@ export function renderMobileAlertCarousel(slides) {
 
     const reel = document.getElementById('m-alert-reel');
     const slideEls = Array.from(reel.children);
-    const GUTTER = 16;
+    const GAP = 16; // odstęp między slajdami (.m-alert-reel { gap })
+    const TRACK_PADDING = 0; // 16px z każdej strony (.m-alert-track), żeby slajd nie wystawał poza wcięcie karty
 
-    let slideWidth = track.clientWidth || 1;
+    let boxWidth = Math.max((track.clientWidth || 1) - TRACK_PADDING, 0);
+    let slideWidth = boxWidth + GAP; // krok przesunięcia karuzeli = szerokość slajdu + odstęp do następnego
     const applySizing = () => {
-        slideWidth = track.clientWidth || 1;
-        const boxWidth = Math.max(slideWidth - GUTTER, 0);
+        boxWidth = Math.max((track.clientWidth || 1) - TRACK_PADDING, 0);
+        slideWidth = boxWidth + GAP;
         slideEls.forEach(el => {
             el.style.width = `${boxWidth}px`;
-            el.style.marginLeft = `${GUTTER / 2}px`;
-            el.style.marginRight = `${GUTTER / 2}px`;
         });
-        reel.style.width = `${slideWidth * extended.length}px`;
+        reel.style.width = `${slideWidth * extended.length - GAP}px`;
     };
     applySizing();
 
@@ -2827,15 +2841,20 @@ export function renderMobileAlertCarousel(slides) {
         const rawIndex = -currentX / slideWidth;
         slideEls.forEach((el, i) => {
             const delta = Math.min(Math.abs(i - rawIndex), 1);
-            const blurPx = 18 + delta * 16;
+            const blurPx = 10 + delta * 10;
 
             gsap.set(el, {
-                scale: 1 - delta * 0.08,
-                opacity: 1 - delta * 0.4
+                scale: 1 - delta * 0.06,
+                opacity: 1 - delta * 0.35
             });
 
-            el.style.backdropFilter = `blur(${blurPx}px)`;
-            el.style.webkitBackdropFilter = `blur(${blurPx}px)`;
+            // Zaokrąglenie do 0.5px ogranicza liczbę realnych zmian stylu przy ciągłym drag/animacji.
+            const roundedBlur = Math.round(blurPx * 2) / 2;
+            if (el._skycastBlur !== roundedBlur) {
+                el._skycastBlur = roundedBlur;
+                el.style.backdropFilter = `blur(${roundedBlur}px)`;
+                el.style.webkitBackdropFilter = `blur(${roundedBlur}px)`;
+            }
         });
     };
 
@@ -2857,8 +2876,8 @@ export function renderMobileAlertCarousel(slides) {
         currentIndex = extIndex;
         gsap.to(reel, {
             x: xForIndex(currentIndex),
-            duration: 0.55,
-            ease: "power4.out",
+            duration: 0.5,
+            ease: "expo.out",
             onUpdate: function () {
                 updateSlideVisuals(gsap.getProperty(reel, "x"));
             },
@@ -2878,6 +2897,12 @@ export function renderMobileAlertCarousel(slides) {
     updateAlertDots(N, 0, (i) => goTo(i + 1));
     setPositionInstant(currentIndex);
 
+    // Delikatne "wjechanie" karuzeli przy pierwszym renderze, zamiast statycznego pojawienia się.
+    gsap.fromTo(reel,
+        { opacity: 0, y: 10, filter: "blur(6px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.45, ease: "power2.out", clearProps: "filter" }
+    );
+
     const onPointerDown = (e) => {
         if (activePointerId !== null) return;
         activePointerId = e.pointerId;
@@ -2885,7 +2910,7 @@ export function renderMobileAlertCarousel(slides) {
         gsap.killTweensOf(reel);
         dragStartX = e.clientX;
         dragBaseX = xForIndex(currentIndex);
-        try { track.setPointerCapture(activePointerId); } catch (err) {}
+        try { track.setPointerCapture(activePointerId); } catch (err) { }
     };
 
     const onPointerMove = (e) => {
@@ -3217,7 +3242,7 @@ function setupHeroStickyHeader() {
 
     if (mContent) on(mContent, 'scroll', onScroll);
     on(window, 'scroll', onScroll);
-    
+
     on(stickyPill, 'click', () => {
         if (mContent && mContent.scrollTop > 0) {
             mContent.scrollTo({ top: 0, behavior: 'smooth' });

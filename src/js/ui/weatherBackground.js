@@ -25,13 +25,13 @@ const PRESETS = {
         colors: ['#6cc3f5', '#a3ddfb', '#e8f7ff'],
         accentFrom: '#f59e0b',
         accentTo: '#d97706',
-        layers: [{ type: 'dust', density: 0.5 }]
+        layers: [{ type: 'sunGlow', intensity: 1 }, { type: 'dust', density: 0.5 }]
     },
     partlyCloudyDay: {
         colors: ['#6a9fd4', '#9cc3e6', '#d6e6f2'],
         accentFrom: '#eab308',
         accentTo: '#ca8a04',
-        layers: [{ type: 'clouds', density: 0.8 }]
+        layers: [{ type: 'sunGlow', intensity: 0.6 }, { type: 'clouds', density: 0.8 }]
     },
     cloudy: {
         colors: ['#6b7685', '#8b95a3', '#b7bec7'],
@@ -49,7 +49,7 @@ const PRESETS = {
         colors: ['#5a8bc4', '#82afd6', '#bcd8e8'],
         accentFrom: '#f59e0b',
         accentTo: '#3b82f6',
-        layers: [{ type: 'rain', density: 0.5, splash: true }]
+        layers: [{ type: 'sunGlow', intensity: 0.5 }, { type: 'rain', density: 0.5, splash: true }]
     },
     storm: {
         colors: ['#1c2028', '#2c313d', '#454d5c'],
@@ -95,15 +95,77 @@ const PRESETS = {
         colors: ['#95a8b8', '#b9c9d4', '#e0e9ee'],
         accentFrom: '#f59e0b',
         accentTo: '#64748b',
-        layers: [{ type: 'fogBands', density: 0.8 }]
+        layers: [{ type: 'sunGlow', intensity: 0.35 }, { type: 'fogBands', density: 0.8 }]
     }
 };
+
+// ============================================================================
+// --- SEASONAL COLOR OVERRIDES ---
+// Zmienia WYŁĄCZNIE paletę barw (colors/accentFrom/accentTo) danego presetu w
+// zależności od pory roku - typ zjawiska (layers/particle systems) zostaje
+// bez zmian. Preset bez wpisu dla danego sezonu używa swoich domyślnych barw
+// (np. "storm" i "clearNight" wyglądają tak samo cały rok - burza to burza).
+// ============================================================================
+const SEASONAL_COLOR_OVERRIDES = {
+    sunny: {
+        spring: { colors: ['#7cc9e8', '#a9dff0', '#e9f8f2'], accentFrom: '#facc15', accentTo: '#84cc16' },
+        summer: { colors: ['#4fb8f0', '#8fd6f7', '#ecfaff'], accentFrom: '#f59e0b', accentTo: '#ea580c' },
+        autumn: { colors: ['#6ba3c9', '#a3c9dd', '#eee3d3'], accentFrom: '#f97316', accentTo: '#b45309' },
+        winter: { colors: ['#7fa9d4', '#b8d4ea', '#f0f6fb'], accentFrom: '#93c5fd', accentTo: '#60a5fa' }
+    },
+    partlyCloudyDay: {
+        spring: { colors: ['#74a8d9', '#a5cbe9', '#dcecf5'], accentFrom: '#eab308', accentTo: '#65a30d' },
+        summer: { colors: ['#5b9fd9', '#93c6ea', '#dcf3fb'], accentFrom: '#eab308', accentTo: '#ca8a04' },
+        autumn: { colors: ['#6e91b3', '#9fbdd2', '#e2ded0'], accentFrom: '#ea9b0f', accentTo: '#a1560a' },
+        winter: { colors: ['#7691b8', '#a8c0da', '#e8eff5'], accentFrom: '#7dd3fc', accentTo: '#38bdf8' }
+    },
+    cloudy: {
+        autumn: { colors: ['#71716b', '#94918a', '#c0bab0'], accentFrom: '#a1836a', accentTo: '#5c4a3a' },
+        winter: { colors: ['#69758a', '#8b9cae', '#c4d0da'], accentFrom: '#94a3b8', accentTo: '#475569' }
+    },
+    rainy: {
+        summer: { colors: ['#3d5f6e', '#4f7788', '#6f95a3'], accentFrom: '#34d399', accentTo: '#0d9488' },
+        autumn: { colors: ['#454138', '#5a5548', '#786e5d'], accentFrom: '#a16207', accentTo: '#78350f' },
+        winter: { colors: ['#39434f', '#4d5a68', '#6a7688'], accentFrom: '#60a5fa', accentTo: '#2563eb' }
+    },
+    snow: {
+        autumn: { colors: ['#8a9199', '#adb5bc', '#dde4ea'], accentFrom: '#7dd3fc', accentTo: '#0284c7' },
+        winter: { colors: ['#8fa5bd', '#c0d5e8', '#f0f7fc'], accentFrom: '#7dd3fc', accentTo: '#0369a1' }
+    }
+};
+
+/** 2=marzec (spring) .. jak w getCurrentSeason() istniejącym w mobileShell.js - trzymane osobno, żeby uniknąć cyklicznego importu między modułami. */
+function getCurrentSeasonLocal(date = new Date()) {
+    const month = date.getMonth();
+    if (month >= 2 && month <= 4) return 'spring';
+    if (month >= 5 && month <= 7) return 'summer';
+    if (month >= 8 && month <= 10) return 'autumn';
+    return 'winter';
+}
+
+/**
+ * Zwraca efektywną paletę (colors/accentFrom/accentTo) presetu, nałożoną
+ * sezonowym wariantem jeśli taki istnieje - w przeciwnym razie domyślne
+ * barwy presetu bez zmian. layers/particle systems presetu nie są tu ruszane.
+ */
+function resolveSeasonalPalette(preset) {
+    const season = getCurrentSeasonLocal();
+    const override = SEASONAL_COLOR_OVERRIDES[currentPresetKey]?.[season];
+    if (!override) return preset;
+    return {
+        ...preset,
+        colors: override.colors,
+        accentFrom: override.accentFrom,
+        accentTo: override.accentTo
+    };
+}
 
 export function applyWeatherTheme(target) {
     if (!target) return;
 
     // Get the current preset (or default)
-    const preset = PRESETS[currentPresetKey] || PRESETS.sunny;
+    const basePreset = PRESETS[currentPresetKey] || PRESETS.sunny;
+    const preset = resolveSeasonalPalette(basePreset);
 
     target.style.setProperty('--wx-c1', preset.colors[0]);
     target.style.setProperty('--wx-c2', preset.colors[1]);
@@ -321,7 +383,8 @@ function sampleVignetteColor() {
             effectiveBottomLuminance = pixelLuminance(bottomPixel);
         } else {
             shell.style.removeProperty('--wx-vignette-bottom-color');
-            const fallbackHex = (PRESETS[currentPresetKey] && PRESETS[currentPresetKey].colors[2]) || '#bfe4fb';
+            const fallbackPreset = PRESETS[currentPresetKey] ? resolveSeasonalPalette(PRESETS[currentPresetKey]) : null;
+            const fallbackHex = (fallbackPreset && fallbackPreset.colors[2]) || '#bfe4fb';
             effectiveBottomLuminance = hexToLuminance(fallbackHex);
         }
         shell.classList.toggle('wx-light-bottom', effectiveBottomLuminance > 0.72);
@@ -1069,12 +1132,13 @@ export function setMobileWeatherBackground(iconKey) {
 
     const preset = PRESETS[resolvedKey];
     currentPresetKey = resolvedKey;
+    const paletteForCss = resolveSeasonalPalette(preset);
     const cssVarTarget = document.getElementById('mobile-shell') || bg;
-    cssVarTarget.style.setProperty('--wx-c1', preset.colors[0]);
-    cssVarTarget.style.setProperty('--wx-c2', preset.colors[1]);
-    cssVarTarget.style.setProperty('--wx-c3', preset.colors[2]);
-    cssVarTarget.style.setProperty('--wx-accent-from', preset.accentFrom || preset.colors[0]);
-    cssVarTarget.style.setProperty('--wx-accent-to', preset.accentTo || preset.colors[1]);
+    cssVarTarget.style.setProperty('--wx-c1', paletteForCss.colors[0]);
+    cssVarTarget.style.setProperty('--wx-c2', paletteForCss.colors[1]);
+    cssVarTarget.style.setProperty('--wx-c3', paletteForCss.colors[2]);
+    cssVarTarget.style.setProperty('--wx-accent-from', paletteForCss.accentFrom || paletteForCss.colors[0]);
+    cssVarTarget.style.setProperty('--wx-accent-to', paletteForCss.accentTo || paletteForCss.colors[1]);
 
     const { w, h } = canvas ? canvasSize() : { w: 0, h: 0 };
     if (activeLayers.length) {

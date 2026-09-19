@@ -475,9 +475,10 @@ body.modal-open #m-bottom-vignette {
     position: relative;
     display: block;
     width: 100%;
-    overflow: hidden;
     touch-action: pan-y;
     cursor: grab;
+    padding: 0 16px;
+    box-sizing: border-box;
 }
 
 .m-alert-track:active {
@@ -497,11 +498,44 @@ body.modal-open #m-bottom-vignette {
     box-sizing: border-box;
     will-change: transform, opacity;
     background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 16px;
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 20px;
     padding: 14px 16px 26px;
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.25);
+    -webkit-transform: translateZ(0);
+    transform: translateZ(0);
+    overflow: hidden;
+}
+
+.m-alert-slide,
+.m-activity-slide {
+    position: relative;
+}
+
+.m-alert-slide::before,
+.m-activity-slide::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+    pointer-events: none;
+}
+
+.m-alert-slide::after,
+.m-activity-slide::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 100%;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), transparent, rgba(255, 255, 255, 0.2));
+    pointer-events: none;
 }
 
 #m-hourly-strip {
@@ -598,9 +632,10 @@ body.modal-open #m-bottom-vignette {
     position: relative;
     display: block;
     width: 100%;
-    overflow: hidden;
     touch-action: pan-y;
     cursor: grab;
+    padding: 0 16px;
+    box-sizing: border-box;
 }
 
 .m-activity-track:active {
@@ -609,6 +644,7 @@ body.modal-open #m-bottom-vignette {
 
 .m-activity-reel {
     display: flex;
+    gap: 16px;
 }
 
 .m-activity-slide {
@@ -619,11 +655,15 @@ body.modal-open #m-bottom-vignette {
     box-sizing: border-box;
     will-change: transform, opacity;
     background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 16px;
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 20px;
     padding: 14px 16px 26px;
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.25);
+    -webkit-transform: translateZ(0);
+    transform: translateZ(0);
+    overflow: hidden;
 }
 
 .m-activity-body {

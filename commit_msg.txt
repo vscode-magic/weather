@@ -1,0 +1,69 @@
+fix(mobile): fix duplicates, carousel animations and weather background
+
+main.js:
+- removed duplicated DOMContentLoaded block (lines 571-637 and 1075-1124
+  were both running), causing handleSearch and showInitialResults to fire
+  twice per keystroke (duplicate Google Places API calls), and logout/
+  user-icon ended up with two listeners each
+- merged the unique nav-tabs logic (today/tomorrow/next-days) from the
+  second block into the first instead of deleting it along with the
+  duplicates
+- removed 7 dead calls to updateBellColor and setupNavigation (these
+  functions never existed anywhere in the project, only called behind
+  a typeof guard)
+
+notifications.js:
+- fixed missing collapse animation on notifications: GSAP can't animate
+  smoothly to/from height:"auto", so the real target height is now
+  measured (scrollHeight after a temporary height:auto) and expand/
+  collapse are symmetric in both directions
+- expand animation polished with a fade+blur on the description, a
+  subtle icon scale-up and a soft card shadow (more premium feel)
+- fixed title/description getting cut off in the expanded state (the
+  h5 had white-space:nowrap hardcoded with no exception for .expanded)
+- the unread dot and the dismiss (X) button now share a single slot
+  (notif-action-slot) instead of separate layout space - the dot shows
+  at rest and smoothly cross-fades into the X on hover
+- fixed the dot-disappear animation in markAllAsRead (xPercent/yPercent
+  instead of a raw scale, so dots don't jump off-center)
+
+style-mobile.css + mobileShell.js (alert/activity carousels):
+- unified the slide background (.m-alert-slide/.m-activity-slide) with
+  the .frosted-glass-card used by m-hourly-strip (same blur+saturate,
+  border, shadow, top/left highlight) - cards now look consistent
+  across the whole view
+- fixed the neighboring slide's edge peeking out on the right side of
+  the cards: the track had no side padding like the other cards (16px),
+  so the carousel stretched across the full screen width
+- reworked the carousel step math (slideWidth = boxWidth + gap) after
+  switching from per-slide margins to a flex gap on the reel - removes
+  the double spacing that resulted from combining both
+- optimized the drag blur animation (rAF throttling, rounded to 0.5px,
+  narrower 10-20px range instead of 18-34px)
+- added an entrance animation (fade+blur+y) on first carousel render,
+  switched the transition easing to expo.out
+- removed overflow:hidden from .m-alert-track/.m-activity-track
+
+activity card - hourly ratings:
+- expanded the rating scale from 3 to 5 levels: excellent/good/fair/
+  poor/bad (was good/fair/poor), rescaled scoreActivityHour to a 0-4
+  point base with retuned penalty thresholds for rain/temperature
+- added colors for the new variants (--excellent, --bad) in
+  m-activity-hour-face and m-activity-rating
+- wired up animated mood icons (webp) in place of the static unicode
+  emoji, with an onerror fallback back to emoji if the file fails to
+  load
+
+weatherBackground.js:
+- wired up the sunGlow particle system (sun rays + lens flare), which
+  was fully built but unused, into the sunny, partlyCloudyDay, sunRain
+  and fogSun presets, with intensity scaled to how overcast/foggy each
+  one is
+- added seasonal color variants (SEASONAL_COLOR_OVERRIDES) for the
+  sunny/partlyCloudyDay/cloudy/rainy/snow presets - only the color
+  palette changes, the particle systems (layers) stay untouched
+- connected this to the previously orphaned getSeasonalWeatherTheme
+  (defined but never called anywhere) - season resolution now happens
+  locally inside the module, no changes needed in main.js
+- also fixed the luminance fallback (vignette bottom color) to respect
+  the seasonal override for consistency

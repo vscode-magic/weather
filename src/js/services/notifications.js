@@ -648,10 +648,18 @@ export const EventDispatcher = {
                     perspective: 1000px;
                     background-color: transparent;
                     border-bottom: 1px solid var(--panel-header-line);
-                    transition: background-color 0.2s ease;
+                    transition: background-color 0.25s ease, box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1);
                 }
                 .center-notif-item:hover {
                     background-color: var(--notif-item-hover);
+                }
+                .center-notif-item .notif-icon-badge {
+                    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+                }
+                .center-notif-item.expanded .notif-title-text {
+                    white-space: normal !important;
+                    overflow: visible !important;
+                    text-overflow: unset !important;
                 }
                 .center-notif-item .notif-desc-text {
                     display: -webkit-box;
@@ -659,10 +667,19 @@ export const EventDispatcher = {
                     -webkit-box-orient: vertical;
                     overflow: hidden;
                     white-space: normal;
+                    transition: color 0.3s ease;
                 }
                 .center-notif-item.expanded {
+                    align-items: flex-start !important;
+                    padding-top: 12px !important;
+                    padding-bottom: 12px !important;
                     background-color: var(--notif-item-expanded-bg) !important;
                     border-color: var(--panel-border) !important;
+                    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+                }
+                .center-notif-item.expanded .notif-icon-badge {
+                    transform: scale(1.06);
+                    box-shadow: inset 0 -1px 2px rgba(0,0,0,0.2), 0 4px 10px rgba(0,0,0,0.22);
                 }
                 .center-notif-item.expanded .notif-desc-text {
                     display: block !important;
@@ -670,7 +687,37 @@ export const EventDispatcher = {
                     overflow: visible !important;
                     color: var(--notif-text-expanded) !important;
                 }
+                /* Kropka nieprzeczytania i przycisk X dzielą to samo miejsce:
+                   w spoczynku widoczna kropka, na hover płynnie znika i pojawia się X. */
+                .center-notif-item .notif-action-slot {
+                    position: relative;
+                    width: 22px;
+                    height: 22px;
+                    flex-shrink: 0;
+                }
+                .center-notif-item .unread-dot-indicator {
+                    position: absolute;
+                    top: 50%;
+                    left: 50%;
+                    width: 6px;
+                    height: 6px;
+                    background: #0a84ff;
+                    border-radius: 99px;
+                    box-shadow: 0 0 6px rgba(10, 132, 255, 0.6);
+                    transform: translate(-50%, -50%) scale(1);
+                    opacity: 1;
+                    transition: opacity 0.2s ease, transform 0.2s ease;
+                }
+                .center-notif-item:hover .unread-dot-indicator {
+                    opacity: 0;
+                    transform: translate(-50%, -50%) scale(0.4);
+                }
                 .center-notif-item .dismiss-single-btn {
+                    position: absolute;
+                    inset: 0;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
                     opacity: 0;
                     transform: scale(0.8);
                     transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease;
@@ -678,9 +725,6 @@ export const EventDispatcher = {
                 .center-notif-item:hover .dismiss-single-btn {
                     opacity: 1;
                     transform: scale(1);
-                }
-                .center-notif-item:hover .unread-dot-indicator {
-                    display: none !important;
                 }
                 #notification-center-list {
                     scroll-behavior: smooth;
@@ -892,8 +936,8 @@ export const EventDispatcher = {
             row.style.opacity = "1"; // Immediately visible after render
 
             const itemColor = SkyCastDatabase.getAppleColor(item.type, item.priority);
-            let actionAreaHtml = item.unread
-                ? `<div class="unread-dot-indicator" style="width: 6px; height: 6px; background: #0a84ff; border-radius: 99px; margin-left: 4px; flex-shrink: 0;"></div>`
+            const unreadDotHtml = item.unread
+                ? `<div class="unread-dot-indicator"></div>`
                 : '';
 
             // Recalculate the time label live from the timestamp (rather than the static,
@@ -904,19 +948,19 @@ export const EventDispatcher = {
             const displayTime = formatRelativeTimestamp(item.timestamp) || item.formattedTime || '';
 
             row.innerHTML = `
-                <div style="width: 36px; height: 36px; background: ${itemColor}; border-radius: 10px; display: flex; items-center; justify-content: center; align-items: center; color: #fff; flex-shrink: 0; font-size: 18px; box-shadow: inset 0 -1px 2px rgba(0,0,0,0.2), 0 2px 4px rgba(0,0,0,0.12)">
+                <div class="notif-icon-badge" style="width: 36px; height: 36px; background: ${itemColor}; border-radius: 10px; display: flex; items-center; justify-content: center; align-items: center; color: #fff; flex-shrink: 0; font-size: 18px; box-shadow: inset 0 -1px 2px rgba(0,0,0,0.2), 0 2px 4px rgba(0,0,0,0.12)">
                     ${SkyCastDatabase.icons[item.type] || SkyCastDatabase.icons.info}
                 </div>
                 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center;">
-                    <div style="display: flex; align-items: baseline; justify-content: space-between;">
-                        <h5 style="color: var(--notif-text-primary); font-size: 13.5px; font-weight: 500; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.1px;">${item.title}</h5>
+                    <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 6px;">
+                        <h5 class="notif-title-text" style="color: var(--notif-text-primary); font-size: 13.5px; font-weight: 500; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.1px; min-width: 0;">${item.title}</h5>
                         <span style="color: var(--notif-text-secondary); font-size: 11px; font-weight: 400; flex-shrink: 0; margin-left: 6px;">${displayTime}</span>
                     </div>
                     <p class="notif-desc-text" style="color: var(--notif-text-secondary); font-size: 12px; margin: 2px 0 0 0; line-height: 1.4; letter-spacing: -0.1px;">${item.desc}</p>
                 </div>
-                <div class="flex items-center justify-end" style="width: 24px; flex-shrink: 0; text-align: right;">
-                    ${actionAreaHtml}
-                    <button class="dismiss-single-btn text-neutral-400 hover:text-[#ff453a] dark:hover:text-white bg-transparent border-none cursor-pointer p-1" data-id="${item.id}" style="font-size: 16px; display: flex; align-items: center; justify-content: center;">
+                <div class="notif-action-slot">
+                    ${unreadDotHtml}
+                    <button class="dismiss-single-btn text-neutral-400 hover:text-[#ff453a] dark:hover:text-white bg-transparent border-none cursor-pointer p-1" data-id="${item.id}" style="font-size: 16px;">
                         <i class="ph ph-x" style="font-weight: bold;"></i>
                     </button>
                 </div>
@@ -925,11 +969,57 @@ export const EventDispatcher = {
             // Click handling (expand/collapse)
             row.addEventListener('click', (e) => {
                 if (e.target.closest('.dismiss-single-btn')) return;
-                row.classList.toggle('expanded');
-                if (row.classList.contains('expanded')) {
-                    gsap.fromTo(row, { height: 64 }, { height: "auto", duration: 0.3, ease: "power2.out" });
+
+                const descEl = row.querySelector('.notif-desc-text');
+                const isExpanded = row.classList.contains('expanded');
+
+                if (!isExpanded) {
+                    // --- ROZWIJANIE ---
+                    // GSAP nie potrafi płynnie animować do/z "auto", więc mierzymy rzeczywistą
+                    // docelową wysokość i animujemy do niej. Ponieważ .center-notif-item jest
+                    // flex z align-items:center i ma ograniczoną wysokość (64px / poprzedni
+                    // inline height z GSAP), scrollHeight odczytany "na styk" bywa zafałszowany -
+                    // dlatego chwilowo zwalniamy wysokość do auto, mierzymy naturalny rozmiar,
+                    // i dopiero wtedy wracamy do animacji liczbowej.
+                    gsap.killTweensOf(row);
+                    gsap.killTweensOf(descEl);
+
+                    const startHeight = row.getBoundingClientRect().height;
+                    row.classList.add('expanded');
+                    gsap.set(row, { height: "auto" });
+                    const targetHeight = row.scrollHeight;
+                    gsap.set(row, { height: startHeight });
+                    row.getBoundingClientRect(); // wymuszenie reflow przed startem tweenu
+
+                    gsap.to(row, { height: targetHeight, duration: 0.45, ease: "power3.out" });
+                    if (descEl) {
+                        gsap.fromTo(descEl,
+                            { opacity: 0.6, filter: "blur(2px)", y: -2 },
+                            { opacity: 1, filter: "blur(0px)", y: 0, duration: 0.4, delay: 0.05, ease: "power2.out" }
+                        );
+                    }
                 } else {
-                    gsap.to(row, { height: 64, duration: 0.25, ease: "power2.inOut" });
+                    // --- ZWIJANIE (lustrzane odbicie rozwijania, nie tylko "przeskok" do 64px) ---
+                    const currentHeight = row.getBoundingClientRect().height;
+                    gsap.killTweensOf(row);
+                    gsap.killTweensOf(descEl);
+
+                    if (descEl) {
+                        gsap.to(descEl, { opacity: 0.5, filter: "blur(1.5px)", y: -1, duration: 0.18, ease: "power1.in" });
+                    }
+                    gsap.fromTo(row,
+                        { height: currentHeight },
+                        {
+                            height: 64,
+                            duration: 0.35,
+                            ease: "power3.inOut",
+                            onComplete: () => {
+                                row.classList.remove('expanded');
+                                gsap.set(row, { clearProps: "height" });
+                                if (descEl) gsap.set(descEl, { clearProps: "opacity,filter,transform" });
+                            }
+                        }
+                    );
                 }
             });
 
@@ -962,7 +1052,11 @@ export const EventDispatcher = {
             this.saveToStorage();
             this.updateBadgeCount(false);
             const dots = document.querySelectorAll('.unread-dot-indicator');
-            gsap.to(dots, { scale: 0, opacity: 0, duration: 0.2, onComplete: () => dots.forEach(d => d.remove()) });
+            gsap.to(dots, {
+                scale: 0, opacity: 0, duration: 0.2, ease: "power1.in",
+                xPercent: -50, yPercent: -50,
+                onComplete: () => dots.forEach(d => d.remove())
+            });
         }
     },
 

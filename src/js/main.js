@@ -245,7 +245,6 @@ async function loadFromFirebase() {
                 console.log(`[Theme Sync] Zsynchronizowano motyw z Firebase: ${firebaseTheme}`);
             }
 
-            if (typeof updateBellColor === 'function') updateBellColor();
             console.log("✅ Dane użytkownika oraz profil motywu załadowane poprawnie.");
 
             if (savedLocations.length > 0 && typeof refreshSavedLocationsWeather === 'function') {
@@ -533,7 +532,6 @@ onAuthStateChanged(auth, async (user) => {
 
         if (window.skycastManager) {
             window.skycastManager.queue = [];
-            if (typeof updateBellColor === 'function') updateBellColor();
         }
 
         savedLocations = [];
@@ -570,7 +568,6 @@ onAuthStateChanged(auth, async (user) => {
 // then initializes the map and weather pipeline in sequence, reporting progress via AppLoader.
 document.addEventListener('DOMContentLoaded', async () => {
     syncThemeToggle();
-    if (typeof updateBellColor === 'function') updateBellColor();
     AppLoader.completeStep('CORE');
 
     const themeToggle = document.querySelector('.theme-switch input[type="checkbox"]') || document.getElementById('theme-switch-input');
@@ -587,7 +584,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             localStorage.setItem('theme', activeTheme);
             await saveThemeToFirebase(activeTheme);
-            if (typeof updateBellColor === 'function') updateBellColor();
         });
     }
 
@@ -634,7 +630,31 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!auth.currentUser) login();
     });
 
-    if (typeof setupNavigation === 'function') setupNavigation();
+    const todayBtn = document.getElementById('nav-today');
+    const tomorrowBtn = document.getElementById('nav-tomorrow');
+    const nextDaysBtn = document.getElementById('nav-next-days');
+
+    const boundFetchHourlyData = () => fetchHourlyData(LAT, LON);
+    const boundConvertTemp = (temp) => convertTemp(temp, currentUnit);
+
+    todayBtn?.addEventListener('click', async () => {
+        currentView = 'today';
+        setActiveNavTab(todayBtn);
+        await renderHourlyView(false, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+    });
+
+    tomorrowBtn?.addEventListener('click', async () => {
+        currentView = 'tomorrow';
+        setActiveNavTab(tomorrowBtn);
+        await renderHourlyView(true, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+    });
+
+    nextDaysBtn?.addEventListener('click', async () => {
+        currentView = 'next 7 days';
+        setActiveNavTab(nextDaysBtn);
+        await initWeather();
+    });
+
     AppLoader.completeStep('UI');
 
     try {
@@ -1071,57 +1091,6 @@ async function initWeather() {
     }
 }
 
-
-document.addEventListener('DOMContentLoaded', () => {
-    if (typeof updateBellColor === 'function') updateBellColor();
-
-    const todayBtn = document.getElementById('nav-today');
-    const tomorrowBtn = document.getElementById('nav-tomorrow');
-    const nextDaysBtn = document.getElementById('nav-next-days');
-
-    const boundFetchHourlyData = () => fetchHourlyData(LAT, LON);
-    const boundConvertTemp = (temp) => convertTemp(temp, currentUnit);
-
-    todayBtn?.addEventListener('click', async () => {
-        currentView = 'today';
-        setActiveNavTab(todayBtn);
-        await renderHourlyView(false, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
-    });
-
-    tomorrowBtn?.addEventListener('click', async () => {
-        currentView = 'tomorrow';
-        setActiveNavTab(tomorrowBtn);
-        await renderHourlyView(true, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
-    });
-
-    nextDaysBtn?.addEventListener('click', async () => {
-        currentView = 'next 7 days';
-        setActiveNavTab(nextDaysBtn);
-        await initWeather();
-    });
-
-    searchInput = document.getElementById('city-input');
-    resultsContainer = document.getElementById('search-results');
-
-    if (searchInput) {
-        searchInput.addEventListener('input', handleSearch);
-        searchInput.addEventListener('focus', showInitialResults);
-    }
-
-    const logoutBtn = document.querySelector('aside .ph-sign-out')?.parentElement;
-    if (logoutBtn) {
-        logoutBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            logout();
-        });
-    }
-
-    document.querySelector('.user-icon')?.addEventListener('click', () => {
-        if (!auth.currentUser) login();
-    });
-
-    if (typeof setupNavigation === 'function') setupNavigation();
-});
 
 // Highlights the active Today/Tomorrow/Next-days nav tab and dims the others.
 function setActiveNavTab(activeTarget) {
