@@ -35,6 +35,22 @@ export function initMapAndChartLogic() {
         // Expose the reference globally in case other modules (e.g. search) need it
         window.map = map;
 
+        // Moves the map to the active weather location (called from main.js on every location change).
+        window.moveMapToLocation = function (lat, lon, zoom = 9) {
+            try {
+                map.flyTo([lat, lon], zoom, { duration: 1.2 });
+            } catch (e) {
+                console.warn('[SkyCast Map] Could not move map:', e);
+            }
+        };
+
+        // Apply a location that was requested before the map existed.
+        if (window.__pendingMapLocation) {
+            const p = window.__pendingMapLocation;
+            map.setView([p.lat, p.lon], 9);
+            window.__pendingMapLocation = null;
+        }
+
         // --- GOOGLE MAP TILES API: własna warstwa kafelków z sesją ---
         const GOOGLE_MAPS_TILES_KEY = 'AIzaSyDK1nJW6xssncdrW-B0dvzrqnrGiP2mng8'; // klucz ograniczony wyłącznie do Map Tiles API
 
@@ -75,8 +91,8 @@ export function initMapAndChartLogic() {
             _createSession: async function () {
                 const body = {
                     mapType: this.options.googleMapType || 'roadmap',
-                    language: 'pl-PL',
-                    region: 'PL'
+                    language: 'en-US',
+                    region: 'US'
                 };
                 // "styles" jest akceptowane wyłącznie przy mapType: 'roadmap'
                 if (this.options.styles && body.mapType === 'roadmap') {

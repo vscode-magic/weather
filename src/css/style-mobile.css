@@ -477,7 +477,7 @@ body.modal-open #m-bottom-vignette {
     width: 100%;
     touch-action: pan-y;
     cursor: grab;
-    padding: 0 16px;
+    padding: 0;
     box-sizing: border-box;
 }
 
@@ -634,7 +634,7 @@ body.modal-open #m-bottom-vignette {
     width: 100%;
     touch-action: pan-y;
     cursor: grab;
-    padding: 0 16px;
+    padding: 0;
     box-sizing: border-box;
 }
 
@@ -644,7 +644,6 @@ body.modal-open #m-bottom-vignette {
 
 .m-activity-reel {
     display: flex;
-    gap: 16px;
 }
 
 .m-activity-slide {

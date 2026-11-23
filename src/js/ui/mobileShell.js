@@ -1768,8 +1768,8 @@ export function renderMobileActivityCarousel(slides) {
 
     const reel = document.getElementById('m-activity-reel');
     const slideEls = Array.from(reel.children);
-    const GAP = 16; // odstęp między slajdami (.m-activity-reel { gap })
-    const TRACK_PADDING = 32; // 16px z każdej strony (.m-activity-track), żeby slajd nie wystawał poza wcięcie karty
+    const GAP = 0; // brak odstępu: slajd ma szerokość zwykłego kafelka (krok = szerokość slajdu)
+    const TRACK_PADDING = 0; // track bez paddingu: slajd = pełna szerokość sekcji (jak pozostałe kafelki)
 
     let boxWidth = Math.max((track.clientWidth || 1) - TRACK_PADDING, 0);
     let slideWidth = boxWidth + GAP; // krok przesunięcia karuzeli = szerokość slajdu + odstęp do następnego
@@ -1787,20 +1787,12 @@ export function renderMobileActivityCarousel(slides) {
         const rawIndex = -currentX / slideWidth;
         slideEls.forEach((el, i) => {
             const delta = Math.min(Math.abs(i - rawIndex), 1);
-            const blurPx = 10 + delta * 10;
 
             gsap.set(el, {
                 scale: 1 - delta * 0.06,
                 opacity: 1 - delta * 0.35
             });
 
-            // Zaokrąglenie do 0.5px ogranicza liczbę realnych zmian stylu przy ciągłym drag/animacji.
-            const roundedBlur = Math.round(blurPx * 2) / 2;
-            if (el._skycastBlur !== roundedBlur) {
-                el._skycastBlur = roundedBlur;
-                el.style.backdropFilter = `blur(${roundedBlur}px)`;
-                el.style.webkitBackdropFilter = `blur(${roundedBlur}px)`;
-            }
         });
     };
 
@@ -1817,9 +1809,19 @@ export function renderMobileActivityCarousel(slides) {
         updateSlideVisuals(xForIndex(index));
     };
     const realIndexFromExtended = (extIndex) => ((extIndex - 1) % N + N) % N;
+    // Natychmiastowe przełączenie aktywnej kropki (sama zmiana klasy, bez przebudowy DOM i bez czekania na animację).
+    const syncDots = () => {
+        const dotsContainer = document.getElementById('m-activity-dots');
+        if (!dotsContainer) return;
+        const active = realIndexFromExtended(currentIndex);
+        Array.from(dotsContainer.children).forEach((d, di) => d.classList.toggle('active', di === active));
+    };
 
     const goTo = (extIndex) => {
         currentIndex = extIndex;
+        // Kropki zmieniamy od razu (w momencie decyzji o przejściu), a nie dopiero po
+        // zakończeniu animacji - inaczej reakcja jest opóźniona o cały czas tweena (500 ms).
+        syncDots();
         gsap.to(reel, {
             x: xForIndex(currentIndex),
             duration: 0.5,
@@ -1828,6 +1830,7 @@ export function renderMobileActivityCarousel(slides) {
                 updateSlideVisuals(gsap.getProperty(reel, "x"));
             },
             onComplete: () => {
+                // Tylko "teleport" z klonu na prawdziwy slajd (zapętlenie); kropki są już aktualne.
                 if (currentIndex >= N + 1) {
                     currentIndex = 1;
                     setPositionInstant(currentIndex);
@@ -1835,7 +1838,6 @@ export function renderMobileActivityCarousel(slides) {
                     currentIndex = N;
                     setPositionInstant(currentIndex);
                 }
-                updateActivityDots(N, realIndexFromExtended(currentIndex), (i) => goTo(i + 1));
             }
         });
     };
@@ -2822,8 +2824,8 @@ export function renderMobileAlertCarousel(slides) {
 
     const reel = document.getElementById('m-alert-reel');
     const slideEls = Array.from(reel.children);
-    const GAP = 16; // odstęp między slajdami (.m-alert-reel { gap })
-    const TRACK_PADDING = 0; // 16px z każdej strony (.m-alert-track), żeby slajd nie wystawał poza wcięcie karty
+    const GAP = 0; // brak odstępu: slajd ma szerokość zwykłego kafelka (krok = szerokość slajdu)
+    const TRACK_PADDING = 0; // track bez paddingu: slajd = pełna szerokość sekcji (jak pozostałe kafelki)
 
     let boxWidth = Math.max((track.clientWidth || 1) - TRACK_PADDING, 0);
     let slideWidth = boxWidth + GAP; // krok przesunięcia karuzeli = szerokość slajdu + odstęp do następnego
@@ -2841,20 +2843,11 @@ export function renderMobileAlertCarousel(slides) {
         const rawIndex = -currentX / slideWidth;
         slideEls.forEach((el, i) => {
             const delta = Math.min(Math.abs(i - rawIndex), 1);
-            const blurPx = 10 + delta * 10;
 
             gsap.set(el, {
                 scale: 1 - delta * 0.06,
                 opacity: 1 - delta * 0.35
             });
-
-            // Zaokrąglenie do 0.5px ogranicza liczbę realnych zmian stylu przy ciągłym drag/animacji.
-            const roundedBlur = Math.round(blurPx * 2) / 2;
-            if (el._skycastBlur !== roundedBlur) {
-                el._skycastBlur = roundedBlur;
-                el.style.backdropFilter = `blur(${roundedBlur}px)`;
-                el.style.webkitBackdropFilter = `blur(${roundedBlur}px)`;
-            }
         });
     };
 
@@ -2871,9 +2864,19 @@ export function renderMobileAlertCarousel(slides) {
         updateSlideVisuals(xForIndex(index));
     };
     const realIndexFromExtended = (extIndex) => ((extIndex - 1) % N + N) % N;
+    // Natychmiastowe przełączenie aktywnej kropki (sama zmiana klasy, bez przebudowy DOM i bez czekania na animację).
+    const syncDots = () => {
+        const dotsContainer = document.getElementById('m-alert-dots');
+        if (!dotsContainer) return;
+        const active = realIndexFromExtended(currentIndex);
+        Array.from(dotsContainer.children).forEach((d, di) => d.classList.toggle('active', di === active));
+    };
 
     const goTo = (extIndex) => {
         currentIndex = extIndex;
+        // Kropki zmieniamy od razu (w momencie decyzji o przejściu), a nie dopiero po
+        // zakończeniu animacji - inaczej reakcja jest opóźniona o cały czas tweena (500 ms).
+        syncDots();
         gsap.to(reel, {
             x: xForIndex(currentIndex),
             duration: 0.5,
@@ -2882,6 +2885,7 @@ export function renderMobileAlertCarousel(slides) {
                 updateSlideVisuals(gsap.getProperty(reel, "x"));
             },
             onComplete: () => {
+                // Tylko "teleport" z klonu na prawdziwy slajd (zapętlenie); kropki są już aktualne.
                 if (currentIndex >= N + 1) {
                     currentIndex = 1;
                     setPositionInstant(currentIndex);
@@ -2889,7 +2893,6 @@ export function renderMobileAlertCarousel(slides) {
                     currentIndex = N;
                     setPositionInstant(currentIndex);
                 }
-                updateAlertDots(N, realIndexFromExtended(currentIndex), (i) => goTo(i + 1));
             }
         });
     };

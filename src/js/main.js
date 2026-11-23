@@ -276,6 +276,7 @@ let savedLocations = JSON.parse(localStorage.getItem('savedLocations')) || [];
 
 // Remembers the currently active location in localStorage so it can be restored on reload.
 function saveActiveLocation(lat, lon, name) {
+    syncMapToLocation(lat, lon);
     try {
         localStorage.setItem('skycast_active_location', JSON.stringify({ lat, lon, name, ts: Date.now() }));
     } catch (e) { }
@@ -468,6 +469,34 @@ function tryInitializeOneTap() {
     }
 }
 
+// Renders the header avatar; falls back to a user icon when there is no photo or it fails to load.
+function renderUserAvatar(user) {
+    const userIconDiv = document.querySelector('.user-icon');
+    if (!userIconDiv) return;
+
+    const photoURL = user?.photoURL || user?.providerData?.find(p => p?.photoURL)?.photoURL;
+    if (!photoURL) {
+        userIconDiv.innerHTML = '<i class="ph ph-user"></i>';
+        return;
+    }
+
+    const img = new Image();
+    img.className = 'w-full h-full rounded-full object-cover';
+    img.alt = 'Profile photo';
+    img.referrerPolicy = 'no-referrer';
+    let retried = false;
+    userIconDiv.innerHTML = '<i class="ph ph-user"></i>';
+    img.onload = () => userIconDiv.replaceChildren(img);
+    img.onerror = () => {
+        userIconDiv.innerHTML = '<i class="ph ph-user"></i>';
+        if (!retried) {
+            retried = true;
+            setTimeout(() => { img.src = photoURL; }, 3000);
+        }
+    };
+    img.src = photoURL;
+}
+
 // Reacts to Firebase auth state changes: updates the header/UI for signed-in vs guest,
 // pulls the user's saved profile data, and kicks off the initial weather load either way.
 onAuthStateChanged(auth, async (user) => {
@@ -491,14 +520,14 @@ onAuthStateChanged(auth, async (user) => {
         }
 
         if (loginModal) loginModal.style.display = 'none';
-        if (userIconDiv) userIconDiv.innerHTML = `<img src="${user.photoURL}" class="w-full h-full rounded-full object-cover">`;
+        renderUserAvatar(user);
         if (rightSection) rightSection.style.display = 'flex';
         if (mapElement) mapElement.style.pointerEvents = 'auto';
 
         const mobileTopLeftBtn = document.getElementById('m-top-left-icon');
         if (mobileTopLeftBtn) {
             mobileTopLeftBtn.innerHTML = user.photoURL
-                ? `<img src="${user.photoURL}" class="m-top-left-avatar" alt="Zdjęcie profilowe">`
+                ? `<img src="${user.photoURL}" class="m-top-left-avatar" alt="Profile photo" referrerpolicy="no-referrer">`
                 : '<i class="ph ph-user"></i>';
         }
 
@@ -1007,14 +1036,14 @@ async function initWeather() {
                     </div>
                     <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] leading-tight pb-2">
                         <div class="space-y-0.5">
-                            <p><span class="opacity-60">Odczuwalna:</span> <b>${convertTemp(appMax, unit)}°</b></p>
-                            <p><span class="opacity-60">Wiatr:</span> <b>${wind} km/h</b></p>
-                            <p><span class="opacity-60">Ciśnienie:</span> <b>${pressure} hPa</b></p>
+                            <p><span class="opacity-60">Feels like:</span> <b>${convertTemp(appMax, unit)}°</b></p>
+                            <p><span class="opacity-60">Wind:</span> <b>${wind} km/h</b></p>
+                            <p><span class="opacity-60">Pressure:</span> <b>${pressure} hPa</b></p>
                         </div>
                         <div class="space-y-0.5 text-right">
-                            <p><span class="opacity-60">Wilgotność:</span> <b>${humidity}%</b></p>
-                            <p><span class="opacity-60">Wschód:</span> <b>${data.sunrise}</b></p>
-                            <p><span class="opacity-60">Zachód:</span> <b>${data.sunset}</b></p>
+                            <p><span class="opacity-60">Humidity:</span> <b>${humidity}%</b></p>
+                            <p><span class="opacity-60">Sunrise:</span> <b>${data.sunrise}</b></p>
+                            <p><span class="opacity-60">Sunset:</span> <b>${data.sunset}</b></p>
                         </div>
                     </div>
                 </div>
@@ -1317,7 +1346,7 @@ async function renderAirQuality() {
             const level = getAqiLevel(aqi);
             const comps = day.components;
             const dayName = date.toLocaleDateString('en-US', { weekday: 'long' });
-            const dateStr = index === 0 ? 'Dzisiaj' : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+            const dateStr = index === 0 ? 'Today' : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
             const block = document.createElement('div');
             block.className = `day-weather seven-days-block ${index === 0 ? 'active-block' : 'flex items-center flex-col justify-around'}`;
@@ -1815,7 +1844,7 @@ async function selectCity(lat, lng, name, id) {
 // Adds or removes a city from the signed-in user's saved locations list.
 async function toggleSaveCity(city) {
     if (!auth.currentUser) {
-        alert("Zaloguj się, aby dodać miasto do ulubionych!");
+        alert("Sign in to add a city to your favorites!");
         return;
     }
 
@@ -1878,6 +1907,53 @@ function showInitialResults(e) {
     }
 }
 
+// Common country abbreviations used to keep the header location label short.
+const COUNTRY_ABBREVIATIONS = {
+    'united states of america': 'USA',
+    'united states': 'USA',
+    'united kingdom': 'UK',
+    'united arab emirates': 'UAE',
+    'russian federation': 'Russia',
+    'czech republic': 'Czechia',
+    'south korea': 'S. Korea',
+    'north korea': 'N. Korea',
+    'democratic republic of the congo': 'DR Congo',
+    'bosnia and herzegovina': 'Bosnia & Herz.',
+    'saudi arabia': 'Saudi Arabia'
+};
+
+// Returns a short form of a country name (known abbreviation, otherwise initials for long multi-word names).
+function shortenCountry(country) {
+    if (!country) return '';
+    const clean = String(country).replace(/\s*\(.*?\)\s*/g, ' ').trim();
+    const known = COUNTRY_ABBREVIATIONS[clean.toLowerCase()];
+    if (known) return known;
+    if (clean.length > 16 && clean.includes(' ')) {
+        return clean.split(/\s+/)
+            .filter(w => !['of', 'the', 'and'].includes(w.toLowerCase()))
+            .map(w => w[0].toUpperCase())
+            .join('');
+    }
+    return clean;
+}
+
+// Pans the map to the active location; queues the request if the map is not ready yet.
+function syncMapToLocation(lat, lon) {
+    lat = Number(lat);
+    lon = Number(lon);
+    if (isNaN(lat) || isNaN(lon)) return;
+
+    const last = window.__lastMapTarget;
+    if (last && Math.abs(last.lat - lat) < 0.001 && Math.abs(last.lon - lon) < 0.001) return;
+    window.__lastMapTarget = { lat, lon };
+
+    if (typeof window.moveMapToLocation === 'function') {
+        window.moveMapToLocation(lat, lon);
+    } else {
+        window.__pendingMapLocation = { lat, lon };
+    }
+}
+
 // Reverse-geocodes coordinates to a city/country name, trying BigDataCloud then Nominatim as fallback.
 async function updateLocationName(lat, lon) {
     const citySpan = document.getElementById('city-name');
@@ -1890,12 +1966,13 @@ async function updateLocationName(lat, lon) {
     }
 
     console.log(`🔍 [Geo Engine] Rozpoczynam dekodowanie punktu: [${lat}, ${lon}]`);
+    syncMapToLocation(lat, lon);
 
     const applyLocationUI = (city, country) => {
         window.currentLocationName = city;
 
         citySpan.innerText = city + ", ";
-        countrySpan.innerText = country;
+        countrySpan.innerText = shortenCountry(country);
 
         if (mobileCitySpan) {
             mobileCitySpan.innerText = city;
@@ -1903,7 +1980,7 @@ async function updateLocationName(lat, lon) {
     };
 
     try {
-        const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=pl`;
+        const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`;
         const response = await fetch(bdcUrl);
 
         if (response.ok) {
@@ -1913,12 +1990,12 @@ async function updateLocationName(lat, lon) {
 
             if ((!city || city.toLowerCase() === 'polska' || city.toLowerCase() === 'poland') && data.localityInfo && data.localityInfo.informative) {
                 const subLocality = data.localityInfo.informative.find(item =>
-                    item.order <= 4 && item.name && !item.name.toLowerCase().includes('województwo')
+                    item.order <= 4 && item.name && !/województwo|voivodeship/i.test(item.name)
                 );
                 if (subLocality) city = subLocality.name;
             }
 
-            const country = data.countryName || "Polska";
+            const country = data.countryName || "Poland";
 
             if (city && city.toLowerCase() !== 'polska' && city.toLowerCase() !== 'poland') {
                 applyLocationUI(city, country);
@@ -1931,7 +2008,7 @@ async function updateLocationName(lat, lon) {
     }
 
     try {
-        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1`);
+        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1&accept-language=en`);
         const data = await response.json();
 
         if (data && data.address) {
@@ -2122,7 +2199,7 @@ window.handleGlobalCityClick = async function (lat, lon, cityName, countryName) 
     const citySpan = document.getElementById('city-name');
     const countrySpan = document.getElementById('country-name');
     if (citySpan) citySpan.innerHTML = `${cityName},&ensp;`;
-    if (countrySpan) countrySpan.textContent = countryName;
+    if (countrySpan) countrySpan.textContent = shortenCountry(countryName);
 
     if (typeof updateActiveView === 'function') {
         await updateActiveView();
@@ -3052,7 +3129,7 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
             lat = presetLat;
             lon = presetLon;
         } else {
-            const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(city)}&limit=1`);
+            const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(city)}&limit=1&accept-language=en`);
             const data = await response.json();
 
             if (requestToken !== mobileCityRequestToken) {
@@ -3119,7 +3196,7 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
 
             const description = typeof getWeatherDescription === 'function'
                 ? getWeatherDescription(weatherCode)
-                : (today.description ?? "Brak danych");
+                : (today.description ?? "No data");
 
             console.log("📤 [Bridge Debug] Przekazywanie do UI:", {
                 city, currentTemp, description, maxC, minC, feelsLikeC
@@ -3320,7 +3397,7 @@ async function refreshMobileWeatherUI() {
         const isDay = today.isDay ?? 1;
         const description = typeof getWeatherDescription === 'function'
             ? getWeatherDescription(weatherCode)
-            : (today.description ?? "Brak danych");
+            : (today.description ?? "No data");
 
         const activeDeviceMode = typeof deviceMode !== 'undefined' ? deviceMode : window.deviceMode;
         if (activeDeviceMode && typeof activeDeviceMode.updateMobileWeatherHero === 'function') {
@@ -3403,7 +3480,7 @@ function buildMobileAlertSlides(days) {
         const descTomorrow = typeof getWeatherDescription === 'function' ? getWeatherDescription(tomorrow.weatherCode) : '';
         slides.push({
             icon: 'ph-calendar',
-            label: 'Jutro',
+            label: 'Tomorrow'   ,
             text: descTomorrow,
             value: `${Math.round(tomorrow.maxC)}°C`,
             caption: `Min ${Math.round(tomorrow.minC)}°C`
@@ -3436,7 +3513,7 @@ function buildMobileAlertSlides(days) {
             label: 'Zmiana',
             text: trendText,
             value: `${diff > 0 ? '+' : ''}${diff}°C`,
-            caption: 'Dziś → Jutro'
+            caption: 'Today → Tomorrow'
         });
     }
 
@@ -3550,7 +3627,7 @@ onAuthStateChanged(auth, (user) => {
             mobileContainer.innerHTML = '';
 
             if (cities.length === 0) {
-                mobileContainer.innerHTML = `<p class="text-sm text-white/30 text-center py-6">Brak zapisanych miast</p>`;
+                mobileContainer.innerHTML = `<p class="text-sm text-white/30 text-center py-6">No saved cities</p>`;
                 return;
             }
 
