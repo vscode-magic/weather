@@ -1,0 +1,55 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Pola, które klient (przeglądarka) może zapisywać w users/{uid}.
+    function allowedKeys() {
+      return [
+        'savedLocations', 'lastSearches', 'theme', 'mobileLayout',
+        'subscribedServices', 'preferredUnit', 'notifications',
+        'lastUpdated', 'updatedAt'
+      ];
+    }
+
+    // Typy i limity rozmiaru (ochrona przed zapchaniem dokumentu śmieciami).
+    function validFields() {
+      let d = request.resource.data;
+      return (!('savedLocations' in d)      || (d.savedLocations is list      && d.savedLocations.size() <= 200))
+          && (!('lastSearches' in d)        || (d.lastSearches is list        && d.lastSearches.size() <= 20))
+          && (!('mobileLayout' in d)        || (d.mobileLayout is list        && d.mobileLayout.size() <= 50))
+          && (!('subscribedServices' in d)  || (d.subscribedServices is list  && d.subscribedServices.size() <= 50))
+          && (!('notifications' in d)       || (d.notifications is list       && d.notifications.size() <= 500))
+          && (!('theme' in d)               || (d.theme is string             && d.theme.size() <= 20))
+          && (!('preferredUnit' in d)       || (d.preferredUnit is string     && d.preferredUnit.size() <= 10))
+          && (!('lastUpdated' in d)         || d.lastUpdated is timestamp)
+          && (!('updatedAt' in d)           || d.updatedAt is timestamp);
+    }
+
+    // Każdy użytkownik widzi i zmienia wyłącznie własny dokument.
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+
+      allow create: if isOwner(uid)
+                    && request.resource.data.keys().hasOnly(allowedKeys())
+                    && validFields();
+
+      // Sprawdzamy tylko pola, które faktycznie się zmieniają, żeby nie zablokować
+      // zapisów na dokumentach ze starszymi polami.
+      allow update: if isOwner(uid)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowedKeys())
+                    && validFields();
+
+      allow delete: if isOwner(uid);
+    }
+
+    // emailOtps i wszystko inne: tylko backend (Admin SDK omija reguły).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

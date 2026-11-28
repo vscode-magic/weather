@@ -1,0 +1,13 @@
+{
+  "name": "skycast",
+  "version": "2.0.0",
+  "private": true,
+  "description": "SkyCast - weather and space data aggregator",
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i src/css/tailwindInput.css -o src/css/tailwind.css --minify",
+    "watch:css": "tailwindcss -c tailwind.config.js -i src/css/tailwindInput.css -o src/css/tailwind.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}

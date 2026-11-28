@@ -4,4 +4,5 @@
 firebase-debug.log
 .runtimeconfig.json
 node_modules/
-service-account.json
+service-account*.json
+*-firebase-adminsdk-*.json

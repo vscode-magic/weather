@@ -20,6 +20,7 @@ import {
     onMobileLayoutSave,
 } from "./ui/mobileShell.js";
 import { renderHourlyView } from "./ui/hourlyForecast.js";
+import { escapeHtml, jsStringForAttr } from "./utils/escapeHtml.js";
 import { fetchHybridWeatherData, fetchHourlyData, fetchDailySummary, normalizeHybridData } from "./api/openMeteo.js";
 import { skycastScheduler } from "./api/weatherScheduler.js";
 import { convertTemp, mapWMOToIcon, getWeatherDescription } from "./utils/weatherUtils.js";
@@ -527,7 +528,7 @@ onAuthStateChanged(auth, async (user) => {
         const mobileTopLeftBtn = document.getElementById('m-top-left-icon');
         if (mobileTopLeftBtn) {
             mobileTopLeftBtn.innerHTML = user.photoURL
-                ? `<img src="${user.photoURL}" class="m-top-left-avatar" alt="Profile photo" referrerpolicy="no-referrer">`
+                ? `<img src="${escapeHtml(user.photoURL)}" class="m-top-left-avatar" alt="Profile photo" referrerpolicy="no-referrer">`
                 : '<i class="ph ph-user"></i>';
         }
 
@@ -1485,7 +1486,7 @@ function renderSidebarFromCache() {
         const lon = data.coord.lon;
         htmlContent += `
             <div class="js-scroll-list-item-v2 city-card-compact flex items-center justify-between text-[var(--text-primary)] transition-all duration-500 ease-out group cursor-pointer hover:bg-white/5 dark:hover:bg-white/5 light:hover:bg-black/5 p-2 rounded-xl opacity-100 scale-100"
-                onclick="selectCity(${lat}, ${lon}, '${cityName.replace(/'/g, "\\'")}', '${cityId}')">
+                onclick="selectCity(${Number(lat)}, ${Number(lon)}, ${jsStringForAttr(cityName)}, ${jsStringForAttr(cityId)})">
                 
                 <div class="flex items-center gap-4">
                     <div class="w-10 h-10 rounded-full bg-[var(--toggle-bg)] flex items-center justify-center shadow-inner">
@@ -1493,8 +1494,8 @@ function renderSidebarFromCache() {
                     </div>
                     
                     <div class="flex flex-col">
-                        <span class="text-[17px] font-bold tracking-tight leading-tight">${cityName}</span>
-                        <span class="text-[var(--text-light)] opacity-70 text-[10px] font-black uppercase tracking-[0.1em] mt-0.5">${description}</span>
+                        <span class="text-[17px] font-bold tracking-tight leading-tight">${escapeHtml(cityName)}</span>
+                        <span class="text-[var(--text-light)] opacity-70 text-[10px] font-black uppercase tracking-[0.1em] mt-0.5">${escapeHtml(description)}</span>
                     </div>
                 </div>
 
@@ -1752,8 +1753,8 @@ function renderGoogleResults(predictions, isHistory = false) {
 
         div.innerHTML = `
             <div class="flex flex-col select-none flex-grow js-clickable-area">
-                <span class="font-medium text-[var(--text-primary)]">${cityName}</span>
-                <span class="text-[var(--text-light)] opacity-80 text-xs">${description}</span>
+                <span class="font-medium text-[var(--text-primary)]">${escapeHtml(cityName)}</span>
+                <span class="text-[var(--text-light)] opacity-80 text-xs">${escapeHtml(description)}</span>
             </div>
             <button class="star-btn p-2">
                 <svg class="w-5 h-5 ${isSaved ? 'fill-yellow-400 text-yellow-400' : 'text-[var(--text-light)] hover:text-[var(--text-primary)]'} transition-colors" viewBox="0 0 24 24">
@@ -2198,7 +2199,7 @@ window.handleGlobalCityClick = async function (lat, lon, cityName, countryName) 
 
     const citySpan = document.getElementById('city-name');
     const countrySpan = document.getElementById('country-name');
-    if (citySpan) citySpan.innerHTML = `${cityName},&ensp;`;
+    if (citySpan) citySpan.innerHTML = `${escapeHtml(cityName)},&ensp;`;
     if (countrySpan) countrySpan.textContent = shortenCountry(countryName);
 
     if (typeof updateActiveView === 'function') {
@@ -2449,7 +2450,8 @@ async function fetchServiceNotification(serviceId) {
         console.log(`Base URL handshake check dla: ${serviceId}...`);
 
         const isLocalhost = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
-        const baseUrl = isLocalhost
+        const useEmulator = isLocalhost && new URLSearchParams(window.location.search).has('emulator');
+        const baseUrl = useEmulator
             ? "http://127.0.0.1:5002/weather-app-6874d/us-central1/fetchExternalService"
             : NOTIFICATION_FUNCTION_URL;
 
@@ -3636,7 +3638,7 @@ onAuthStateChanged(auth, (user) => {
                 card.className = "frosted-glass-card p-4 mb-3 flex items-center justify-between cursor-pointer transition-all active:scale-95";
                 card.innerHTML = `
                     <div class="flex flex-col">
-                        <span class="text-white text-base font-medium tracking-wide">${cityObj.name}</span>
+                        <span class="text-white text-base font-medium tracking-wide">${escapeHtml(cityObj.name)}</span>
                         <span class="text-white/40 text-xs mt-0.5">Zapisana lokalizacja</span>
                     </div>
                     <div class="flex items-center gap-2">

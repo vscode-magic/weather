@@ -1,9 +1,62 @@
 const { onRequest } = require("firebase-functions/v2/https");
+const { setGlobalOptions } = require("firebase-functions/v2");
 const https = require("https");
 const admin = require("firebase-admin");
+const crypto = require("crypto");
 
 if (admin.apps.length === 0) {
     admin.initializeApp();
+}
+
+// Limit równoległych instancji = bezpiecznik kosztów (nie zmienia adresów URL funkcji)
+setGlobalOptions({ maxInstances: 10 });
+
+// Zwraca { lat, lon } jako liczby albo null, gdy brak współrzędnych / są nieprawidłowe.
+// Dzięki temu do adresów URL zewnętrznych API trafiają wyłącznie liczby.
+function parseCoords(latRaw, lonRaw) {
+    const isNumeric = (v) => typeof v === "string" && /^-?\d{1,3}(\.\d+)?$/.test(v.trim());
+    if (!isNumeric(latRaw) || !isNumeric(lonRaw)) return null;
+    const lat = Number(latRaw);
+    const lon = Number(lonRaw);
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+    return { lat, lon };
+}
+
+// Adres IP klienta. Bierzemy OSTATNI wpis X-Forwarded-For (dopisuje go infrastruktura Google),
+// bo pierwszy może zostać podstawiony przez klienta.
+function getClientIp(req) {
+    const parts = String(req.headers["x-forwarded-for"] || "").split(",").map((s) => s.trim()).filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : (req.ip || "unknown");
+}
+
+// Prosty limiter w Firestore: max `limit` wywołań na `windowMs` dla danego IP i koszyka (bucket).
+// IP jest zapisywane wyłącznie jako hash. Przy błędzie Firestore NIE blokujemy użytkownika.
+async function consumeRateLimit(req, bucket, limit, windowMs) {
+    try {
+        const key = crypto.createHash("sha256").update(`${bucket}:${getClientIp(req)}`).digest("hex");
+        const ref = admin.firestore().collection("rateLimits").doc(key);
+        const now = Date.now();
+        return await admin.firestore().runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            const data = snap.exists ? snap.data() : null;
+            if (!data || now - data.windowStart >= windowMs) {
+                tx.set(ref, {
+                    windowStart: now,
+                    count: 1,
+                    expireAt: admin.firestore.Timestamp.fromMillis(now + windowMs * 2),
+                });
+                return { allowed: true };
+            }
+            if (data.count >= limit) {
+                return { allowed: false, retryAfterSec: Math.ceil((data.windowStart + windowMs - now) / 1000) };
+            }
+            tx.update(ref, { count: data.count + 1 });
+            return { allowed: true };
+        });
+    } catch (err) {
+        console.error("[RateLimit] Błąd limitera, przepuszczam żądanie:", err.message);
+        return { allowed: true };
+    }
 }
 
 // ============================================================================
@@ -21,7 +74,12 @@ exports.getGoogleWeather = onRequest({ cors: true, invoker: "public", secrets: [
         }
     }
 
-    const { lat, lon, type } = req.query;
+    const coords = parseCoords(req.query.lat, req.query.lon);
+    if (!coords) {
+        return res.status(400).json({ error: "Invalid coordinates." });
+    }
+    const { lat, lon } = coords;
+    const { type } = req.query;
     const apiKey = process.env.OWM_API_KEY;
 
     if (!apiKey) {
@@ -204,7 +262,10 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
     res.set('Access-Control-Allow-Origin', '*');
     if (req.method === 'OPTIONS') return res.status(204).send('');
 
-    const { serviceId, lat, lon } = req.query;
+    const { serviceId } = req.query;
+    const coords = parseCoords(req.query.lat, req.query.lon); // null, jeśli brak lub nieprawidłowe
+    const lat = coords ? coords.lat : undefined;
+    const lon = coords ? coords.lon : undefined;
 
     if (!serviceId) {
         return res.status(400).json({ success: false, error: "Missing serviceId parameter" });
@@ -700,12 +761,24 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
 const nodemailer = require("nodemailer");
 
 const OTP_COLLECTION = "emailOtps";
+const otpCollection = admin.firestore().collection(OTP_COLLECTION);
 const OTP_CODE_TTL_MS = 10 * 60 * 1000;      // kod ważny 10 minut
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;    // min. 60s między wysyłkami
 const OTP_MAX_ATTEMPTS = 5;                  // maks. 5 błędnych prób na kod
+const OTP_VERIFIED_TTL_MS = 30 * 60 * 1000;  // po potwierdzeniu kodu klient ma 30 min na założenie konta
 
 function generateOtpCode() {
-    return String(Math.floor(100000 + Math.random() * 900000)); // zawsze dokładnie 6 cyfr
+    return String(crypto.randomInt(100000, 1000000)); // zawsze dokładnie 6 cyfr, kryptograficznie bezpieczny
+}
+
+function hashOtpCode(email, code, salt) {
+    return crypto.createHash("sha256").update(`${email}:${code}:${salt}`).digest("hex");
+}
+
+function safeEqualHex(a, b) {
+    const bufA = Buffer.from(String(a || ""), "hex");
+    const bufB = Buffer.from(String(b || ""), "hex");
+    return bufA.length > 0 && bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
 }
 
 function isValidEmailAddress(email) {
@@ -735,7 +808,16 @@ exports.manageEmailVerification = onRequest(
             return res.status(400).json({ success: false, error: "Missing action parameter" });
         }
 
-        const otpCollection = admin.firestore().collection(OTP_COLLECTION);
+
+        // Limit na adres IP (hash w Firestore): chroni SMTP przed spamem i kody przed zgadywaniem
+        if (action === "send-code" || action === "verify-code") {
+            const maxPerHour = action === "send-code" ? 10 : 60;
+            const rate = await consumeRateLimit(req, action, maxPerHour, 60 * 60 * 1000);
+            if (!rate.allowed) {
+                res.set("Retry-After", String(rate.retryAfterSec));
+                return res.status(429).json({ success: false, error: "rate-limited", message: "Zbyt wiele prób z tego adresu. Spróbuj ponownie później." });
+            }
+        }
 
         // ------------------------------------------------------------------
         // action=send-code
@@ -767,8 +849,10 @@ exports.manageEmailVerification = onRequest(
                 }
 
                 const code = generateOtpCode();
+                const salt = crypto.randomBytes(16).toString("hex");
                 await docRef.set({
-                    code,
+                    codeHash: hashOtpCode(email, code, salt),
+                    salt,
                     expiresAt: Date.now() + OTP_CODE_TTL_MS,
                     lastSentAt: Date.now(),
                     attempts: 0,
@@ -816,6 +900,10 @@ exports.manageEmailVerification = onRequest(
 
                 const data = snap.data();
 
+                if (data.verified) {
+                    return res.status(400).json({ success: false, error: "already-verified", message: "Ten kod został już potwierdzony. Wyślij nowy." });
+                }
+
                 if (Date.now() > data.expiresAt) {
                     await docRef.delete();
                     return res.status(400).json({ success: false, error: "code-expired", message: "Kod wygasł. Wyślij nowy." });
@@ -826,14 +914,16 @@ exports.manageEmailVerification = onRequest(
                     return res.status(429).json({ success: false, error: "too-many-attempts", message: "Zbyt wiele błędnych prób. Wyślij nowy kod." });
                 }
 
-                if (data.code !== code) {
+                if (!safeEqualHex(hashOtpCode(email, code, data.salt), data.codeHash)) {
                     await docRef.update({ attempts: admin.firestore.FieldValue.increment(1) });
                     const remaining = OTP_MAX_ATTEMPTS - (data.attempts + 1);
                     return res.status(400).json({ success: false, error: "wrong-code", message: `Nieprawidłowy kod. Pozostało prób: ${remaining}.` });
                 }
 
-                // Kod poprawny - usuwamy go (jednorazowego użytku) i potwierdzamy sukces
-                await docRef.delete();
+                await docRef.set({
+                    verified: true,
+                    verifiedAt: Date.now(),
+                });
                 console.log(`✅ [EmailOTP] Kod potwierdzony dla ${email}`);
                 return res.status(200).json({ success: true, verified: true });
             } catch (e) {
@@ -847,12 +937,34 @@ exports.manageEmailVerification = onRequest(
         // ------------------------------------------------------------------
         if (action === "mark-verified") {
             try {
-                const uid = String(req.body?.uid || "").trim();
-                if (!uid) {
-                    return res.status(400).json({ success: false, error: "invalid-input", message: "Brak identyfikatora użytkownika." });
+                const authHeader = String(req.headers.authorization || "");
+                const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+                if (!idToken) {
+                    return res.status(401).json({ success: false, error: "unauthenticated", message: "Brak tokenu uwierzytelniającego." });
                 }
 
-                await admin.auth().updateUser(uid, { emailVerified: true });
+                let decoded;
+                try {
+                    decoded = await admin.auth().verifyIdToken(idToken);
+                } catch (err) {
+                    return res.status(401).json({ success: false, error: "invalid-token", message: "Nieprawidłowy token." });
+                }
+
+                const email = String(decoded.email || "").trim().toLowerCase();
+                if (!email) {
+                    return res.status(400).json({ success: false, error: "invalid-input", message: "Konto nie ma adresu email." });
+                }
+
+                // Weryfikacja jest możliwa tylko, jeśli ten adres wcześniej przeszedł potwierdzenie kodem
+                const docRef = otpCollection.doc(email);
+                const snap = await docRef.get();
+                const data = snap.exists ? snap.data() : null;
+                if (!data || data.verified !== true || Date.now() - data.verifiedAt > OTP_VERIFIED_TTL_MS) {
+                    return res.status(403).json({ success: false, error: "not-verified", message: "Ten adres email nie został potwierdzony kodem." });
+                }
+
+                await admin.auth().updateUser(decoded.uid, { emailVerified: true });
+                await docRef.delete();
                 return res.status(200).json({ success: true });
             } catch (e) {
                 console.error("❌ [EmailOTP] Błąd mark-verified:", e.message);

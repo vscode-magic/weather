@@ -3,6 +3,37 @@
 
 import { auth, db } from "../config/firebase.js";
 import { doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
+
+const NOTIF_META_STYLE = "color: var(--notif-text-secondary); font-weight: 600;";
+
+function sanitizeNotificationHtml(html) {
+    const tpl = document.createElement("template"); // zawartość <template> jest nieaktywna: skrypty i obrazki się nie uruchamiają
+    tpl.innerHTML = String(html ?? "");
+
+    const walk = (node) => {
+        Array.from(node.childNodes).forEach((child) => {
+            if (child.nodeType === Node.TEXT_NODE) return;
+            if (child.nodeType !== Node.ELEMENT_NODE) { child.remove(); return; }
+
+            if (child.tagName === "BR") {
+                Array.from(child.attributes).forEach((a) => child.removeAttribute(a.name));
+                return;
+            }
+            if (child.tagName === "SPAN") {
+                const style = child.getAttribute("style");
+                Array.from(child.attributes).forEach((a) => child.removeAttribute(a.name));
+                if (style === NOTIF_META_STYLE) child.setAttribute("style", style);
+                walk(child);
+                return;
+            }
+            child.replaceWith(document.createTextNode(child.textContent));
+        });
+    };
+
+    walk(tpl.content);
+    return tpl.innerHTML;
+}
 
 // --- GLOBAL LOCK TO PREVENT DOUBLE LOGGING ---
 if (window.skycastLogRendered === undefined) {
@@ -49,7 +80,7 @@ export const SkyCastDatabase = {
             width: "420px",
             background: "var(--toast-bg, rgba(26, 26, 30, 0.4))",
             backdropFilter: "blur(40px) saturate(210%)",
-            webkitBackdropFilter: "blur(40px) saturate(210%)",
+            webkitBackdropFilter: "blur(50px) saturate(220%)",
             border: "1px solid var(--toast-border, rgba(255, 255, 255, 0.08))",
             borderRadius: "24px",
             padding: "16px 20px",
@@ -261,23 +292,6 @@ export const SkyCastDatabase = {
                 }
             }
         } catch (e) { console.error("News Portal error:", e); }
-
-        // --- REAL REQUEST TO THE SPACEX DATA API (v4) ---
-        try {
-            const spacexResponse = await fetch('https://api.spacexdata.com/v4/launches/next');
-            if (spacexResponse.ok) {
-                const launchData = await spacexResponse.json();
-                if (launchData && typeof skycast !== 'undefined' && skycast.notifyFromService) {
-                    skycast.notifyFromService("spacex_launch", {
-                        id: launchData.id,
-                        name: launchData.name,
-                        flight_number: launchData.flight_number,
-                        date_utc: launchData.date_utc, // Uses the fixed date from the SpaceX API payload
-                        details: launchData.details
-                    });
-                }
-            }
-        } catch (e) { console.error("SpaceX API error:", e); }
     },
 };
 
@@ -877,10 +891,10 @@ export const EventDispatcher = {
         textWrapper.style.cssText = "flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;";
         textWrapper.innerHTML = `
         <div style="display: flex; align-items: baseline; justify-content: space-between;">
-            <h4 class="apple-title" style="color: var(--notif-text-primary); font-size: 14px; font-weight: 600; margin: 0; letter-spacing: -0.2px;">${activeItem.title}</h4>
-            <span style="font-size: 11px; color: var(--notif-text-secondary); font-weight: 400; margin-left: 8px; flex-shrink: 0; letter-spacing: -0.1px;">${activeItem.tag}</span>
+            <h4 class="apple-title" style="color: var(--notif-text-primary); font-size: 14px; font-weight: 600; margin: 0; letter-spacing: -0.2px;">${escapeHtml(activeItem.title)}</h4>
+            <span style="font-size: 11px; color: var(--notif-text-secondary); font-weight: 400; margin-left: 8px; flex-shrink: 0; letter-spacing: -0.1px;">${escapeHtml(activeItem.tag)}</span>
         </div>
-        <p class="apple-desc" style="color: var(--notif-text-secondary); font-size: 13px; font-weight: 400; line-height: 1.4; margin: 2px 0 0 0; word-wrap: break-word; white-space: normal; letter-spacing: -0.1px;">${activeItem.desc}</p>
+        <p class="apple-desc" style="color: var(--notif-text-secondary); font-size: 13px; font-weight: 400; line-height: 1.4; margin: 2px 0 0 0; word-wrap: break-word; white-space: normal; letter-spacing: -0.1px;">${sanitizeNotificationHtml(activeItem.desc)}</p>
     `;
 
         toast.appendChild(iconBox);
@@ -953,14 +967,14 @@ export const EventDispatcher = {
                 </div>
                 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center;">
                     <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 6px;">
-                        <h5 class="notif-title-text" style="color: var(--notif-text-primary); font-size: 13.5px; font-weight: 500; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.1px; min-width: 0;">${item.title}</h5>
+                        <h5 class="notif-title-text" style="color: var(--notif-text-primary); font-size: 13.5px; font-weight: 500; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.1px; min-width: 0;">${escapeHtml(item.title)}</h5>
                         <span style="color: var(--notif-text-secondary); font-size: 11px; font-weight: 400; flex-shrink: 0; margin-left: 6px;">${displayTime}</span>
                     </div>
-                    <p class="notif-desc-text" style="color: var(--notif-text-secondary); font-size: 12px; margin: 2px 0 0 0; line-height: 1.4; letter-spacing: -0.1px;">${item.desc}</p>
+                    <p class="notif-desc-text" style="color: var(--notif-text-secondary); font-size: 12px; margin: 2px 0 0 0; line-height: 1.4; letter-spacing: -0.1px;">${sanitizeNotificationHtml(item.desc)}</p>
                 </div>
                 <div class="notif-action-slot">
                     ${unreadDotHtml}
-                    <button class="dismiss-single-btn text-neutral-400 hover:text-[#ff453a] dark:hover:text-white bg-transparent border-none cursor-pointer p-1" data-id="${item.id}" style="font-size: 16px;">
+                    <button class="dismiss-single-btn text-neutral-400 hover:text-[#ff453a] dark:hover:text-white bg-transparent border-none cursor-pointer p-1" data-id="${escapeHtml(item.id)}" style="font-size: 16px;">
                         <i class="ph ph-x" style="font-weight: bold;"></i>
                     </button>
                 </div>

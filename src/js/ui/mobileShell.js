@@ -1,4 +1,5 @@
 import { destroyMobileWeatherBackground, getActiveWeatherPreset } from "./weatherBackground.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
 import { auth, db, googleProvider, githubProvider, appleProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, EMAIL_OTP_FUNCTION_URL } from "../config/firebase.js";
 
 let isInitialized = false;
@@ -83,13 +84,13 @@ function buildGhostHeroSection(city) {
                 <div class="m-hero-top-row flex items-center justify-center gap-1">
                     <div class="m-hero-location flex items-center gap-1.5 text-lg font-medium">
                         <i class="ph-fill ph-map-pin m-hero-nav-icon"></i>
-                        <span>${cached.name}</span>
+                        <span>${escapeHtml(cached.name)}</span>
                     </div>
                 </div>
                 <div class="m-hero-temp-box my-2">
                     <span class="text-7xl font-light tracking-tighter">${cached.tempDisplay}°</span>
                 </div>
-                <p class="m-hero-desc-text text-sm opacity-80">${cached.description}</p>
+                <p class="m-hero-desc-text text-sm opacity-80">${escapeHtml(cached.description)}</p>
                 <div class="m-hero-minmax flex justify-center gap-4 mt-2 text-xs opacity-75">
                     <div class="m-hero-minmax-row flex items-center gap-0.5"><i class="ph-fill ph-arrow-up text-red-400"></i><span>${cached.maxDisplay}°</span></div>
                     <div class="m-hero-minmax-row flex items-center gap-0.5"><i class="ph-fill ph-arrow-down text-blue-400"></i><span>${cached.minDisplay}°</span></div>
@@ -104,7 +105,7 @@ function buildGhostHeroSection(city) {
             <div class="m-hero-top-row flex items-center justify-center gap-1">
                 <div class="m-hero-location flex items-center gap-1.5 text-lg font-medium">
                     <i class="ph-fill ph-map-pin m-hero-nav-icon"></i>
-                    <span>${city ? city.name : ''}</span>
+                    <span>${city ? escapeHtml(city.name) : ''}</span>
                 </div>
             </div>
             <div class="m-hero-skeleton"></div>
@@ -354,8 +355,8 @@ function setupSearchMapPanel() {
             row.style.transitionDelay = `${Math.min(i, 6) * 25}ms`;
             row.innerHTML = `
                 <div class="m-search-result-text js-mobile-result-text">
-                    <span class="m-search-result-name">${cityName}</span>
-                    <span class="m-search-result-desc">${description}</span>
+                    <span class="m-search-result-name">${escapeHtml(cityName)}</span>
+                    <span class="m-search-result-desc">${escapeHtml(description)}</span>
                 </div>
                 <button class="m-search-result-star ${isSaved ? 'is-saved' : ''}" aria-label="Zapisz lokalizację">
                     <i class="${isSaved ? 'ph-fill' : 'ph'} ph-star"></i>
@@ -646,12 +647,15 @@ function setupLoginPanel() {
         return data;
     };
 
-    const requestMarkVerified = async (uid) => {
+    const requestMarkVerified = async (user) => {
         try {
+            const idToken = await user.getIdToken();
             await fetch(`${EMAIL_OTP_FUNCTION_URL}?action=mark-verified`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ uid }),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${idToken}`,
+                },
             });
         } catch (err) {
             console.error('[Login] Nie udało się oznaczyć emaila jako zweryfikowany:', err);
@@ -819,7 +823,7 @@ function setupLoginPanel() {
         try {
             await requestVerifyCode(pendingRegisterEmail, code);
             const credential = await createUserWithEmailAndPassword(auth, pendingRegisterEmail, pendingRegisterPassword);
-            await requestMarkVerified(credential.user.uid);
+            await requestMarkVerified(credential.user);
         } catch (err) {
             console.error('[Login] Błąd weryfikacji kodu / zakładania konta:', err);
             showOtpError(resolveAuthErrorMessage(err));
