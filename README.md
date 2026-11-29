@@ -4,7 +4,7 @@ SkyCast is a responsive weather web app with a built-in "intelligence feed" laye
 
 It ships two separate interfaces from one codebase: a **desktop dashboard** and a **mobile app-style shell** (switched automatically at 768 px), both synced to the user's account through Firebase.
 
-![SkyCast – application overview](docs/screenshot.png)
+![SkyCast – application overview](docs/screenshots/skycast.png)
 
 ---
 
