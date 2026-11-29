@@ -67,3 +67,15 @@ node_modules/
 
 # dataconnect generated files
 .dataconnect
+
+# Local tooling and scratch files
+.agents/
+skills-lock.json
+*.patch
+commit_msg.txt
+all_icons.html
+
+# Secrets and local emulator config
+service-account*.json
+*-firebase-adminsdk-*.json
+.secret.local
