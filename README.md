@@ -16,11 +16,12 @@ It ships two separate interfaces from one codebase: a **desktop dashboard** and 
 4. [Frontend in detail](#frontend-in-detail)
 5. [Backend in detail](#backend-in-detail)
 6. [Data model](#data-model)
-7. [Project structure](#project-structure)
-8. [Getting started](#getting-started)
-9. [Configuration and secrets](#configuration-and-secrets)
-10. [Data sources](#data-sources)
-11. [Project status](#project-status)
+7. [Security](#security)
+8. [Project structure](#project-structure)
+9. [Getting started](#getting-started)
+10. [Configuration and secrets](#configuration-and-secrets)
+11. [Data sources](#data-sources)
+12. [Project status](#project-status)
 
 ---
 
@@ -61,14 +62,14 @@ It ships two separate interfaces from one codebase: a **desktop dashboard** and 
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | Vanilla JavaScript (ES modules, no bundler), HTML5, CSS3, Tailwind CSS (CDN) |
-| Animation | GSAP 3.12 + ScrollTrigger, dotLottie, HTML canvas |
+| Frontend | Vanilla JavaScript (ES modules, no bundler), HTML5, CSS3, Tailwind CSS 3.4 (local CLI build) |
+| Animation | GSAP 3.12.5 + ScrollTrigger, dotLottie, HTML canvas |
 | Maps | Leaflet 1.9, Google Map Tiles API (2D tiles), Google Maps JavaScript API (Places, Geocoder), RainViewer radar overlay |
-| UI helpers | Phosphor Icons, jQuery, smooth-scrollbar (with Overscroll plugin) |
+| UI helpers | Phosphor Icons 2.1 (regular and fill), jQuery 3.7, smooth-scrollbar 8.3 (with Overscroll plugin) |
 | Auth and database | Firebase Authentication, Cloud Firestore (Firebase JS SDK 10.8), Google Identity Services |
 | Backend | Firebase Cloud Functions v2 (Node.js 24), `firebase-admin`, `nodemailer` |
 | Weather data | Open-Meteo (ICON model), OpenWeatherMap (air quality, current weather) |
-| Tooling | Firebase CLI and Emulator Suite, Git |
+| Tooling | Firebase CLI and Emulator Suite, Tailwind CLI (npm scripts), Git |
 
 ---
 
@@ -154,7 +155,7 @@ A single canvas composed of independent particle layers (rain with splashes, par
 
 ### Notification engine (`services/notifications.js`)
 
-Notifications have five priority levels (critical, high alert, warning, info, news) and are kept in a sorted queue with de-duplication and a maximum queue size. They appear as toasts and in the bell panel with unread dots, expand/collapse animations and relative timestamps. Weather alert rules run once per session on today's and tomorrow's data. The state is persisted to Firestore and `localStorage`, and a telemetry object counts processed and dropped items.
+Notifications have five priority levels (critical, high alert, warning, info, news) and are kept in a sorted queue with de-duplication and a maximum queue size. They appear as toasts and in the bell panel with unread dots, expand/collapse animations and relative timestamps. Weather alert rules run once per session on today's and tomorrow's data. The state is persisted to Firestore and `localStorage`, and a telemetry object counts processed and dropped items. Notification titles are HTML-escaped and descriptions pass through a sanitizer that keeps only the meta header markup, so third-party feed content can never inject HTML.
 
 ### Feed subscriptions
 
@@ -164,7 +165,7 @@ Followed feeds are fetched through `fetchExternalService` with a 10-second timeo
 
 ## Backend in detail
 
-The backend lives in `src/js/functions` and is deployed as three public HTTPS Cloud Functions (v2, CORS enabled). Secrets are provided through Firebase Secret Manager.
+The backend lives in `src/js/functions` and is deployed as three public HTTPS Cloud Functions (v2, CORS enabled, capped at 10 instances). Secrets are provided through Firebase Secret Manager. `lat` and `lon` are validated (numeric, within range) before they reach any upstream URL; invalid values return `400`.
 
 ### `getGoogleWeather`
 
@@ -196,11 +197,11 @@ A universal RSS/Atom parser normalises titles, descriptions, authors, dates and 
 
 Email verification for sign-up (SMTP through `nodemailer`). Secrets: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
 
-| `?action=` | Body | Behaviour |
+| `?action=` | Request | Behaviour |
 | --- | --- | --- |
-| `send-code` | `{ email }` | Rejects invalid addresses and existing accounts (409), enforces a 60 s resend cooldown, stores a 6-digit code valid for 10 minutes in the `emailOtps` collection and e-mails it |
-| `verify-code` | `{ email, code }` | Allows at most 5 attempts, deletes the code after success or expiry |
-| `mark-verified` | `{ uid }` | Sets `emailVerified` on the Firebase user after the client creates the account |
+| `send-code` | body `{ email }` | Rejects invalid addresses and existing accounts (409), enforces a 60 s resend cooldown and a per-IP limit (10 per hour), generates a 6-digit code with `crypto.randomInt`, stores only its salted SHA-256 hash (valid for 10 minutes) in `emailOtps` and e-mails the code |
+| `verify-code` | body `{ email, code }` | Per-IP limit (60 per hour), at most 5 attempts per code, timing-safe hash comparison. On success the document is replaced by a `verified` marker instead of being deleted |
+| `mark-verified` | header `Authorization: Bearer <Firebase ID token>` | Verifies the token, then sets `emailVerified` only if that account's email was verified with a code within the last 30 minutes. The marker is consumed afterwards |
 
 ---
 
@@ -208,12 +209,24 @@ Email verification for sign-up (SMTP through `nodemailer`). Secrets: `SMTP_HOST`
 
 **Cloud Firestore**
 
-| Collection / document | Contents |
-| --- | --- |
-| `users/{uid}` | `savedLocations`, `lastSearches` (last 10), `theme`, `mobileLayout`, notifications, `subscribedServices` (followed feeds), `lastUpdated` |
-| `emailOtps/{email}` | `code`, `expiresAt`, `lastSentAt`, `attempts` (temporary, server-side only) |
+| Collection / document | Contents | Access |
+| --- | --- | --- |
+| `users/{uid}` | `savedLocations`, `lastSearches` (last 10), `theme`, `mobileLayout`, `notifications`, `subscribedServices` (followed feeds), `preferredUnit`, `lastUpdated`, `updatedAt` | Owner only (see [Security](#security)) |
+| `emailOtps/{email}` | `codeHash`, `salt`, `expiresAt`, `lastSentAt`, `attempts`, then `verified` and `verifiedAt` (temporary) | Cloud Functions only |
+| `rateLimits/{hash}` | `windowStart`, `count`, `expireAt` (per-IP counters, IP stored only as a hash) | Cloud Functions only; removed by a Firestore TTL policy on `expireAt` |
 
 **Browser storage** keeps the same preferences locally for fast startup (theme, units, saved locations, active location, mobile layout, feed caches).
+
+---
+
+## Security
+
+- **Firestore rules** (`firestore.rules`): a user can read and write only their own `users/{uid}` document, with a whitelist of fields plus type and size checks. Every other collection (`emailOtps`, `rateLimits`) is closed to clients; Cloud Functions reach it through the Admin SDK.
+- **E-mail verification**: OTP codes are generated with a cryptographic RNG and stored as salted hashes. `mark-verified` requires a valid Firebase ID token and a recently verified code for the same address.
+- **Abuse protection**: per-IP rate limits on `send-code` and `verify-code`, a resend cooldown, an attempt limit per code, a cap on Cloud Functions instances and strict validation of coordinates.
+- **XSS protection**: untrusted text (feed items, place names, profile data) is escaped with `utils/escapeHtml.js` before it reaches `innerHTML`, inline handler arguments are passed as JSON-encoded attribute values, and notification descriptions are sanitized.
+- **Supply chain**: third-party scripts and stylesheets are pinned to exact versions and loaded with Subresource Integrity hashes where the file is self-contained. Tailwind is built locally and committed as `src/css/tailwind.css`.
+- **Secrets**: API keys and SMTP credentials live in Firebase Secret Manager. Browser keys are restricted by HTTP referrer and API in the Google Cloud console. Service-account files and `.env` files are git-ignored.
 
 ---
 
@@ -222,7 +235,8 @@ Email verification for sign-up (SMTP through `nodemailer`). Secrets: `SMTP_HOST`
 ```
 .
 ├── docs/
-│   └── screenshot.png              # README screenshot
+│   └── screenshots/
+│       └── skycast.png             # README screenshot
 ├── src/
 │   ├── index.html                  # desktop + mobile markup, third-party scripts
 │   ├── assets/                     # fonts and images
@@ -231,7 +245,9 @@ Email verification for sign-up (SMTP through `nodemailer`). Secrets: `SMTP_HOST`
 │   │   ├── style.css               # desktop styles
 │   │   ├── style-mobile.css        # mobile styles
 │   │   ├── theme-switch.css        # animated dark/light switch
-│   │   └── load.css                # loading screen
+│   │   ├── load.css                # loading screen
+│   │   ├── tailwindInput.css       # Tailwind entry file (@tailwind directives)
+│   │   └── tailwind.css            # generated by "npm run build:css" (committed)
 │   └── js/
 │       ├── main.js                 # app orchestration, auth, search, views, feeds
 │       ├── deviceMode.js           # desktop/mobile switching
@@ -248,11 +264,18 @@ Email verification for sign-up (SMTP through `nodemailer`). Secrets: `SMTP_HOST`
 │       │   ├── hourlyForecast.js
 │       │   ├── theme.js
 │       │   └── loader.js
-│       ├── utils/weatherUtils.js
+│       ├── utils/
+│       │   ├── weatherUtils.js
+│       │   └── escapeHtml.js       # HTML escaping helpers
 │       └── functions/              # Firebase Cloud Functions (Node 24)
 │           ├── index.js
 │           └── package.json
-├── firebase.json                   # functions + emulator ports
+├── firebase.json                   # firestore rules, functions, emulator ports
+├── firestore.rules                 # Firestore security rules
+├── package.json                    # Tailwind build scripts
+├── package-lock.json
+├── tailwind.config.js              # Tailwind content paths
+├── jsconfig.json
 └── .firebaserc                     # Firebase project alias
 ```
 
@@ -294,24 +317,34 @@ firebase emulators:start
 
 The emulators use these ports: Functions 5002, Firestore 8081, Emulator UI 4002. For local secrets, create `src/js/functions/.secret.local` (keep it out of Git) with entries like `OWM_API_KEY=...` and `NASA_API_KEY=...`.
 
-### 4. Serve the frontend
+### 4. Build the CSS and serve the frontend
 
-There is no build step. Serve the `src/` folder with any static server, for example:
+Install the dev dependency once and build Tailwind (the generated `src/css/tailwind.css` is committed, so you only need to rebuild after adding new Tailwind classes):
+
+```bash
+npm install
+npm run build:css       # or: npm run watch:css while developing
+```
+
+Then serve the `src/` folder with any static server, for example:
 
 ```bash
 npx serve src
 ```
 
-On `localhost`, the feed requests go to the local emulator; all other traffic uses the deployed functions.
+On `localhost` the app uses the deployed functions. To send feed requests to the local emulator instead, open the page with `?emulator=1` (for example `http://localhost:3000/?emulator=1`).
 
-### 5. Deploy the backend
+### 5. Deploy the backend and the Firestore rules
 
 ```bash
 firebase functions:secrets:set OWM_API_KEY
 firebase functions:secrets:set NASA_API_KEY
 firebase functions:secrets:set SMTP_HOST   # and SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM
 firebase deploy --only functions
+firebase deploy --only firestore:rules
 ```
+
+In the Firebase console, add a Firestore TTL policy for the collection group `rateLimits` on the field `expireAt` so old rate-limit counters are removed automatically.
 
 After deploying, update the function URLs in `src/js/config/firebase.js`. The frontend is static and can be hosted on any static host.
 
