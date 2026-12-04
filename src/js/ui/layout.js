@@ -474,6 +474,9 @@ export function initMapAndChartLogic() {
         let activeChartFetchPromise = null;
         let lastChartCoords = null;
 
+        let chartDataCache = null; // { key, data, time }
+        const CHART_CACHE_TTL_MS = 5 * 60 * 1000;
+
         window.updateWeatherChart = async function () {
             const isMobile = document.documentElement.classList.contains('is-mobile') || window.SKYCAST_DEVICE === 'mobile';
 
@@ -501,7 +504,10 @@ export function initMapAndChartLogic() {
                 let data;
 
                 // If a request for the same coordinates is already in flight, piggyback on it
-                if (activeChartFetchPromise && lastChartCoords === coordsKey) {
+                if (chartDataCache && chartDataCache.key === coordsKey && (Date.now() - chartDataCache.time) < CHART_CACHE_TTL_MS) {
+                    // Fresh cached data for the same coordinates: no network request needed
+                    data = chartDataCache.data;
+                } else if (activeChartFetchPromise && lastChartCoords === coordsKey) {
                     console.log(`⚡ [SkyCast Chart] Detected an identical in-flight request for ${coordsKey}. Merging pipelines...`);
                     data = await activeChartFetchPromise;
                 } else {
@@ -523,6 +529,7 @@ export function initMapAndChartLogic() {
                         });
 
                     data = await activeChartFetchPromise;
+                    chartDataCache = { key: coordsKey, data: data, time: Date.now() };
                     // Clear the promise reference after a successful fetch
                     activeChartFetchPromise = null;
                 }
