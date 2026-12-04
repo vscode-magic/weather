@@ -1420,7 +1420,7 @@ window.skycast = {
 
 // --- FIREBASE CLOUD SYNC INTEGRATION ---
 
-export async function saveNotificationsToFirebase(notifications, isAppInitialized) {
+async function writeNotificationsToFirebase(notifications, isAppInitialized) {
     if (!auth.currentUser) {
         console.warn("⚠️ Attempted to save notifications, but no user is logged in.");
         return;
@@ -1442,6 +1442,32 @@ export async function saveNotificationsToFirebase(notifications, isAppInitialize
     } catch (error) {
         console.error("❌ ERROR SAVING notifications to Firebase:", error);
     }
+}
+
+// Debounced wrapper: bursts of calls collapse into one Firestore write
+// that uses the latest arguments. Returns a promise that resolves after the write.
+const SAVE_DEBOUNCE_MS = 1500;
+let saveTimer = null;
+let pendingSave = null;
+
+export function saveNotificationsToFirebase(notifications, isAppInitialized) {
+    return new Promise((resolve) => {
+        const resolvers = pendingSave ? pendingSave.resolvers : [];
+        resolvers.push(resolve);
+        pendingSave = { notifications, isAppInitialized, resolvers };
+
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(async () => {
+            const job = pendingSave;
+            pendingSave = null;
+            saveTimer = null;
+            try {
+                await writeNotificationsToFirebase(job.notifications, job.isAppInitialized);
+            } finally {
+                job.resolvers.forEach((done) => done());
+            }
+        }, SAVE_DEBOUNCE_MS);
+    });
 }
 
 let notificationsLoadedResolve = null;
