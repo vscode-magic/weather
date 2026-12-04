@@ -5,5 +5,9 @@ module.exports = {
     theme: {
         extend: {},
     },
-    plugins: [],
+    plugins: [
+        function ({ addVariant }) {
+            addVariant('light', 'body.light-theme &');
+        },
+    ],
 };

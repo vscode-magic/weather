@@ -1485,7 +1485,7 @@ function renderSidebarFromCache() {
         const lat = data.coord.lat;
         const lon = data.coord.lon;
         htmlContent += `
-            <div class="js-scroll-list-item-v2 city-card-compact flex items-center justify-between text-[var(--text-primary)] transition-all duration-500 ease-out group cursor-pointer hover:bg-white/5 dark:hover:bg-white/5 light:hover:bg-black/5 p-2 rounded-xl opacity-100 scale-100"
+            <div class="js-scroll-list-item-v2 city-card-compact flex items-center justify-between text-[var(--text-primary)] transition-all duration-500 ease-out group cursor-pointer hover:bg-white/5 light:hover:bg-black/5 p-2 rounded-xl opacity-100 scale-100"
                 onclick="selectCity(${Number(lat)}, ${Number(lon)}, ${jsStringForAttr(cityName)}, ${jsStringForAttr(cityId)})">
                 
                 <div class="flex items-center gap-4">
@@ -1736,7 +1736,7 @@ function renderGoogleResults(predictions, isHistory = false) {
 
     if (isHistory) {
         const header = document.createElement('div');
-        header.className = "px-6 py-2 text-[10px] font-bold text-[var(--text-light)] opacity-70 uppercase tracking-widest border-b border-[var(--text-light)]/10";
+        header.className = "px-6 py-2 text-[10px] font-bold text-[var(--text-light)] opacity-70 uppercase tracking-widest border-b border-[color:color-mix(in_srgb,var(--text-light)_10%,transparent)]";
         header.innerText = "Ostatnio wyszukiwane";
         resultsContainer.appendChild(header);
     }
@@ -1749,7 +1749,7 @@ function renderGoogleResults(predictions, isHistory = false) {
         const isSaved = isCitySaved(placeId);
 
         const div = document.createElement('div');
-        div.className = "flex items-center justify-between px-6 py-3 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors group/item dark:border-[var(--text-light)]/5 text-[var(--text-primary)]";
+        div.className = "flex items-center justify-between px-6 py-3 hover:bg-white/5 light:hover:bg-black/5 cursor-pointer transition-colors group/item border-b border-[color:color-mix(in_srgb,var(--text-light)_5%,transparent)] text-[var(--text-primary)]";
 
         div.innerHTML = `
             <div class="flex flex-col select-none flex-grow js-clickable-area">
