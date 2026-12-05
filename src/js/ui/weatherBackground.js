@@ -356,6 +356,8 @@ function hexToLuminance(hex) {
  */
 function sampleVignetteColor() {
     if (!ctx || !canvas) return;
+    // Vignette tinting is only used by the mobile shell; skip the pixel readback on desktop
+    if (!(document.documentElement.classList.contains('is-mobile') || window.SKYCAST_DEVICE === 'mobile')) return;
     try {
         const { w, h } = canvasSize();
         const sampleX = Math.round(w * 0.5 * dpr);
