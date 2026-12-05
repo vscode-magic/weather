@@ -441,27 +441,20 @@ function setupSearchMapPanel() {
             }
 
             mobileSearchDebounce = setTimeout(() => {
-                if (typeof google === 'undefined' || !google.maps || !google.maps.places) {
+                if (!window.fetchCityPredictions || !window.googlePlaces) {
                     console.error('Google Maps API nie zostało jeszcze załadowane.');
                     return;
                 }
-                if (!window.autocompleteService) {
-                    window.autocompleteService = new google.maps.places.AutocompleteService();
-                }
-                if (!window.geocoder) {
-                    window.geocoder = new google.maps.Geocoder();
-                }
 
-                window.autocompleteService.getPlacePredictions({
-                    input: query,
-                    types: ['(cities)'],
-                    language: 'en'
-                }, (predictions, status) => {
-                    if (status !== google.maps.places.PlacesServiceStatus.OK || !predictions) {
+                window.fetchCityPredictions(query).then((predictions) => {
+                    if (!predictions || predictions.length === 0) {
                         if (resultsContainer) resultsContainer.classList.remove('is-open');
                         return;
                     }
                     renderMobileSearchResults(predictions, false);
+                }).catch((err) => {
+                    console.error('Google Places autocomplete error:', err);
+                    if (resultsContainer) resultsContainer.classList.remove('is-open');
                 });
             }, 250);
         });

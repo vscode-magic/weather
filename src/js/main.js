@@ -259,7 +259,6 @@ async function loadFromFirebase() {
 
 window.currentUnit = localStorage.getItem('skycast_core_unit') || 'C';
 let currentUnit = window.currentUnit;
-let autocompleteService;
 let geocoder;
 let weatherCache = null;
 let savedLocationsCache = [];
@@ -359,20 +358,51 @@ async function handleCredentialResponse(response) {
 }
 
 window.handleCredentialResponse = handleCredentialResponse;
-window.autocompleteService = null;
+window.googlePlaces = null;
 window.geocoder = null;
 
-// Lazily initializes the Google Maps Places/Geocoder services once the SDK has loaded.
-function initGoogleServices() {
-    if (typeof google !== 'undefined' && google.maps && google.maps.places) {
-        window.autocompleteService = new google.maps.places.AutocompleteService();
-        window.geocoder = new google.maps.Geocoder();
-        console.log("✅ Usługi Google (Maps/Places) załadowane poprawnie.");
-    } else {
+// Initializes the Google Maps Places/Geocoder services once the SDK bootstrap has loaded.
+// The script is loaded with loading=async, so libraries must be imported with importLibrary().
+async function initGoogleServices() {
+    if (typeof google === 'undefined' || !google.maps || typeof google.maps.importLibrary !== 'function') {
         console.log("⏳ Oczekiwanie na załadowanie Google Maps...");
         setTimeout(initGoogleServices, 300);
+        return;
+    }
+    try {
+        const { AutocompleteSuggestion } = await google.maps.importLibrary('places');
+        const { Geocoder } = await google.maps.importLibrary('geocoding');
+        window.geocoder = new Geocoder();
+        window.googlePlaces = { AutocompleteSuggestion }; // set last: signals that everything is ready
+        console.log("✅ Usługi Google (Maps/Places) załadowane poprawnie.");
+    } catch (err) {
+        console.error("❌ Nie udało się załadować usług Google Maps:", err);
     }
 }
+
+// City autocomplete. Returns predictions in the legacy shape
+// ({ description, place_id, structured_formatting }) so the existing renderers keep working.
+window.fetchCityPredictions = async function (query) {
+    const { suggestions } = await window.googlePlaces.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+        input: query,
+        includedPrimaryTypes: ['(cities)'],
+        language: 'en'
+    });
+    return suggestions
+        .filter((s) => s.placePrediction)
+        .map((s) => {
+            const p = s.placePrediction;
+            return {
+                description: p.text.text,
+                place_id: p.placeId,
+                types: p.types || [],
+                structured_formatting: {
+                    main_text: p.mainText ? p.mainText.text : p.text.text,
+                    secondary_text: p.secondaryText ? p.secondaryText.text : ''
+                }
+            };
+        });
+};
 
 initGoogleServices();
 initMapAndChartLogic();
@@ -1690,31 +1720,25 @@ async function handleSearch(e) {
         return;
     }
 
-    if (typeof google !== 'undefined' && google.maps) {
-        if (!autocompleteService && google.maps.places) {
-            autocompleteService = new google.maps.places.AutocompleteService();
-        }
-        if (!geocoder) {
-            geocoder = new google.maps.Geocoder();
-        }
-    } else {
+    if (!window.fetchCityPredictions || !window.googlePlaces) {
         console.error("Google Maps API nie zostało jeszcze załadowane.");
         return;
     }
+    if (!geocoder && window.geocoder) {
+        geocoder = window.geocoder;
+    }
 
-    autocompleteService.getPlacePredictions({
-        input: query,
-        types: ['(cities)'],
-        language: 'en'
-    }, (predictions, status) => {
-        console.log("Status z Google:", status);
-        console.log("Znalezione miejsca:", predictions);
-
-        if (status !== google.maps.places.PlacesServiceStatus.OK || !predictions) {
+    window.fetchCityPredictions(query).then((predictions) => {
+        // Ignore stale responses: the user has already typed something else
+        if (inputElement.value.trim() !== query) return;
+        if (!predictions || predictions.length === 0) {
             if (resultsContainer) resultsContainer.classList.add('hidden');
             return;
         }
         renderGoogleResults(predictions);
+    }).catch((err) => {
+        console.error("Google Places autocomplete error:", err);
+        if (resultsContainer) resultsContainer.classList.add('hidden');
     });
 }
 
