@@ -38,6 +38,13 @@ export function initMapAndChartLogic() {
         // Moves the map to the active weather location (called from main.js on every location change).
         window.moveMapToLocation = function (lat, lon, zoom = 9) {
             try {
+                // A hidden map (e.g. the desktop map inside the mobile layout) has a 0x0 size.
+                // flyTo would compute NaN coordinates there, so set the view without animation.
+                const size = map.getSize();
+                if (!size.x || !size.y) {
+                    map.setView([lat, lon], zoom, { animate: false });
+                    return;
+                }
                 map.flyTo([lat, lon], zoom, { duration: 1.2 });
             } catch (e) {
                 console.warn('[SkyCast Map] Could not move map:', e);
