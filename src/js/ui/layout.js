@@ -520,7 +520,7 @@ export function initMapAndChartLogic() {
                     console.log(`%c[SkyCast Chart] Attempting to fetch precipitation data for: [${currentLat}, ${currentLon}] (${isMobile ? 'Mobile' : 'Desktop'})`, "color: #3b82f6;");
 
                     lastChartCoords = coordsKey;
-                    activeChartFetchPromise = fetch(`https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&hourly=precipitation_probability&forecast_days=2`)
+                    activeChartFetchPromise = fetch(`https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&hourly=precipitation_probability&forecast_days=2&timezone=auto`)
                         .then(async (res) => {
                             if (!res.ok) {
                                 throw new Error(`Open-Meteo server returned status: ${res.status}`);
@@ -538,7 +538,12 @@ export function initMapAndChartLogic() {
                     throw new Error("Received incomplete data from the API");
                 }
 
-                const currentHour = new Date().getHours();
+                // Current hour at the forecast location (not the browser's timezone).
+                // With timezone=auto, hourly[0] is local midnight at that location.
+                const offsetSeconds = typeof data.utc_offset_seconds === 'number'
+                    ? data.utc_offset_seconds
+                    : -new Date().getTimezoneOffset() * 60;
+                const currentHour = new Date(Date.now() + offsetSeconds * 1000).getUTCHours();
                 const next6HoursData = data.hourly.precipitation_probability.slice(currentHour, currentHour + 6);
                 const next6HoursTime = data.hourly.time.slice(currentHour, currentHour + 6);
                 console.log("✓ Chart data updated successfully:", next6HoursData);
@@ -567,8 +572,8 @@ export function initMapAndChartLogic() {
                     barWrapper.appendChild(fill);
                     barsContainer.appendChild(barWrapper);
 
-                    const time = new Date(next6HoursTime[i]);
-                    const hour = time.getHours();
+                    // Time strings are already in the location's timezone, e.g. "2026-12-05T17:00"
+                    const hour = parseInt(next6HoursTime[i].slice(11, 13), 10);
                     const ampm = hour >= 12 ? 'PM' : 'AM';
                     const displayHour = (hour % 12 || 12).toString().padStart(2, '0');
                     const hourLabel = document.createElement('span');
