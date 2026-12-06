@@ -1,5 +1,5 @@
 import { auth, db, googleProvider, FIREBASE_FUNCTION_URL, NOTIFICATION_FUNCTION_URL, WEATHER_FUNCTION_URL, GCP_WEATHER_API_URL, onAuthStateChanged, signInWithPopup, signInWithCredential, signOut, GoogleAuthProvider } from "./config/firebase.js";
-import { doc, getDoc, setDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { doc, getDoc, setDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { initThemeObservers } from "./ui/theme.js";
 import { deviceMode } from "./deviceMode.js";
 import {
@@ -3506,7 +3506,7 @@ function buildMobileAlertSlides(days) {
         const descTomorrow = typeof getWeatherDescription === 'function' ? getWeatherDescription(tomorrow.weatherCode) : '';
         slides.push({
             icon: 'ph-calendar',
-            label: 'Tomorrow'   ,
+            label: 'Tomorrow',
             text: descTomorrow,
             value: `${Math.round(tomorrow.maxC)}°C`,
             caption: `Min ${Math.round(tomorrow.minC)}°C`

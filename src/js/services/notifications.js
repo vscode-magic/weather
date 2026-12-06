@@ -2,7 +2,7 @@
 
 
 import { auth, db } from "../config/firebase.js";
-import { doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 
 const NOTIF_META_STYLE = "color: var(--notif-text-secondary); font-weight: 600;";
