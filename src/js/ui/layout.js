@@ -2,7 +2,7 @@
  * SkyCast Map, Chart, and Scroll Components Module
  * Fully modularized from inline index.html script.
  */
-
+import { escapeDataAttr } from '../utils/domActions.js';
 export function initMapAndChartLogic() {
     document.addEventListener('DOMContentLoaded', () => {
         // Zabezpieczenie przed podwójną inicjalizacją: initMapAndChartLogic() jest wołane
@@ -360,9 +360,6 @@ export function initMapAndChartLogic() {
                     const globalIcons = window.weatherIcons || {};
                     const lottieUrl = globalIcons[iconKey] || "";
 
-                    const safeCityName = region.name.replace(/'/g, "\\'");
-                    const safeCountryName = (region.country || "Polska").replace(/'/g, "\\'");
-
                     const popupContent = `
                         <div class="p-4 rounded-[24px] border flex flex-col gap-3 min-w-[210px] font-['Outfit'] select-none transition-all duration-300"
                              style="background-color: var(--bg-card); border-color: var(--glass-border); box-shadow: var(--mac-shadow); color: var(--text-primary);">
@@ -372,7 +369,7 @@ export function initMapAndChartLogic() {
                                     <span class="text-[10px] font-medium truncate" style="color: var(--text-muted);">${region.country || 'Region'}</span>
                                 </div>
                                 <button 
-                                    onclick="window.handleGlobalCityClick(${region.lat}, ${region.lng}, '${safeCityName}', '${safeCountryName}')"
+                                                                        data-sc-action="global-city" data-lat="${region.lat}" data-lon="${region.lng}" data-city="${escapeDataAttr(region.name)}" data-country="${escapeDataAttr(region.country || 'Polska')}"
                                     class="w-7 h-7 bg-blue-500/10 hover:bg-blue-500 text-blue-400 hover:text-white rounded-xl flex items-center justify-center transition-all duration-200 cursor-pointer border border-blue-500/20 active:scale-95 shrink-0"
                                     title="Switch primary location"
                                 >

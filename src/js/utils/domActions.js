@@ -18,27 +18,19 @@ const ACTIONS = {
     'global-city': (el) => window.handleGlobalCityClick?.(Number(el.dataset.lat), Number(el.dataset.lon), el.dataset.city, el.dataset.country),
 };
 
-function findActionElement(event) {
-    return event.target instanceof Element ? event.target.closest('[data-sc-action]') : null;
-}
-
-// remove-city runs in the capture phase so the click never reaches the parent card
-// (this replaces event.stopPropagation() from the old inline handler).
+// Capture phase on purpose: the action runs before other click listeners (like the old inline
+// handlers, which ran on the element itself) and it still works inside Leaflet popups.
 document.addEventListener('click', (event) => {
-    const el = findActionElement(event);
-    if (!el || el.dataset.scAction !== 'remove-city') return;
-    event.stopPropagation();
-    ACTIONS['remove-city'](el);
-}, true);
-
-document.addEventListener('click', (event) => {
-    const el = findActionElement(event);
+    const el = event.target instanceof Element ? event.target.closest('[data-sc-action]') : null;
     if (!el) return;
     const action = el.dataset.scAction;
-    if (action === 'remove-city') return; // handled in the capture listener above
     const handler = ACTIONS[action];
-    if (handler) handler(el);
-});
+    if (!handler) return;
+    // The trash button sits inside the city card: it must not trigger the card
+    // (replaces event.stopPropagation() from the old inline handler).
+    if (action === 'remove-city') event.stopPropagation();
+    handler(el);
+}, true);
 
 // Image fallback: replaces onerror="..." on <img data-sc-fallback="...">.
 // Error events do not bubble, so this listens in the capture phase.
