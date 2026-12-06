@@ -1711,7 +1711,7 @@ function renderActivitySlideMarkup(slide) {
                         <div class="m-activity-hour">
                             <span class="m-activity-hour-time">${h.time}</span>
                             <span class="m-activity-hour-face m-activity-hour-face--${h.rating}">
-                                <img class="m-activity-hour-face-icon" src="${ACTIVITY_RATING_META[h.rating].iconFile}" alt="${ACTIVITY_RATING_META[h.rating].label}" onerror="this.replaceWith(document.createTextNode('${ACTIVITY_RATING_META[h.rating].emoji}'))">
+                                <img class="m-activity-hour-face-icon" src="${ACTIVITY_RATING_META[h.rating].iconFile}" alt="${ACTIVITY_RATING_META[h.rating].label}" data-sc-fallback="${ACTIVITY_RATING_META[h.rating].emoji}">
                             </span>
                             <span class="m-activity-hour-label">${ACTIVITY_RATING_META[h.rating].label}</span>
                         </div>

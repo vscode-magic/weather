@@ -28,6 +28,7 @@ import { initMapAndChartLogic } from "./ui/layout.js";
 import { loadNotificationsFromFirebase, syncNotificationsWithFirebase, EventDispatcher, SkyCastDatabase, formatRelativeTimestamp, notificationsReady } from "./services/notifications.js";
 import { AppLoader } from "./ui/loader.js";
 import { setMobileWeatherBackground } from "./ui/weatherBackground.js";
+import { escapeDataAttr } from './utils/domActions.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     deviceMode.init();
@@ -1516,7 +1517,7 @@ function renderSidebarFromCache() {
         const lon = data.coord.lon;
         htmlContent += `
             <div class="js-scroll-list-item-v2 city-card-compact flex items-center justify-between text-[var(--text-primary)] transition-all duration-500 ease-out group cursor-pointer hover:bg-white/5 light:hover:bg-black/5 p-2 rounded-xl opacity-100 scale-100"
-                onclick="selectCity(${Number(lat)}, ${Number(lon)}, ${jsStringForAttr(cityName)}, ${jsStringForAttr(cityId)})">
+                data-sc-action="select-city" data-lat="${Number(lat)}" data-lon="${Number(lon)}" data-city="${escapeDataAttr(cityName)}" data-id="${escapeDataAttr(cityId)}">
                 
                 <div class="flex items-center gap-4">
                     <div class="w-10 h-10 rounded-full bg-[var(--toggle-bg)] flex items-center justify-center shadow-inner">
@@ -1532,7 +1533,7 @@ function renderSidebarFromCache() {
                 <div class="flex items-center gap-4">
                     <span class="text-2xl font-bold font-['KardustCustom']">${tempValue}°${currentUnit}</span>
                     <button
-                        onclick="event.stopPropagation(); removeCity('${cityName.replace(/'/g, "\\'")}')" 
+                        data-sc-action="remove-city" data-city="${escapeDataAttr(cityName)}"
                         class="p-2 hover:bg-red-500/20 rounded-full transition-colors group-hover:opacity-100 opacity-60"
                         title="Usuń miasto">
                         <i class="ph ph-trash text-red-400 text-lg"></i>
@@ -2174,7 +2175,7 @@ async function initGlobalCitiesWeather() {
             const temperature = typeof convertTemp === 'function' ? convertTemp(rawTemp) : Math.round(rawTemp);
             const cityCardHTML = `
                 <div class="js-scroll-list-item city bg-[var(--card-bg)] w-full p-6 rounded-[2rem] flex justify-between items-center text-[var(--text-primary)] cursor-pointer hover:bg-[var(--card-hover)] transition-colors"
-                    onclick="handleGlobalCityClick(${cityConfig.lat}, ${cityConfig.lon}, '${cityConfig.name}', '${cityConfig.desc}')">
+                    data-sc-action="global-city" data-lat="${cityConfig.lat}" data-lon="${cityConfig.lon}" data-city="${escapeDataAttr(cityConfig.name)}" data-country="${escapeDataAttr(cityConfig.desc)}">
 
                     <div class="city-data flex flex-col gap-1">
                         <span class="text-[var(--text-light)] opacity-70 text-sm font-medium uppercase tracking-wider">${cityConfig.countryCode}</span>
