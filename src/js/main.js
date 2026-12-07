@@ -20,7 +20,7 @@ import {
     onMobileLayoutSave,
 } from "./ui/mobileShell.js";
 import { renderHourlyView } from "./ui/hourlyForecast.js";
-import { escapeHtml, jsStringForAttr } from "./utils/escapeHtml.js";
+import { escapeHtml } from "./utils/escapeHtml.js";
 import { fetchHybridWeatherData, fetchHourlyData, fetchDailySummary, normalizeHybridData } from "./api/openMeteo.js";
 import { skycastScheduler } from "./api/weatherScheduler.js";
 import { convertTemp, mapWMOToIcon, getWeatherDescription } from "./utils/weatherUtils.js";
