@@ -3618,21 +3618,25 @@ document.addEventListener('skycast:mobile-switch-city', handleMobileCitySwitch);
 
 let mobileFirestoreUnsubscribe = null;
 
-// Removes a saved location from Firestore and local state (mobile save-list UI).
 async function removeSavedLocationMobile(id) {
     if (!auth.currentUser) return;
+
+    const previous = savedLocations || [];
+    const saved = previous.filter(s => String(s.id) !== String(id));
+
+    // Najpierw stan lokalny (działa offline), potem zapis do Firestore.
+    savedLocations = saved;
+    localStorage.setItem('savedLocations', JSON.stringify(saved));
+    window.savedLocations = saved;
+
     try {
         const userDocRef = doc(db, "users", auth.currentUser.uid);
-        const docSnap = await getDoc(userDocRef);
-        let saved = docSnap.exists() ? (docSnap.data().savedLocations || []) : [];
-        saved = saved.filter(s => String(s.id) !== String(id));
         await setDoc(userDocRef, { savedLocations: saved }, { merge: true });
-
-        savedLocations = saved;
-        localStorage.setItem('savedLocations', JSON.stringify(saved));
-        window.savedLocations = saved;
     } catch (err) {
-        console.error("Błąd usuwania lokalizacji (mobile):", err);
+        console.error("Błąd usuwania lokalizacji w Firestore:", err);
+        savedLocations = previous;
+        localStorage.setItem('savedLocations', JSON.stringify(previous));
+        window.savedLocations = previous;
     }
 }
 
