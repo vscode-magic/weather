@@ -4,6 +4,8 @@
  * prevent memory leaks, and an HTTP request deduplication mechanism.
  */
 
+import { showNetworkNotice, hideNetworkNotice } from '../utils/networkNotice.js';
+
 // --- STATE ENCAPSULATION VIA CLOSURE (CLOSURE & LEXICAL SCOPING) ---
 const weatherEngineCore = (() => {
     const activeRequests = new Map(); // Request coalescing: URL -> Promise
@@ -22,11 +24,20 @@ const weatherEngineCore = (() => {
             }
 
             const fetchPromise = fetch(url).then(async (res) => {
-                if (!res.ok) throw new Error(`HTTP Error ${res.status}`);
-                return res.json();
+                if (!res.ok) {
+                    if (res.status === 429) showNetworkNotice('rate');
+                    throw new Error(`HTTP Error ${res.status}`);
+                }
+                const json = await res.json();
+                hideNetworkNotice();
+                return json;
+            }).catch((err) => {
+                // fetch rzuca TypeError, gdy nie ma sieci
+                if (err instanceof TypeError) showNetworkNotice('offline');
+                throw err;
             }).finally(() => {
                 activeRequests.delete(url);
-            });
+            });git commit -m "feat(ui): show offline and rate-limit notice for Open-Meteo requests"
 
             activeRequests.set(url, fetchPromise);
             return fetchPromise;
