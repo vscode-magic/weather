@@ -21,6 +21,7 @@ import {
 } from "./ui/mobileShell.js";
 import { renderHourlyView } from "./ui/hourlyForecast.js";
 import { escapeHtml } from "./utils/escapeHtml.js";
+import { fetchWithNotice } from "./utils/networkNotice.js";
 import { fetchHybridWeatherData, fetchHourlyData, fetchDailySummary, normalizeHybridData } from "./api/openMeteo.js";
 import { skycastScheduler } from "./api/weatherScheduler.js";
 import { convertTemp, mapWMOToIcon, getWeatherDescription } from "./utils/weatherUtils.js";
@@ -1300,7 +1301,7 @@ async function renderAirQuality() {
         if (aqiCache) {
             dailyData = aqiCache;
         } else {
-            const airRes = await fetch(`${FIREBASE_FUNCTION_URL}?lat=${LAT}&lon=${LON}&type=aqi`);
+            const airRes = await fetchWithNotice(`${FIREBASE_FUNCTION_URL}?lat=${LAT}&lon=${LON}&type=aqi`);
             if (!airRes.ok) throw new Error('Błąd pobierania danych');
             const airData = await airRes.json();
 
@@ -1681,7 +1682,7 @@ async function preloadSidebarData() {
         }
 
         const weatherPromises = citiesToLoad.map(city =>
-            fetch(`${FIREBASE_FUNCTION_URL}?lat=${city.lat}&lon=${city.lng}`)
+            fetchWithNotice(`${FIREBASE_FUNCTION_URL}?lat=${city.lat}&lon=${city.lng}`)
                 .then(res => res.json())
         );
 
@@ -1907,7 +1908,7 @@ async function refreshSavedLocationsWeather() {
         if (!savedLocations || savedLocations.length === 0) return;
 
         const weatherPromises = savedLocations.map(city =>
-            fetch(`${FIREBASE_FUNCTION_URL}?lat=${city.lat}&lon=${city.lng}`)
+            fetchWithNotice(`${FIREBASE_FUNCTION_URL}?lat=${city.lat}&lon=${city.lng}`)
                 .then(res => {
                     if (!res.ok) throw new Error('Błąd sieci podczas odpytywania Cloud Functions');
                     return res.json();

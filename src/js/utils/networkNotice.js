@@ -52,3 +52,17 @@ export function hideNetworkNotice() {
 
 window.addEventListener('offline', () => showNetworkNotice('offline'));
 window.addEventListener('online', hideNetworkNotice);
+
+
+// Zamiennik fetch(): sam pokazuje komunikat przy HTTP 429 i przy braku sieci.
+export async function fetchWithNotice(url, options) {
+    try {
+        const res = await fetch(url, options);
+        if (res.status === 429) showNetworkNotice('rate');
+        return res;
+    } catch (err) {
+        // fetch rzuca TypeError, gdy nie ma sieci
+        if (err instanceof TypeError) showNetworkNotice('offline');
+        throw err;
+    }
+}
