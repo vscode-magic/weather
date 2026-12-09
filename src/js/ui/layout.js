@@ -3,6 +3,7 @@
  * Fully modularized from inline index.html script.
  */
 import { escapeDataAttr } from '../utils/domActions.js';
+import { fetchWithNotice } from '../utils/networkNotice.js';
 export function initMapAndChartLogic() {
     document.addEventListener('DOMContentLoaded', () => {
         // Zabezpieczenie przed podwójną inicjalizacją: initMapAndChartLogic() jest wołane
@@ -277,7 +278,7 @@ export function initMapAndChartLogic() {
 
                     logApiStats();
 
-                    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&current=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m&current_weather=true`);
+                    const res = await fetchWithNotice(`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&current=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m&current_weather=true`);
 
                     if (res.status === 429) {
                         window.apiSuspendedUntil = Date.now() + (5 * 60 * 1000);
@@ -524,7 +525,7 @@ export function initMapAndChartLogic() {
                     console.log(`%c[SkyCast Chart] Attempting to fetch precipitation data for: [${currentLat}, ${currentLon}] (${isMobile ? 'Mobile' : 'Desktop'})`, "color: #3b82f6;");
 
                     lastChartCoords = coordsKey;
-                    activeChartFetchPromise = fetch(`https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&hourly=precipitation_probability&forecast_days=2&timezone=auto`)
+                    activeChartFetchPromise = fetchWithNotice(`https://api.open-meteo.com/v1/forecast?latitude=${currentLat}&longitude=${currentLon}&hourly=precipitation_probability&forecast_days=2&timezone=auto`)
                         .then(async (res) => {
                             if (!res.ok) {
                                 throw new Error(`Open-Meteo server returned status: ${res.status}`);
