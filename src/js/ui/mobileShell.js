@@ -1,5 +1,7 @@
 import { destroyMobileWeatherBackground, getActiveWeatherPreset } from "./weatherBackground.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
+import { fetchWithNotice } from "../utils/networkNotice.js";
+import { createMobileBaseLayer, createRadarBaseLayer } from "../utils/googleTiles.js";
 import { auth, db, googleProvider, githubProvider, appleProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, EMAIL_OTP_FUNCTION_URL } from "../config/firebase.js";
 
 let isInitialized = false;
@@ -1097,28 +1099,37 @@ function setupSettingsPanel() {
     }
 }
 
+// Środek mapy wyszukiwania = aktualnie wybrana lokalizacja (jeśli znana), inaczej środek Polski.
+function getMobileMapStart() {
+    const lat = Number(window.LAT);
+    const lon = Number(window.LON);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        return { center: [lat, lon], zoom: 9 };
+    }
+    return { center: [52.11, 19.42], zoom: 6 };
+}
+
 function initMobileSearchMap() {
     if (mobileMapInstance) {
         mobileMapInstance.invalidateSize();
+        const start = getMobileMapStart();
+        mobileMapInstance.setView(start.center, start.zoom);
         return;
     }
 
     const mapContainer = document.getElementById('m-mobile-map');
     if (!mapContainer) return;
 
+    const mapStart = getMobileMapStart();
     mobileMapInstance = L.map('m-mobile-map', {
-        center: [52.11, 19.42],
-        zoom: 6,
+        center: mapStart.center,
+        zoom: mapStart.zoom,
         zoomControl: false,
         attributionControl: false
     });
 
     const isLight = document.body.classList.contains('light-theme');
-    const tileUrl = isLight
-        ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-
-    L.tileLayer(tileUrl, { maxZoom: 18 }).addTo(mobileMapInstance);
+    createMobileBaseLayer(isLight).addTo(mobileMapInstance);
 
     mobileMapInstance.on('click', async (e) => {
         const popup = document.getElementById('m-map-popup');
@@ -1133,7 +1144,7 @@ function initMobileSearchMap() {
             const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=10`);
             const data = await response.json();
             const cityName = data.address.city || data.address.town || data.address.village || "Wybrany punkt";
-            const weatherRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true`);
+            const weatherRes = await fetchWithNotice(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true`);
             const weatherData = await weatherRes.json();
 
             if (weatherData && weatherData.current_weather) {
@@ -2146,8 +2157,7 @@ function initMobileRadarMap() {
         tap: false
     });
 
-    const tileUrl = 'https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png';
-    L.tileLayer(tileUrl, { maxZoom: 12, attribution: '&copy; OpenStreetMap' }).addTo(radarMapInstance);
+    createRadarBaseLayer().addTo(radarMapInstance);
 }
 
 async function refreshRadarOverlayLayer(mode) {
@@ -2278,7 +2288,7 @@ export async function renderMobileAirQualityCards(lat, lon) {
     if (!aqiSection && !pollenSection) return;
 
     try {
-        const res = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=us_aqi,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen`);
+        const res = await fetchWithNotice(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=us_aqi,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen`);
         const data = await res.json();
         const current = data && data.current;
         if (!current) return;
@@ -2456,7 +2466,7 @@ export async function renderMobileMetricsGrid(lat, lon, convertTemp) {
     if (typeof convertTemp === 'function') window.mobileConvertTempRef = convertTemp;
 
     try {
-        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=relative_humidity_2m,dew_point_2m,pressure_msl,wind_speed_10m,wind_direction_10m&hourly=uv_index,visibility,pressure_msl&timezone=auto`);
+        const res = await fetchWithNotice(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=relative_humidity_2m,dew_point_2m,pressure_msl,wind_speed_10m,wind_direction_10m&hourly=uv_index,visibility,pressure_msl&timezone=auto`);
         const data = await res.json();
         const current = data && data.current;
         const hourly = data && data.hourly;
@@ -2743,7 +2753,7 @@ export async function renderMobileSunMoonCards(lat, lon) {
     if (!sunSection && !moonSection) return;
 
     try {
-        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=sunrise,sunset,moonrise,moonset,moon_phase&timezone=auto`);
+        const res = await fetchWithNotice(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=sunrise,sunset,moonrise,moonset,moon_phase&timezone=auto`);
         const data = await res.json();
         const daily = data && data.daily;
         if (!daily) return;
