@@ -37,7 +37,7 @@ const weatherEngineCore = (() => {
                 throw err;
             }).finally(() => {
                 activeRequests.delete(url);
-            });git commit -m "feat(ui): show offline and rate-limit notice for Open-Meteo requests"
+            });
 
             activeRequests.set(url, fetchPromise);
             return fetchPromise;
