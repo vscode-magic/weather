@@ -52,13 +52,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@700&display=swap" rel="stylesheet">
 
   <script>
-    window.googleSdkReady = false;
-    window.onGoogleSdkLoad = function () {
-      window.googleSdkReady = true;
-      if (typeof window.triggerGoogleOneTap === 'function') {
-        window.triggerGoogleOneTap();
-      }
-    };
+      window.googleSdkReady = false;
+      window.onGoogleSdkLoad = function () {
+        window.googleSdkReady = true;
+        if (typeof window.triggerGoogleOneTap === 'function') {
+          window.triggerGoogleOneTap();
+        }
+      };
+      window.onGoogleLibraryLoad = window.onGoogleSdkLoad;
 
     (function () {
       const savedTheme = localStorage.getItem('theme') || 'dark';
@@ -79,9 +80,11 @@
     integrity="sha384-pPVoXE8ft+zxKtxIDDI7SfTK6y95NHm4qa+hKEg/hs8VkjW5IP+9/dGOPCbDpUPl" crossorigin="anonymous">
   <link rel="stylesheet" href="css/tailwind.css">
   <script type="module" src="js/main.js" defer></script>
-  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDJfAmnRHf7MsL8G0DMkNROziR2oSkBhV0&libraries=places&loading=async"
+  <script
+    src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDJfAmnRHf7MsL8G0DMkNROziR2oSkBhV0&libraries=places&loading=async"
     async defer></script>
-</head>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  </head>
 
 <body class="overflow-hidden bg-[var(--bg-main)]">
   <div id="skycast-global-loader">
