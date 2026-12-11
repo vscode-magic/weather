@@ -688,6 +688,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
     try {
         const upstreamResponse = await fetch(url, {
             method: "GET",
+            signal: serviceId === "nasa_deep_space" ? AbortSignal.timeout(6000) : undefined,
             headers: {
                 "Accept": "application/json",
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
