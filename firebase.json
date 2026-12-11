@@ -20,7 +20,11 @@
             "value": "strict-origin-when-cross-origin"
           },
           { "key": "Permissions-Policy", "value": "geolocation=(self)" },
-          { "key": "X-Frame-Options", "value": "SAMEORIGIN" }
+          { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+          {
+            "key": "Content-Security-Policy-Report-Only",
+            "value": "default-src 'self'; script-src 'self' https://unpkg.com https://cdn.jsdelivr.net https://maps.googleapis.com https://maps.gstatic.com https://accounts.google.com https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com https://cdn.jsdelivr.net https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com https://*.cloudfunctions.net https://*.run.app https://api.open-meteo.com https://air-quality-api.open-meteo.com https://nominatim.openstreetmap.org https://api.rainviewer.com https://api.spaceflightnewsapi.net https://uselessfacts.jsph.pl https://api.bigdatacloud.net https://accounts.google.com https://unpkg.com https://cdn.jsdelivr.net; frame-src https://accounts.google.com https://weather-app-6874d.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'"
+          }
         ]
       },
       {
