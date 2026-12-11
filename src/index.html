@@ -224,7 +224,7 @@
           <input type="text" id="city-input" placeholder="Search..."
             class="bg-transparent border-none outline-none w-full h-full text-[16px] transition-colors duration-300 text-[var(--text-primary)]">
 
-          <button data-sc-action="force-gps" title="Use my location (bypasses VPN)"
+          <button data-sc-action="force-gps" aria-label="Use my location" title="Use my location (bypasses VPN)"
             class="p-2 hover:bg-white/10 rounded-full transition-colors flex items-center justify-center mr-2">
             <i class="ph ph-crosshair text-xl transition-colors duration-300 text-[var(--text-icon)]"></i>
           </button>
@@ -355,24 +355,24 @@
 
             <div id="wide-top-menu"
               class="absolute top-0 left-0 right-0 h-16 bg-transparent z-[1001] flex items-center justify-center gap-6 px-8 transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] -translate-y-full opacity-0 pointer-events-none">
-              <button id="top-btn-layer"
+              <button id="top-btn-layer" aria-label="Change map style"
                 class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md bg-[var(--bg-map-btn)] border-[var(--glass-border)] text-[var(--text-muted)] hover:bg-[var(--bg-map-btn-hover)]"
                 title="Change map style">
                 <i class="ph ph-stack text-xl"></i>
               </button>
               <div class="h-6 w-[1px] bg-[var(--glass-border)]"></div>
-              <button id="top-btn-zoom-in"
+              <button id="top-btn-zoom-in" aria-label="Zoom in"
                 class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md bg-[var(--bg-map-btn)] border-[var(--glass-border)] text-[var(--text-muted)] hover:bg-[var(--bg-map-btn-hover)]"
                 title="Zoom in">
                 <i class="ph ph-plus text-xl"></i>
               </button>
-              <button id="top-btn-zoom-out"
+              <button id="top-btn-zoom-out" aria-label="Zoom out"
                 class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md bg-[var(--bg-map-btn)] border-[var(--glass-border)] text-[var(--text-muted)] hover:bg-[var(--bg-map-btn-hover)]"
                 title="Zoom out">
                 <i class="ph ph-minus text-xl"></i>
               </button>
               <div class="h-6 w-[1px] bg-[var(--glass-border)]"></div>
-              <button id="top-btn-location"
+              <button id="top-btn-location" aria-label="My location"
                 class="w-11 h-11 backdrop-blur-md rounded-full flex items-center justify-center transition-all border active:scale-95 shadow-md bg-[var(--bg-map-btn)] border-[var(--glass-border)] text-[var(--text-muted)] hover:bg-[var(--bg-map-btn-hover)]"
                 title="My location">
                 <i class="ph ph-crosshair text-xl"></i>
@@ -382,23 +382,23 @@
             <div id="map-controls-overlay"
               class="absolute inset-0 pointer-events-none z-[1000] transition-opacity duration-300">
               <div class="absolute top-4 right-4 bottom-4 flex flex-col justify-between items-end">
-                <button id="btn-layer"
+                <button id="btn-layer" aria-label="Change map style"
                   class="pointer-events-auto w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border bg-[var(--bg-map-btn)] border-[var(--glass-border)] hover:bg-[var(--bg-map-btn-hover)]">
                   <i class="ph ph-stack text-xl text-[var(--text-muted)]"></i>
                 </button>
 
                 <div class="flex flex-col gap-3 pointer-events-auto">
-                  <button id="btn-zoom-in"
+                  <button id="btn-zoom-in" aria-label="Zoom in"
                     class="w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border bg-[var(--bg-map-btn)] border-[var(--glass-border)] hover:bg-[var(--bg-map-btn-hover)]">
                     <i class="ph ph-plus text-xl text-[var(--text-muted)]"></i>
                   </button>
-                  <button id="btn-zoom-out"
+                  <button id="btn-zoom-out" aria-label="Zoom out"
                     class="w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border bg-[var(--bg-map-btn)] border-[var(--glass-border)] hover:bg-[var(--bg-map-btn-hover)]">
                     <i class="ph ph-minus text-xl text-[var(--text-muted)]"></i>
                   </button>
                 </div>
 
-                <button id="btn-location"
+                <button id="btn-location" aria-label="My location"
                   class="pointer-events-auto w-12 h-12 backdrop-blur-md rounded-full flex items-center justify-center transition-all shadow-xl active:scale-90 border bg-[var(--bg-map-btn)] border-[var(--glass-border)] hover:bg-[var(--bg-map-btn-hover)]">
                   <i class="ph ph-crosshair text-xl text-[var(--text-muted)]"></i>
                 </button>
@@ -684,7 +684,7 @@
         <div class="p-4 flex items-center justify-between border-b border-white/10"
           style="padding-top: calc(16px + env(safe-area-inset-top, 0px));">
           <h2 class="text-white text-base font-bold">Saved Locations</h2>
-          <button id="m-saved-close"
+          <button id="m-saved-close" aria-label="Close saved locations"
             class="m-icon-btn m-icon-btn--acrylic w-8 h-8 rounded-full bg-white/10 flex items-center justify-center">
             <i class="ph ph-x text-white"></i>
           </button>
