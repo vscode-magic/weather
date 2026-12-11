@@ -23,25 +23,7 @@
   <link id="theme-mobile-styles" rel="stylesheet" href="css/style-mobile.css">
   <script src="js/debug-gate.js"></script>
 
-  <script>
-    (function () {
-      var mql = window.matchMedia('(max-width: 768px)');
-      var mode = mql.matches ? 'mobile' : 'desktop';
-      document.documentElement.classList.add(mode === 'mobile' ? 'is-mobile' : 'is-desktop');
-      window.SKYCAST_DEVICE = mode;
-
-      var desktopLink = document.getElementById('theme-desktop-styles');
-      var mobileLink = document.getElementById('theme-mobile-styles');
-
-      if (mode === 'mobile') {
-        if (desktopLink) desktopLink.disabled = true;
-        if (mobileLink) mobileLink.disabled = false;
-      } else {
-        if (desktopLink) desktopLink.disabled = false;
-        if (mobileLink) mobileLink.disabled = true;
-      }
-    })();
-  </script>
+  <script src="js/earlyDevice.js"></script>
 
   <link rel="stylesheet" href="css/theme-switch.css">
   <script src="https://unpkg.com/@lottiefiles/dotlottie-wc@0.9.3/dist/dotlottie-wc.js" type="module"></script>
@@ -51,26 +33,7 @@
   <script src="https://unpkg.com/@dotlottie/player-component@2.7.1/dist/dotlottie-player.mjs" type="module"></script>
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@700&display=swap" rel="stylesheet">
 
-  <script>
-      window.googleSdkReady = false;
-      window.onGoogleSdkLoad = function () {
-        window.googleSdkReady = true;
-        if (typeof window.triggerGoogleOneTap === 'function') {
-          window.triggerGoogleOneTap();
-        }
-      };
-      window.onGoogleLibraryLoad = window.onGoogleSdkLoad;
-
-    (function () {
-      const savedTheme = localStorage.getItem('theme') || 'dark';
-      if (savedTheme === 'light') {
-        document.documentElement.classList.add('light-theme');
-        document.body ? document.body.classList.add('light-theme') : document.addEventListener('DOMContentLoaded', () => document.body.classList.add('light-theme'));
-      } else {
-        document.documentElement.classList.remove('light-theme');
-      }
-    })();
-  </script>
+  <script src="js/earlyTheme.js"></script>
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
