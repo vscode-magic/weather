@@ -2,7 +2,7 @@ import { destroyMobileWeatherBackground, getActiveWeatherPreset } from "./weathe
 import { escapeHtml } from "../utils/escapeHtml.js";
 import { fetchWithNotice } from "../utils/networkNotice.js";
 import { createMobileBaseLayer, createRadarBaseLayer } from "../utils/googleTiles.js";
-import { auth, db, googleProvider, githubProvider, appleProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, EMAIL_OTP_FUNCTION_URL } from "../config/firebase.js";
+import { auth, db, googleProvider, githubProvider, appleProvider, signInWithPopup, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "../config/firebase.js";
 
 let isInitialized = false;
 const cleanupFns = [];
@@ -505,155 +505,18 @@ function setupLoginPanel() {
     const appleBtn = document.getElementById('m-login-apple-btn');
     const googleBtn = document.getElementById('m-login-google-btn');
     const githubBtn = document.getElementById('m-login-github-btn');
-    const otpView = document.getElementById('m-login-otp-view');
-    const otpEmailLabel = document.getElementById('m-login-otp-email');
-    const otpInputs = Array.from(document.querySelectorAll('.m-login-otp-box'));
-    const otpErrorEl = document.getElementById('m-login-otp-error');
-    const otpConfirmBtn = document.getElementById('m-login-otp-confirm-btn');
-    const otpResendBtn = document.getElementById('m-login-otp-resend-btn');
-    const otpBackBtn = document.getElementById('m-login-otp-back-btn');
 
     if (!panel || !openBtn) return;
 
     let loginPanelTween = null;
     let isRegisterMode = false;
-    let pendingRegisterEmail = '';
-    let pendingRegisterPassword = '';
-    let resendCooldownInterval = null;
 
     gsap.set(panel, { yPercent: 100, autoAlpha: 0 });
 
-    const showOtpError = (message) => {
-        if (!otpErrorEl) return;
-        otpErrorEl.textContent = message;
-        otpErrorEl.classList.remove('hidden');
-    };
-    const clearOtpError = () => {
-        if (!otpErrorEl) return;
-        otpErrorEl.textContent = '';
-        otpErrorEl.classList.add('hidden');
-    };
-
-    const getOtpCode = () => otpInputs.map(inp => inp.value).join('');
-
-    const resetOtpInputs = () => {
-        otpInputs.forEach(inp => { inp.value = ''; });
-        if (otpInputs[0]) otpInputs[0].focus();
-    };
-
-    const startResendCooldown = (seconds = 60) => {
-        let remaining = seconds;
-        if (otpResendBtn) otpResendBtn.disabled = true;
-        const updateLabel = () => {
-            if (otpResendBtn) otpResendBtn.textContent = remaining > 0 ? `Wyślij kod ponownie (${remaining}s)` : 'Wyślij kod ponownie';
-        };
-        updateLabel();
-        clearInterval(resendCooldownInterval);
-        resendCooldownInterval = setInterval(() => {
-            remaining -= 1;
-            updateLabel();
-            if (remaining <= 0) {
-                clearInterval(resendCooldownInterval);
-                if (otpResendBtn) otpResendBtn.disabled = false;
-            }
-        }, 1000);
-    };
-
     const showFormView = () => {
-        clearInterval(resendCooldownInterval);
-        if (otpView && !otpView.classList.contains('hidden')) {
-            gsap.to(otpView, {
-                autoAlpha: 0, x: 24, duration: 0.28, ease: 'power2.in',
-                onComplete: () => {
-                    otpView.classList.add('hidden');
-                    if (form) {
-                        form.classList.remove('hidden');
-                        gsap.fromTo(form, { autoAlpha: 0, x: -24 }, { autoAlpha: 1, x: 0, duration: 0.35, ease: 'power3.out' });
-                    }
-                }
-            });
-        } else if (form) {
+        if (form) {
             form.classList.remove('hidden');
             gsap.set(form, { autoAlpha: 1, x: 0 });
-        }
-    };
-
-    const showOtpView = (email) => {
-        if (otpEmailLabel) otpEmailLabel.textContent = email;
-        clearOtpError();
-        resetOtpInputs();
-        startResendCooldown(60);
-
-        if (form) {
-            gsap.to(form, {
-                autoAlpha: 0, x: -24, duration: 0.28, ease: 'power2.in',
-                onComplete: () => {
-                    form.classList.add('hidden');
-                    if (otpView) {
-                        otpView.classList.remove('hidden');
-                        gsap.fromTo(otpView, { autoAlpha: 0, x: 24 }, {
-                            autoAlpha: 1, x: 0, duration: 0.35, ease: 'power3.out',
-                            onComplete: () => {
-                                gsap.from(otpInputs, { scale: 0.5, autoAlpha: 0, stagger: 0.045, duration: 0.3, ease: 'back.out(2.5)' });
-                            }
-                        });
-                    }
-                }
-            });
-        }
-    };
-
-    otpInputs.forEach((input, idx) => {
-        on(input, 'input', () => {
-            input.value = input.value.replace(/\D/g, '').slice(0, 1);
-            if (input.value && idx < otpInputs.length - 1) otpInputs[idx + 1].focus();
-        });
-        on(input, 'keydown', (e) => {
-            if (e.key === 'Backspace' && !input.value && idx > 0) otpInputs[idx - 1].focus();
-        });
-        on(input, 'paste', (e) => {
-            const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
-            if (!pasted) return;
-            e.preventDefault();
-            pasted.split('').forEach((digit, i) => { if (otpInputs[i]) otpInputs[i].value = digit; });
-            otpInputs[Math.min(pasted.length, otpInputs.length) - 1]?.focus();
-        });
-    });
-
-    const requestSendCode = async (email) => {
-        const res = await fetch(`${EMAIL_OTP_FUNCTION_URL}?action=send-code`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.message || 'Nie udało się wysłać kodu.');
-        return data;
-    };
-
-    const requestVerifyCode = async (email, code) => {
-        const res = await fetch(`${EMAIL_OTP_FUNCTION_URL}?action=verify-code`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, code }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.message || 'Nieprawidłowy kod.');
-        return data;
-    };
-
-    const requestMarkVerified = async (user) => {
-        try {
-            const idToken = await user.getIdToken();
-            await fetch(`${EMAIL_OTP_FUNCTION_URL}?action=mark-verified`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${idToken}`,
-                },
-            });
-        } catch (err) {
-            console.error('[Login] Nie udało się oznaczyć emaila jako zweryfikowany:', err);
         }
     };
 
@@ -747,7 +610,6 @@ function setupLoginPanel() {
     });
     on(closeBtn, 'click', closePanel);
     window.addEventListener('skycast:open-login-panel', openPanel);
-    on(registerToggleBtn, 'click', () => setRegisterMode(!isRegisterMode));
 
     on(form, 'submit', async (e) => {
         e.preventDefault();
@@ -762,14 +624,7 @@ function setupLoginPanel() {
 
         setSubmitting(true);
         try {
-            if (isRegisterMode) {
-                await requestSendCode(email);
-                pendingRegisterEmail = email;
-                pendingRegisterPassword = password;
-                showOtpView(email);
-            } else {
-                await signInWithEmailAndPassword(auth, email, password);
-            }
+            await signInWithEmailAndPassword(auth, email, password);
         } catch (err) {
             console.error('[Login] Błąd logowania/rejestracji:', err);
             showError(resolveAuthErrorMessage(err));
@@ -794,39 +649,6 @@ function setupLoginPanel() {
     on(appleBtn, 'click', () => handleSocialLogin(appleProvider));
     on(googleBtn, 'click', () => handleSocialLogin(googleProvider));
     on(githubBtn, 'click', () => handleSocialLogin(githubProvider));
-    on(otpBackBtn, 'click', showFormView);
-    on(otpResendBtn, 'click', async () => {
-        if (otpResendBtn.disabled) return;
-        clearOtpError();
-        try {
-            await requestSendCode(pendingRegisterEmail);
-            startResendCooldown(60);
-        } catch (err) {
-            showOtpError(resolveAuthErrorMessage(err));
-        }
-    });
-
-    on(otpConfirmBtn, 'click', async () => {
-        clearOtpError();
-        const code = getOtpCode();
-        if (code.length !== 6) {
-            showOtpError('Wpisz wszystkie 6 cyfr kodu.');
-            return;
-        }
-
-        otpConfirmBtn.disabled = true;
-        try {
-            await requestVerifyCode(pendingRegisterEmail, code);
-            const credential = await createUserWithEmailAndPassword(auth, pendingRegisterEmail, pendingRegisterPassword);
-            await requestMarkVerified(credential.user);
-        } catch (err) {
-            console.error('[Login] Błąd weryfikacji kodu / zakładania konta:', err);
-            showOtpError(resolveAuthErrorMessage(err));
-        } finally {
-            otpConfirmBtn.disabled = false;
-        }
-    });
-
     onAuthStateChanged(auth, (user) => {
         if (user && panel && !panel.classList.contains('hidden')) {
             closePanel();

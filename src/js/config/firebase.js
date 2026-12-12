@@ -15,7 +15,6 @@ import {
     signInWithPopup,
     signInWithCredential,
     signInWithEmailAndPassword,
-    createUserWithEmailAndPassword,
     signOut
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
@@ -46,7 +45,6 @@ export {
     signInWithPopup,
     signInWithCredential,
     signInWithEmailAndPassword,
-    createUserWithEmailAndPassword,
     signOut,
     GoogleAuthProvider,
     GithubAuthProvider,
@@ -61,6 +59,5 @@ export {
 export const FIREBASE_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app"; // Kept for backward compatibility with the weather call in main.js
 export const WEATHER_FUNCTION_URL = "https://getgoogleweather-qveh37fgia-uc.a.run.app";
 export const NOTIFICATION_FUNCTION_URL = "https://fetchexternalservice-qveh37fgia-uc.a.run.app";
-export const EMAIL_OTP_FUNCTION_URL = "https://manageemailverification-qveh37fgia-uc.a.run.app";
 
 export const GCP_WEATHER_API_URL = "https://weather.googleapis.com/v1/current";
