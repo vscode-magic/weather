@@ -484,15 +484,10 @@ function tryInitializeOneTap() {
                 use_fedcm: true
             });
 
+            // With FedCM the browser controls the prompt; display/skip-reason notifications are no longer provided.
             google.accounts.id.prompt((notification) => {
-                if (notification.isNotDisplayed()) {
-                    console.warn("⚠️ [One Tap] Prompt nie wyświetlił się:", notification.getNotDisplayedReason());
-                } else if (notification.isSkippedMoment()) {
-                    console.warn("⚠️ [One Tap] Pominięto wyświetlanie:", notification.getSkippedReason());
-                } else if (notification.isDismissedMoment()) {
+                if (notification.isDismissedMoment()) {
                     console.log("ℹ️ [One Tap] Użytkownik zamknął prompt One Tap.");
-                } else {
-                    console.log("🔔 [One Tap] Prompt wyświetlił się poprawnie.");
                 }
             });
         } catch (gError) {
