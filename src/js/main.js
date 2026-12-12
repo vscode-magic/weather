@@ -2506,7 +2506,6 @@ async function fetchServiceNotification(serviceId) {
 
                         console.log(`%c${cEmoji} [SkyCast Biosphere Engine] Odebrano świeżą pulę ${cTitle}!`, cColor);
                         console.log(`📥 Pobrano ${payload.length} zunifikowanych obiektów (RSS + Real-time Indicators).`);
-                        console.table(payload.map(item => ({ Typ: item.type, Tytuł: item.title, Źródło: item.sourceName })));
 
                         const now = Date.now();
                         const localCacheRaw = localStorage.getItem(cKey);
@@ -2557,14 +2556,12 @@ async function fetchServiceNotification(serviceId) {
                     if (payload && Array.isArray(payload)) {
                         console.log(`%c🍏 [SkyCast Apple Engine] Zsynchronizowano agregator newsów Apple!`, 'color: #a3a3a3; font-weight: bold;');
                         console.log(`📥 Pobrano ${payload.length} najnowszych wpisów (MacRumors & 9to5Mac).`);
-                        console.table(payload.map(item => ({ Tytuł: item.title, Autor: item.author, Data: item.pubDate })));
                     }
                     break;
                 case "samsung_galaxy":
                     if (payload && Array.isArray(payload)) {
                         console.log(`%c📱 [SkyCast Samsung Engine] Zsynchronizowano strumień Galaxy Insights!`, 'color: #3b82f6; font-weight: bold;');
                         console.log(`📥 Pobrano ${payload.length} najnowszych wpisów (SamMobile & Samsung Newsroom).`);
-                        console.table(payload.map(item => ({ Tytuł: item.title, Autor: item.author, Data: item.pubDate })));
                     }
                     break;
                 case "spacex_launch":
