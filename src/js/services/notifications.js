@@ -242,7 +242,7 @@ export const SkyCastDatabase = {
         const targetLat = lat || window.LAT || 52.2297;
         const targetLon = lon || window.LON || 21.0122;
         try {
-            const response = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${targetLat}&longitude=${targetLon}&models=gem_regional&current=temperature_2m&timezone=auto`);
+            const response = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${targetLat}&longitude=${targetLon}&current=temperature_2m&timezone=auto`);
             if (response.ok) {
                 const data = await response.json();
                 if (data && data.current && typeof skycast !== 'undefined' && skycast.notify) {
