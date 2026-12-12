@@ -258,6 +258,10 @@ async function fetchRssAsItems(url, limit, defaultAuthor) {
 // ============================================================================
 // --- PROXY DLA ZEWNĘTRZNYCH USŁUG (fetchExternalService) ---
 // ============================================================================
+// Cache ostatniej udanej odpowiedzi Space Devs (limit darmowego API jest niski)
+let spaceDevsCache = { launch: null, ts: 0 };
+const SPACE_DEVS_TTL_MS = 10 * 60 * 1000;
+
 exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secrets: ["NASA_API_KEY"] }, async (req, res) => {
     res.set('Access-Control-Allow-Origin', '*');
     if (req.method === 'OPTIONS') return res.status(204).send('');
@@ -294,20 +298,25 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                 }
             } else {
                 console.log("📱 [SkyCast Samsung Proxy] Pobieranie RSS...");
+                let samMobileOk = true;
                 try {
                     primaryNews = await fetchRssAsItems("https://www.sammobile.com/feed/", 3, "SamMobile Team");
                     sourceString = "SamMobile Premium Intelligence Feed";
                 } catch (samErr) {
+                    samMobileOk = false;
                     console.warn("⚠️ SamMobile niedostępny, przełączanie na źródło oficjalne Samsung:", samErr.message);
                     primaryNews = await fetchRssAsItems("https://news.samsung.com/global/feed", 3, "Samsung Corporate Newsroom");
                     sourceString = "Samsung Official Newsroom Feed";
                 }
 
-                try {
-                    secondaryNews = await fetchRssAsItems("https://news.samsung.com/global/feed", 2, "Samsung Corporate Newsroom");
-                    sourceString = "SkyCast Consolidated Samsung Data Stream (SamMobile & Official Newsroom)";
-                } catch (secError) {
-                    console.warn("⚠️ [Samsung Newsroom Bridge] Pomijanie dodatkowego feedu:", secError.message);
+                // Drugie źródło tylko wtedy, gdy główne to SamMobile (inaczej byłyby duplikaty)
+                if (samMobileOk) {
+                    try {
+                        secondaryNews = await fetchRssAsItems("https://news.samsung.com/global/feed", 2, "Samsung Corporate Newsroom");
+                        sourceString = "SkyCast Consolidated Samsung Data Stream (SamMobile & Official Newsroom)";
+                    } catch (secError) {
+                        console.warn("⚠️ [Samsung Newsroom Bridge] Pomijanie dodatkowego feedu:", secError.message);
+                    }
                 }
             }
 
@@ -582,21 +591,34 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
         case "spacex_launch": {
             console.log("🚀 [SkyCast SpaceX Proxy] Pobieranie danych o najbliższym starcie z The Space Devs API...");
             try {
-                const spaceDevsUrl = "https://ll.thespacedevs.com/2.2.0/launch/upcoming/?lsp__name=SpaceX&limit=1";
-                const upstreamResponse = await fetch(spaceDevsUrl, {
-                    method: "GET",
-                    headers: {
-                        "Accept": "application/json",
-                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                let launch;
+                if (spaceDevsCache.launch && Date.now() - spaceDevsCache.ts < SPACE_DEVS_TTL_MS) {
+                    launch = spaceDevsCache.launch;
+                } else {
+                    try {
+                        const spaceDevsUrl = "https://ll.thespacedevs.com/2.2.0/launch/upcoming/?lsp__name=SpaceX&limit=1";
+                        const upstreamResponse = await fetch(spaceDevsUrl, {
+                            method: "GET",
+                            headers: {
+                                "Accept": "application/json",
+                                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                            }
+                        });
+
+                        if (!upstreamResponse.ok) {
+                            throw new Error(`The Space Devs API returned status code: ${upstreamResponse.status}`);
+                        }
+
+                        const json = await upstreamResponse.json();
+                        launch = json.results?.[0];
+                        if (launch) spaceDevsCache = { launch, ts: Date.now() };
+                    } catch (fetchErr) {
+                        // 429 lub błąd sieci: użyj ostatniej dobrej odpowiedzi, jeśli jest
+                        if (!spaceDevsCache.launch) throw fetchErr;
+                        console.warn("⚠️ Space Devs niedostępny, używam ostatniej udanej odpowiedzi:", fetchErr.message);
+                        launch = spaceDevsCache.launch;
                     }
-                });
-
-                if (!upstreamResponse.ok) {
-                    throw new Error(`The Space Devs API returned status code: ${upstreamResponse.status}`);
                 }
-
-                const json = await upstreamResponse.json();
-                const launch = json.results?.[0];
 
                 if (!launch) {
                     throw new Error("Brak nadchodzących misji w odpowiedzi API.");
