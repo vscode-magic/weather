@@ -4,6 +4,8 @@
  * request reduction via URL fusion, and bandwidth-overflow protection.
  */
 
+import { fetchWithNotice } from '../utils/networkNotice.js';
+
 // Active Open-Meteo weather model. 'icon_seamless' (DWD) | 'ecmwf_seamless' | 'best_match' | 'gfs_seamless'
 // IMPORTANT: only ever put ONE model here. Multiple comma-separated models
 // suffix every field name (e.g. weather_code_icon_seamless) and break the
@@ -103,7 +105,7 @@ class WeatherScheduler {
             // surface_pressure_max nie istnieje w Open-Meteo - zamienione na pressure_msl_mean
             const singleCombinedUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&timezone=auto&forecast_days=7&hourly=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m,precipitation_probability&daily=weather_code,temperature_2m_max,apparent_temperature_max,wind_speed_10m_max,sunrise,sunset,pressure_msl_mean,relative_humidity_2m_max&models=${ACTIVE_WEATHER_MODEL}`;
 
-            const res = await fetch(singleCombinedUrl, { signal });
+            const res = await fetchWithNotice(singleCombinedUrl, { signal });
 
             if (!res.ok) {
                 // If the server reports a load error (503, 502, 429), throw so it's caught below
