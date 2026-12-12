@@ -298,26 +298,28 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                 }
             } else {
                 console.log("📱 [SkyCast Samsung Proxy] Pobieranie RSS...");
-                let samMobileOk = true;
-                try {
-                    primaryNews = await fetchRssAsItems("https://www.sammobile.com/feed/", 3, "SamMobile Team");
-                    sourceString = "SamMobile Premium Intelligence Feed";
-                } catch (samErr) {
-                    samMobileOk = false;
-                    console.warn("⚠️ SamMobile niedostępny, przełączanie na źródło oficjalne Samsung:", samErr.message);
-                    primaryNews = await fetchRssAsItems("https://news.samsung.com/global/feed", 3, "Samsung Corporate Newsroom");
-                    sourceString = "Samsung Official Newsroom Feed";
-                }
-
-                // Drugie źródło tylko wtedy, gdy główne to SamMobile (inaczej byłyby duplikaty)
-                if (samMobileOk) {
+                const samsungSources = [
+                    { name: "SamMobile", url: "https://www.sammobile.com/feed/", author: "SamMobile Team" },
+                    { name: "Samsung Newsroom", url: "https://news.samsung.com/global/feed", author: "Samsung Corporate Newsroom" },
+                    { name: "SammyFans", url: "https://www.sammyfans.com/feed/", author: "SammyFans Team" },
+                    { name: "Android Headlines", url: "https://www.androidheadlines.com/category/samsung/feed", author: "Android Headlines" }
+                ];
+                const samsungResults = [];
+                for (const src of samsungSources) {
+                    if (samsungResults.length >= 2) break;
                     try {
-                        secondaryNews = await fetchRssAsItems("https://news.samsung.com/global/feed", 2, "Samsung Corporate Newsroom");
-                        sourceString = "SkyCast Consolidated Samsung Data Stream (SamMobile & Official Newsroom)";
-                    } catch (secError) {
-                        console.warn("⚠️ [Samsung Newsroom Bridge] Pomijanie dodatkowego feedu:", secError.message);
+                        const items = await fetchRssAsItems(src.url, samsungResults.length === 0 ? 3 : 2, src.author);
+                        samsungResults.push({ name: src.name, items });
+                    } catch (srcErr) {
+                        console.warn(`⚠️ [Samsung Proxy] ${src.name} niedostępny:`, srcErr.message);
                     }
                 }
+                if (samsungResults.length === 0) {
+                    throw new Error("Wszystkie źródła Samsung zwróciły błąd.");
+                }
+                primaryNews = samsungResults[0].items;
+                secondaryNews = samsungResults.slice(1).flatMap(r => r.items);
+                sourceString = "SkyCast Samsung Data Stream (" + samsungResults.map(r => r.name).join(" & ") + ")";
             }
 
             return res.json({
