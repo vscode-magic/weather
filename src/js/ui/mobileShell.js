@@ -250,7 +250,7 @@ function registerMobileCitySwitchListener() {
             if (typeof window.mobileSwitchCityBridge === 'function') {
                 window.mobileSwitchCityBridge(city);
             } else {
-                const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(city)}&limit=1`);
+                const response = await fetchWithNotice(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(city)}&limit=1`);
                 const data = await response.json();
 
                 if (data && data.length > 0) {
@@ -1141,7 +1141,7 @@ function initMobileSearchMap() {
         const { lat, lng } = e.latlng;
 
         try {
-            const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=10`);
+            const response = await fetchWithNotice(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=10`);
             const data = await response.json();
             const cityName = data.address.city || data.address.town || data.address.village || "Wybrany punkt";
             const weatherRes = await fetchWithNotice(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true`);
@@ -2164,7 +2164,7 @@ async function refreshRadarOverlayLayer(mode) {
     if (!radarMapInstance) return;
 
     try {
-        const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+        const res = await fetchWithNotice('https://api.rainviewer.com/public/weather-maps.json');
         const json = await res.json();
         const host = json && json.host;
 

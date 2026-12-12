@@ -2145,7 +2145,7 @@ async function initGlobalCitiesWeather() {
     try {
         const weatherPromises = GLOBAL_METROPOLISES.map(city => {
             const url = `${FIREBASE_FUNCTION_URL}/getGoogleWeather?lat=${city.lat}&lon=${city.lon}`;
-            return fetch(url)
+            return fetchWithNotice(url)
                 .then(res => {
                     if (!res.ok) throw new Error(`Błąd serwera: ${res.status}`);
                     return res.json();
@@ -3149,7 +3149,7 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
             lat = presetLat;
             lon = presetLon;
         } else {
-            const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(city)}&limit=1&accept-language=en`);
+            const response = await fetchWithNotice(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(city)}&limit=1&accept-language=en`);
             const data = await response.json();
 
             if (requestToken !== mobileCityRequestToken) {
