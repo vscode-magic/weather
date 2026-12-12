@@ -2009,48 +2009,6 @@ body.modal-open .m-top-right-btn {
     pointer-events: none;
 }
 
-.m-login-otp-view {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-
-.m-login-otp-info {
-    text-align: center;
-    font-size: 0.85rem;
-    color: rgba(255, 255, 255, 0.65);
-    margin: 0 0 4px 0;
-}
-
-.m-login-otp-info strong {
-    color: #ffffff;
-}
-
-.m-login-otp-inputs {
-    display: flex;
-    justify-content: center;
-    gap: 8px;
-}
-
-.m-login-otp-box {
-    width: 44px;
-    height: 54px;
-    text-align: center;
-    font-size: 1.3rem;
-    font-weight: 700;
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 12px;
-    outline: none;
-    transition: border-color 0.2s ease, background 0.2s ease;
-}
-
-.m-login-otp-box:focus {
-    border-color: rgba(59, 130, 246, 0.7);
-    background: rgba(255, 255, 255, 0.11);
-}
-
 .m-login-social {
     flex-shrink: 0;
     padding: 0 24px calc(env(safe-area-inset-bottom, 16px) + 20px) 24px;
