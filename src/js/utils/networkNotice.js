@@ -6,6 +6,7 @@ const MESSAGES = {
 
 let noticeEl = null;
 let hideTimer = null;
+let currentKind = null;
 
 function ensureNotice() {
     if (noticeEl) return noticeEl;
@@ -37,6 +38,7 @@ export function showNetworkNotice(kind) {
     if (!document.body) return;
     const el = ensureNotice();
     el.textContent = MESSAGES[kind] || MESSAGES.offline;
+    currentKind = MESSAGES[kind] ? kind : 'offline';
     el.style.display = 'block';
 
     clearTimeout(hideTimer);
@@ -47,6 +49,7 @@ export function showNetworkNotice(kind) {
 
 export function hideNetworkNotice() {
     clearTimeout(hideTimer);
+    currentKind = null;
     if (noticeEl) noticeEl.style.display = 'none';
 }
 
@@ -54,11 +57,15 @@ window.addEventListener('offline', () => showNetworkNotice('offline'));
 window.addEventListener('online', hideNetworkNotice);
 
 
-// Zamiennik fetch(): sam pokazuje komunikat przy HTTP 429 i przy braku sieci.
 export async function fetchWithNotice(url, options) {
     try {
         const res = await fetch(url, options);
-        if (res.status === 429) showNetworkNotice('rate');
+        if (res.status === 429) {
+            showNetworkNotice('rate');
+        } else if (currentKind === 'offline') {
+            // Połączenie wróciło: schowaj stary komunikat o braku sieci
+            hideNetworkNotice();
+        }
         return res;
     } catch (err) {
         // fetch rzuca TypeError, gdy nie ma sieci
