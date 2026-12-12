@@ -262,6 +262,10 @@ async function fetchRssAsItems(url, limit, defaultAuthor) {
 let spaceDevsCache = { launch: null, ts: 0 };
 const SPACE_DEVS_TTL_MS = 10 * 60 * 1000;
 
+// Cache NASA APOD (zdjęcie dnia zmienia się raz na dobę)
+let nasaApodCache = { data: null, ts: 0 };
+const NASA_APOD_TTL_MS = 6 * 60 * 60 * 1000;
+
 exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secrets: ["NASA_API_KEY"] }, async (req, res) => {
     res.set('Access-Control-Allow-Origin', '*');
     if (req.method === 'OPTIONS') return res.status(204).send('');
@@ -302,7 +306,6 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                     { name: "SamMobile", url: "https://www.sammobile.com/feed/", author: "SamMobile Team" },
                     { name: "Samsung Newsroom", url: "https://news.samsung.com/global/feed", author: "Samsung Corporate Newsroom" },
                     { name: "SammyFans", url: "https://www.sammyfans.com/feed/", author: "SammyFans Team" },
-                    { name: "Android Headlines", url: "https://www.androidheadlines.com/category/samsung/feed", author: "Android Headlines" }
                 ];
                 const samsungResults = [];
                 for (const src of samsungSources) {
@@ -709,6 +712,10 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
         return res.json(staticPayload);
     }
 
+    if (serviceId === "nasa_deep_space" && nasaApodCache.data && Date.now() - nasaApodCache.ts < NASA_APOD_TTL_MS) {
+        return res.json({ success: true, source: "NASA APOD Cloud Infrastructure", data: nasaApodCache.data });
+    }
+
     try {
         const upstreamResponse = await fetch(url, {
             method: "GET",
@@ -722,6 +729,9 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
         if (!upstreamResponse.ok) {
             if (serviceId === "nasa_deep_space" && (upstreamResponse.status === 503 || upstreamResponse.status === 429)) {
                 console.warn("⚠️ Serwer NASA zwrócił status przeciążenia/limitu. Serwuję dane z lokalnego Mirror Cache...");
+                if (nasaApodCache.data) {
+                    return res.json({ success: true, source: "NASA APOD Cloud Infrastructure", data: nasaApodCache.data });
+                }
                 return res.json({
                     success: true,
                     source: "SkyCast Static Data Engine (v5 Mirror Fallback)",
@@ -744,6 +754,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
         if (serviceId === "nasa_deep_space") {
             sourceString = "NASA APOD Cloud Infrastructure";
             console.log(`🚀 [200 OK] NASA APOD: ${json.title}`);
+            nasaApodCache = { data: json, ts: Date.now() };
         } else if (serviceId === "usgs_seismology") {
             finalPayload = json.features?.[0]?.properties || null;
             sourceString = "USGS Global Seismology Stream";
@@ -757,6 +768,10 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
 
     } catch (e) {
         console.error(`❌ Error occurred on proxying ${serviceId}:`, e.message);
+
+        if (serviceId === "nasa_deep_space" && nasaApodCache.data) {
+            return res.json({ success: true, source: "NASA APOD Cloud Infrastructure", data: nasaApodCache.data });
+        }
 
         if (serviceId === "nasa_deep_space") {
             return res.json({
