@@ -782,6 +782,7 @@ export const EventDispatcher = {
 
         if (shouldOpen) {
             this.markAllAsRead();
+            this.discardQueuedToasts();
             this.syncThemeStyles();
             gsap.killTweensOf(panel);
             gsap.set(panel, { visibility: "visible" });
@@ -809,7 +810,22 @@ export const EventDispatcher = {
         const validatedItem = NotificationFactory.create(rawNotification);
         if (manager.queue.some(item => item.id === validatedItem.id)) return;
 
+        // Nobody is signed in: no notifications at all.
+        if (manager.signedOut) return;
+
         const wasSeenBefore = manager.seenToasts.includes(validatedItem.id);
+
+        // The panel is open: the user sees the full list right now, so no popup is queued.
+        if (manager.panelOpen && !wasSeenBefore) {
+            this.rememberSeen([validatedItem.id]);
+            if (!manager.history.some(item => item.id === validatedItem.id)) {
+                manager.history.unshift(validatedItem);
+                this.saveToStorage();
+                this.renderHistoryList();
+                this.updateBadgeCount(true);
+            }
+            return;
+        }
 
         if (wasSeenBefore) {
             if (!manager.history.some(item => item.id === validatedItem.id)) {
@@ -850,7 +866,13 @@ export const EventDispatcher = {
 
             // Only turn off the bell effects/animation if there are NO unread messages
             if (!hasUnread) {
-                SkyCastSignalizer.executeStop();
+                if (manager.history.length === 0) {
+                    SkyCastSignalizer.executeStop();
+                    this._syncBellStateAfterStop();
+                } else {
+                    // Read notifications remain: the bell keeps its dot, so let the bell engine decide.
+                    this.syncBellAnimation();
+                }
             }
             return;
         }
@@ -1051,6 +1073,56 @@ export const EventDispatcher = {
         });
     },
 
+    // Remembers ids of popups that must not be shown (anymore), so they never pop up again.
+    rememberSeen(ids) {
+        const manager = window.skycastManager;
+        ids.forEach(id => {
+            if (!manager.seenToasts.includes(id)) manager.seenToasts.push(id);
+        });
+        if (manager.seenToasts.length > manager.config.maxSeenToastsSize) {
+            manager.seenToasts = manager.seenToasts.slice(-manager.config.maxSeenToastsSize);
+        }
+        localStorage.setItem('skycast_seen_toasts', JSON.stringify(manager.seenToasts));
+    },
+
+    // Everything waiting as a popup is already visible in the panel: drop it from the queue
+    // and remember it as seen, so it does not pop up after the panel is closed.
+    discardQueuedToasts() {
+        const manager = window.skycastManager;
+        if (manager.queue.length === 0) return;
+        this.rememberSeen(manager.queue.map(item => item.id));
+        manager.queue = [];
+    },
+
+    // Local-only reset for the signed-out state. It never writes to the cloud (the account's
+    // notifications stay in Firestore), but removes every trace of them in this browser.
+    resetLocalState() {
+        const manager = window.skycastManager;
+        manager.queue = [];
+        manager.history = [];
+        manager.seenToasts = [];
+        manager.isProcessing = false;
+        localStorage.removeItem('skycast_notif_history');
+        localStorage.removeItem('skycast_seen_toasts');
+
+        const toastContainer = document.getElementById('skycast-toast-container');
+        if (toastContainer) toastContainer.innerHTML = '';
+
+        this.renderHistoryList();
+        this.updateBadgeCount(false);
+        SkyCastSignalizer.executeStop();
+        this._syncBellStateAfterStop();
+    },
+
+    // After a hard stop of the bell (SkyCastSignalizer.executeStop) the player sits on frame 0 and
+    // nothing is playing, so the bell state machine has to be told the same thing.
+    _syncBellStateAfterStop() {
+        this._clearBellListeners(document.getElementById('notificationBell'));
+        this._pendingResetAfterPlay = false;
+        this._bellState = 'idle';
+        this._lastUnreadCount = 0;
+    },
+
     markAllAsRead() {
         const manager = window.skycastManager;
         let changed = false;
@@ -1148,6 +1220,7 @@ export const EventDispatcher = {
 
     /** Clears the 'frame'/'complete' listeners from the previous playback, to avoid leaks and duplicate handlers. */
     _clearBellListeners(bell) {
+        clearTimeout(this._bellWatchdog);
         if (!bell) return;
         if (this._bellFrameHandler) {
             bell.removeEventListener('frame', this._bellFrameHandler);
@@ -1217,6 +1290,16 @@ export const EventDispatcher = {
         bell.removeAttribute('loop');
 
         this._bellState = 'playing';
+
+        // A new playback cancels any earlier "reset when finished" request: that request was made
+        // when nothing was unread, and now there is something unread again.
+        this._pendingResetAfterPlay = false;
+
+        // Safety net: if the 'complete' event is ever lost, finish the playback ourselves.
+        clearTimeout(this._bellWatchdog);
+        this._bellWatchdog = setTimeout(() => {
+            if (this._bellState === 'playing') this._freezeAtEnd(player, bell);
+        }, 2000);
 
         // 🛡️ SAFEGUARD: even if the animation reaches a natural 'complete' despite the segment,
         // it still lands exactly on END_FRAME and never disappears.
@@ -1321,11 +1404,21 @@ export const EventDispatcher = {
         this._applyBellThemeColor();
 
         const unreadCount = this._getUnreadCount();
+        const totalCount = window.skycastManager?.history?.length || 0;
         const isNewNotification = unreadCount > this._lastUnreadCount;
         this._lastUnreadCount = unreadCount;
 
+        // Notifications exist, but all of them are read: the bell stays on its final frame
+        // (red dot), without a counter and without replaying the animation.
+        if (unreadCount === 0 && totalCount > 0) {
+            this._pendingResetAfterPlay = false;
+            if (this._bellState === 'playing' || this._bellState === 'settled') return;
+            this._freezeAtEnd(player, bell);
+            return;
+        }
+
         if (unreadCount === 0) {
-            // Everything read / no notifications: return to the neutral frame (0).
+        // No notifications at all: return to the neutral frame (0).
             if (this._bellState === 'idle') {
                 // Already at 0, nothing to do.
                 return;
@@ -1356,6 +1449,7 @@ export const EventDispatcher = {
 
     clearAllHistory() {
         const manager = window.skycastManager;
+        this.discardQueuedToasts();
         const list = document.getElementById('notification-center-list');
         const items = list?.querySelectorAll('.center-notif-item');
 

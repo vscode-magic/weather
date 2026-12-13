@@ -542,6 +542,8 @@ onAuthStateChanged(auth, async (user) => {
     if (user) {
         console.log("🔒 [Auth] User verified successfully:", user.uid);
 
+        if (window.skycastManager) window.skycastManager.signedOut = false;
+
         if (window.oneTapInitialized && typeof google !== 'undefined' && google.accounts?.id) {
             google.accounts.id.cancel();
             window.oneTapInitialized = false;
@@ -588,7 +590,8 @@ onAuthStateChanged(auth, async (user) => {
         if (mobileTopLeftBtnLoggedOut) mobileTopLeftBtnLoggedOut.innerHTML = '<i class="ph ph-user"></i>';
 
         if (window.skycastManager) {
-            window.skycastManager.queue = [];
+            window.skycastManager.signedOut = true;
+            EventDispatcher.resetLocalState();
         }
 
         savedLocations = [];
