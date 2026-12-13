@@ -2028,9 +2028,26 @@ function updateRadarLocationMarker(lat, lon) {
     }
 }
 
+let pendingRadarArgs = null;
+
+// When a user signs in after the radar was skipped, render it with the last requested arguments.
+window.addEventListener('skycast:map-access', (e) => {
+    if (e.detail && e.detail.allowed && pendingRadarArgs) {
+        const args = pendingRadarArgs;
+        pendingRadarArgs = null;
+        renderMobileRadarCard(...args);
+    }
+});
+
 export async function renderMobileRadarCard(lat, lon, fetchHourlyData) {
     const section = document.getElementById('m-radar-card');
     if (!section || typeof fetchHourlyData !== 'function') return;
+
+    // Maps are for signed-in users only: remember the request and render once access is granted.
+    if (window.__skycastMapAllowed !== true) {
+        pendingRadarArgs = [lat, lon, fetchHourlyData];
+        return;
+    }
 
     initMobileRadarMap();
     if (!radarMapInstance) return;

@@ -22,6 +22,7 @@ import {
 import { renderHourlyView } from "./ui/hourlyForecast.js";
 import { escapeHtml } from "./utils/escapeHtml.js";
 import { fetchWithNotice } from "./utils/networkNotice.js";
+import { setMapAllowed, initMapLocks } from "./utils/mapGate.js";
 import { fetchHybridWeatherData, fetchHourlyData, fetchDailySummary, normalizeHybridData } from "./api/openMeteo.js";
 import { skycastScheduler } from "./api/weatherScheduler.js";
 import { convertTemp, mapWMOToIcon, getWeatherDescription } from "./utils/weatherUtils.js";
@@ -408,16 +409,27 @@ window.fetchCityPredictions = async function (query) {
 
 initGoogleServices();
 initMapAndChartLogic();
+initMapLocks();
+
+// The lock panel on the maps asks for sign-in through this event.
+window.addEventListener('skycast:request-login', () => {
+    if (auth.currentUser) return;
+    if (deviceMode.isMobile()) {
+        window.dispatchEvent(new CustomEvent('skycast:open-login-panel'));
+    } else {
+        login();
+    }
+});
 
 const weatherIcons = {
-    // Dzień
+    // Day
     sunny: "https://lottie.host/942a5f4b-ac20-4515-a67e-b1f8ddcd7717/vFAzQT18X7.lottie",
     clear: "https://lottie.host/942a5f4b-ac20-4515-a67e-b1f8ddcd7717/vFAzQT18X7.lottie",
     partlyCloudy: "https://lottie.host/2e937a1d-7bb2-487a-ab81-31284f0aca5d/dovv1rIzQG.lottie",
     partlyCloudyDay: "https://lottie.host/2e937a1d-7bb2-487a-ab81-31284f0aca5d/dovv1rIzQG.lottie",
     cloudy: "https://lottie.host/7cc10b87-9d3f-42b1-8f39-08e01669f95d/zByMTqeLBV.lottie",
 
-    // Opady i Burze
+    // Precipitation and Storms
     rain: "https://lottie.host/fcb69efa-fce8-460a-80c2-c5fd3028d844/IUf5fgVaRL.lottie",
     rainy: "https://lottie.host/fcb69efa-fce8-460a-80c2-c5fd3028d844/IUf5fgVaRL.lottie",
     drizzle: "https://lottie.host/d94210ed-ce9a-4194-8223-afc9f9390661/r44PToRcah.lottie",
@@ -431,12 +443,12 @@ const weatherIcons = {
     cloudyNight: "https://lottie.host/d47e62ee-848b-4013-bfda-ae20787fa940/jlyw0wDs9o.lottie",
     rainNight: "https://lottie.host/08393b06-4255-4348-a989-39c1aa862092/BnqSilbyTw.lottie",
 
-    // Atmosferyczne
+    // Atmospheric
     snow: "https://lottie.host/fb2bdfa3-0cc1-4e6f-ac36-6f995fc0eadf/yzH8lwtoGf.lottie",
     fog: "https://lottie.host/6986818c-8a88-4a47-891c-6d47a372aa52/I7HBQba3Lk.lottie",
     fogSun: "https://lottie.host/3cec7945-b8e2-4cb4-8d6c-b62135acee44/GE1z3ecAcH.lottie",
 
-    // UI
+    // Ui
     news: "ph-newspaper",
 };
 
@@ -543,6 +555,7 @@ onAuthStateChanged(auth, async (user) => {
         console.log("🔒 [Auth] User verified successfully:", user.uid);
 
         if (window.skycastManager) window.skycastManager.signedOut = false;
+        setMapAllowed(true);
 
         if (window.oneTapInitialized && typeof google !== 'undefined' && google.accounts?.id) {
             google.accounts.id.cancel();
@@ -593,6 +606,8 @@ onAuthStateChanged(auth, async (user) => {
             window.skycastManager.signedOut = true;
             EventDispatcher.resetLocalState();
         }
+
+        setMapAllowed(false);
 
         savedLocations = [];
         localStorage.removeItem('savedLocations');
@@ -1025,7 +1040,7 @@ async function initWeather() {
     container.className = "flex-1 flex-grow min-w-[360px] max-w-full flex gap-4 overflow-x-auto lg:overflow-x-visible xl:overflow-x-auto";
 
     weatherData.forEach((data, index) => {
-        // Prawidłowe wyciągnięcie kodu WMO z uwzględnieniem wszystkich możliwych nazw właściwości
+        // Correctly extracting the WMO code including all possible property names
         const wmoCode = data.currentWeatherCode
             ?? data.wmoCode
             ?? data.weatherCode
@@ -1033,12 +1048,12 @@ async function initWeather() {
             ?? data.code
             ?? 0;
 
-        // Dla pierwszego dnia sprawdzamy porę dnia (dzień/noc), dla kolejnych dni wymuszamy dzień (1)
+        // For the first day we check the time of day (day/night), for subsequent days we force day (1)
         const isDay = index === 0
             ? (data.isDay ?? dailyRaw.current_weather?.is_day ?? 1)
             : 1;
 
-        // Pobranie klucza i weryfikacja z mapą ikon
+        // Downloading the key and verifying with the icon map
         const iconKey = mapWMOToIcon(wmoCode, isDay);
         const iconUrl = weatherIcons[iconKey] || weatherIcons.sunny || weatherIcons.clear || '';
 
@@ -3619,7 +3634,7 @@ async function removeSavedLocationMobile(id) {
     const previous = savedLocations || [];
     const saved = previous.filter(s => String(s.id) !== String(id));
 
-    // Najpierw stan lokalny (działa offline), potem zapis do Firestore.
+    // First the local state (works offline), then saving to Firestore.
     savedLocations = saved;
     localStorage.setItem('savedLocations', JSON.stringify(saved));
     window.savedLocations = saved;

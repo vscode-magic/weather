@@ -1,5 +1,4 @@
-// Wspólna warstwa kafelków Google Map Tiles API dla mapy desktopowej i mobilnej.
-export const GOOGLE_MAPS_TILES_KEY = 'AIzaSyDK1nJW6xssncdrW-B0dvzrqnrGiP2mng8'; // klucz ograniczony wyłącznie do Map Tiles API
+export const GOOGLE_MAPS_TILES_KEY = 'AIzaSyDK1nJW6xssncdrW-B0dvzrqnrGiP2mng8';
 
 export const DARK_MAP_STYLE = [
     { elementType: "geometry", stylers: [{ color: "#212121" }] },
@@ -34,17 +33,20 @@ function getGoogleTileLayerClass() {
         initialize: function (options) {
             L.GridLayer.prototype.initialize.call(this, options);
             this._sessionToken = null;
-            this._sessionPromise = this._createSession();
+            this._sessionPromise = null; // created lazily, see _getSession()
         },
 
-        // Tworzy sesję Google Tiles API (wymagane przed pobraniem jakichkolwiek kafelków)
+        _getSession: function () {
+            if (!this._sessionPromise) this._sessionPromise = this._createSession();
+            return this._sessionPromise;
+        },
+
         _createSession: async function () {
             const body = {
                 mapType: this.options.googleMapType || 'roadmap',
                 language: 'en-US',
                 region: 'US'
             };
-            // "styles" jest akceptowane wyłącznie przy mapType: 'roadmap'
             if (this.options.styles && body.mapType === 'roadmap') {
                 body.styles = this.options.styles;
             }
@@ -64,7 +66,7 @@ function getGoogleTileLayerClass() {
 
                 const data = await res.json();
                 this._sessionToken = data.session;
-                this.redraw(); // przerysuj kafelki, które mogły próbować się załadować przed sesją
+                this.redraw();
                 return this._sessionToken;
             } catch (err) {
                 console.error('[SkyCast Map] Błąd sieci przy tworzeniu sesji Google Tiles:', err);
@@ -76,6 +78,12 @@ function getGoogleTileLayerClass() {
             const tile = document.createElement('img');
             tile.setAttribute('role', 'presentation');
 
+            // Maps are for signed-in users only: no session and no tile requests otherwise.
+            if (window.__skycastMapAllowed !== true) {
+                setTimeout(() => done(null, tile), 0);
+                return tile;
+            }
+
             const applySrc = (token) => {
                 if (token) {
                     tile.src = `https://tile.googleapis.com/v1/2dtiles/${coords.z}/${coords.x}/${coords.y}?session=${token}&key=${this.options.apiKey}`;
@@ -83,13 +91,13 @@ function getGoogleTileLayerClass() {
             };
 
             if (!this._sessionToken) {
-                this._sessionPromise.then(applySrc);
+                this._getSession().then(applySrc);
             } else {
                 applySrc(this._sessionToken);
             }
 
             tile.addEventListener('load', () => done(null, tile));
-            tile.addEventListener('error', () => done(null, tile)); // nie blokuj mapy przy pojedynczym błędzie kafelka
+            tile.addEventListener('error', () => done(null, tile));
 
             return tile;
         }
@@ -98,14 +106,16 @@ function getGoogleTileLayerClass() {
     return GoogleTileLayerClass;
 }
 
-// options: { apiKey, googleMapType, styles, maxZoom, minZoom, ... }
 export function createGoogleTileLayer(options) {
     const GoogleTileLayer = getGoogleTileLayerClass();
-    return new GoogleTileLayer(options);
+    const layer = new GoogleTileLayer(options);
+    window.addEventListener('skycast:map-access', (e) => {
+        if (e.detail && e.detail.allowed) layer.redraw();
+    });
+    return layer;
 }
 
 
-// Główna mapa mobilna: jasny albo ciemny styl, tak jak na desktopie.
 export function createMobileBaseLayer(isLightTheme) {
     return createGoogleTileLayer({
         apiKey: GOOGLE_MAPS_TILES_KEY,
@@ -118,7 +128,6 @@ export function createMobileBaseLayer(isLightTheme) {
     });
 }
 
-// Mapa radaru: jasna mapa bez etykiet (pod nakładką RainViewer).
 export function createRadarBaseLayer() {
     return createGoogleTileLayer({
         apiKey: GOOGLE_MAPS_TILES_KEY,

@@ -92,17 +92,21 @@ export function initMapAndChartLogic() {
             initialize: function (options) {
                 L.GridLayer.prototype.initialize.call(this, options);
                 this._sessionToken = null;
-                this._sessionPromise = this._createSession();
+                this._sessionPromise = null; // created lazily, see _getSession()
             },
 
-            // Tworzy sesję Google Tiles API (wymagane przed pobraniem jakichkolwiek kafelków)
+            // The session is created on the first tile request, so an unused layer costs no API call.
+            _getSession: function () {
+                if (!this._sessionPromise) this._sessionPromise = this._createSession();
+                return this._sessionPromise;
+            },
+
             _createSession: async function () {
                 const body = {
                     mapType: this.options.googleMapType || 'roadmap',
                     language: 'en-US',
                     region: 'US'
                 };
-                // "styles" jest akceptowane wyłącznie przy mapType: 'roadmap'
                 if (this.options.styles && body.mapType === 'roadmap') {
                     body.styles = this.options.styles;
                 }
@@ -134,6 +138,12 @@ export function initMapAndChartLogic() {
                 const tile = document.createElement('img');
                 tile.setAttribute('role', 'presentation');
 
+                // Maps are for signed-in users only: no session and no tile requests otherwise.
+                if (window.__skycastMapAllowed !== true) {
+                    setTimeout(() => done(null, tile), 0);
+                    return tile;
+                }
+
                 const applySrc = (token) => {
                     if (token) {
                         tile.src = `https://tile.googleapis.com/v1/2dtiles/${coords.z}/${coords.x}/${coords.y}?session=${token}&key=${GOOGLE_MAPS_TILES_KEY}`;
@@ -141,7 +151,7 @@ export function initMapAndChartLogic() {
                 };
 
                 if (!this._sessionToken) {
-                    this._sessionPromise.then(applySrc);
+                    this._getSession().then(applySrc);
                 } else {
                     applySrc(this._sessionToken);
                 }
@@ -316,6 +326,7 @@ export function initMapAndChartLogic() {
 
         async function refreshMarkers() {
             if (regions.length === 0) return;
+            if (window.__skycastMapAllowed !== true) return;
 
             const currentZoom = map.getZoom();
             const bounds = map.getBounds().pad(0.5);
@@ -474,6 +485,14 @@ export function initMapAndChartLogic() {
 
         map.on('moveend', debounce(refreshMarkers, 500));
         loadCities();
+
+        // Maps are for signed-in users only: when access is granted, load the tiles and the markers.
+        window.addEventListener('skycast:map-access', (e) => {
+            if (!(e.detail && e.detail.allowed)) return;
+            window.darkTile.redraw();
+            window.lightTile.redraw();
+            refreshMarkers();
+        });
 
         // Variable holding the currently in-flight request (prevents duplicate HTTP calls)
         let activeChartFetchPromise = null;
