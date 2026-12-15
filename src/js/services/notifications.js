@@ -1,4 +1,4 @@
-// services/notifications.js
+// Services/notifications.js
 
 
 import { auth, db } from "../config/firebase.js";
@@ -8,7 +8,7 @@ import { escapeHtml } from "../utils/escapeHtml.js";
 const NOTIF_META_STYLE = "color: var(--notif-text-secondary); font-weight: 600;";
 
 function sanitizeNotificationHtml(html) {
-    const tpl = document.createElement("template"); // zawartość <template> jest nieaktywna: skrypty i obrazki się nie uruchamiają
+    const tpl = document.createElement("template"); // <template> content is inactive: scripts and images do not run
     tpl.innerHTML = String(html ?? "");
 
     const walk = (node) => {
@@ -35,7 +35,7 @@ function sanitizeNotificationHtml(html) {
     return tpl.innerHTML;
 }
 
-// --- GLOBAL LOCK TO PREVENT DOUBLE LOGGING ---
+// ---GLOBAL LOCK TO PREVENT DOUBLE LOGGING ---
 if (window.skycastLogRendered === undefined) {
     window.skycastLogRendered = false;
 }
@@ -294,7 +294,7 @@ export const SkyCastDatabase = {
 };
 
 
-// --- SHARED TIME-FORMATTING LOGIC FOR ALL NOTIFICATIONS ---
+// ---SHARED TIME-FORMATTING LOGIC FOR ALL NOTIFICATIONS ---
 // Today -> time, Yesterday -> "Yesterday", 2-7 days -> "X days ago",
 // beyond a week -> full date. Used by EVERY notification in the system
 // (ServiceNotificationMapper, NotificationFactory, and the list render in the
@@ -877,7 +877,7 @@ export const EventDispatcher = {
             return;
         }
 
-        // The notification panel is already open - the user is looking at the full list,
+        // The notification panel is already open -the user is looking at the full list,
         // so we don't cover it with popups. We don't remove anything from the queue, we just
         // wait and check again, so queued notifications show as toasts once the panel closes.
         if (manager.panelOpen) {
@@ -976,8 +976,8 @@ export const EventDispatcher = {
 
             // Recalculate the time label live from the timestamp (rather than the static,
             // once-saved item.formattedTime), so e.g. a notification created "today"
-            // correctly turns into "Yesterday" / "X days ago" / a date once the panel
-            // is reopened the next day - this applies to ALL notifications, regardless
+            // correctly turns into "Yesterday" /"X days ago" /a date once the panel
+            // is reopened the next day -this applies to ALL notifications, regardless
             // of their source (services, weather, news, etc.).
             const displayTime = formatRelativeTimestamp(item.timestamp) || item.formattedTime || '';
 
@@ -1008,13 +1008,13 @@ export const EventDispatcher = {
                 const isExpanded = row.classList.contains('expanded');
 
                 if (!isExpanded) {
-                    // --- ROZWIJANIE ---
-                    // GSAP nie potrafi płynnie animować do/z "auto", więc mierzymy rzeczywistą
-                    // docelową wysokość i animujemy do niej. Ponieważ .center-notif-item jest
-                    // flex z align-items:center i ma ograniczoną wysokość (64px / poprzedni
-                    // inline height z GSAP), scrollHeight odczytany "na styk" bywa zafałszowany -
-                    // dlatego chwilowo zwalniamy wysokość do auto, mierzymy naturalny rozmiar,
-                    // i dopiero wtedy wracamy do animacji liczbowej.
+                    // ---DEVELOPING ---
+                    // GSAP cannot animate smoothly to/from "auto", so we measure real
+                    // target height and animate to it. Because .center-notif-item is
+                    // flex with align-items:center and has a limited height (64px /previous
+                    // inline height from GSAP), scrollHeight read "together" may be falsified -
+                    // therefore we temporarily slow down the height to auto, measure the natural size,
+                    // and only then do we return to numerical animation.
                     gsap.killTweensOf(row);
                     gsap.killTweensOf(descEl);
 
@@ -1023,7 +1023,7 @@ export const EventDispatcher = {
                     gsap.set(row, { height: "auto" });
                     const targetHeight = row.scrollHeight;
                     gsap.set(row, { height: startHeight });
-                    row.getBoundingClientRect(); // wymuszenie reflow przed startem tweenu
+                    row.getBoundingClientRect(); // forcing reflow before tween starts
 
                     gsap.to(row, { height: targetHeight, duration: 0.45, ease: "power3.out" });
                     if (descEl) {
@@ -1033,7 +1033,7 @@ export const EventDispatcher = {
                         );
                     }
                 } else {
-                    // --- ZWIJANIE (lustrzane odbicie rozwijania, nie tylko "przeskok" do 64px) ---
+                    // ---COLLAPSE (mirror image of expansion, not just "jump" to 64px) ---
                     const currentHeight = row.getBoundingClientRect().height;
                     gsap.killTweensOf(row);
                     gsap.killTweensOf(descEl);
@@ -1057,7 +1057,7 @@ export const EventDispatcher = {
                 }
             });
 
-            // Usuwanie pojedynczego powiadomienia
+            // Delete a single notification
             row.querySelector('.dismiss-single-btn')?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 gsap.to(row, {
@@ -1247,7 +1247,7 @@ export const EventDispatcher = {
         this._bellState = 'settled';
     },
 
-    /** Rewinds the animation to frame 0 and switches to the 'idle' state. Only used by console tools / manual reset. */
+    /** Rewinds the animation to frame 0 and switches to the 'idle' state. Only used by console tools /manual reset. */
     _resetToStart(player, bell) {
         this._clearBellListeners(bell);
         if (!player) { this._bellState = 'idle'; return; }
@@ -1259,7 +1259,7 @@ export const EventDispatcher = {
 
     /**
      * Plays the animation [0 → BELL_END_FRAME] and stops exactly there
-     * (never disappears / never returns to 0 on its own). Safe to call in
+     * (never disappears /never returns to 0 on its own). Safe to call in
      * any state — if something is already playing, it clears the old listeners first.
      */
     _playBellOnce() {
@@ -1277,7 +1277,7 @@ export const EventDispatcher = {
 
         // If the animation data is still loading (e.g. called from the console
         // right after page load, before syncBellAnimation had a chance to filter
-        // readiness), don't fire silently into a void - wait for 'load' and retry.
+        // readiness), don't fire silently into a void -wait for 'load' and retry.
         if (typeof player.isLoaded === 'boolean' && !player.isLoaded) {
             bell.addEventListener('load', () => this._playBellOnce(), { once: true });
             return;
@@ -1379,7 +1379,7 @@ export const EventDispatcher = {
         const isDataLoaded = !!(player && player.isLoaded);
 
         if (!isDataLoaded) {
-            // Listen for 'load' (animation data) - if the player doesn't exist yet,
+            // Listen for 'load' (animation data) -if the player doesn't exist yet,
             // first wait for 'ready' (WASM), which is what makes waiting for 'load' possible.
             if (!player) {
                 bell.addEventListener('ready', () => this.syncBellAnimation(), { once: true });
@@ -1424,12 +1424,12 @@ export const EventDispatcher = {
                 return;
             }
             if (this._bellState === 'playing') {
-                // Don't interrupt mid-play - let it finish, and _freezeAtEnd
+                // Don't interrupt mid-play -let it finish, and _freezeAtEnd
                 // will reset to 0 itself instead of freezing on END_FRAME.
                 this._pendingResetAfterPlay = true;
                 return;
             }
-            // 'settled' state (already frozen at the end of the previous animation) - reset right away.
+            // 'settled' state (already frozen at the end of the previous animation) -reset right away.
             this._resetToStart(player, bell);
             return;
         }
@@ -1444,7 +1444,7 @@ export const EventDispatcher = {
             this._playBellOnce();
         }
         // In all other cases (unread > 0, count unchanged, state 'playing' or
-        // 'settled') - do nothing, the animation stays as it is.
+        // 'settled') -do nothing, the animation stays as it is.
     },
 
     clearAllHistory() {
@@ -1510,7 +1510,7 @@ window.skycast = {
     }
 };
 
-// --- FIREBASE CLOUD SYNC INTEGRATION ---
+// ---FIREBASE CLOUD SYNC INTEGRATION ---
 
 async function writeNotificationsToFirebase(notifications, isAppInitialized) {
     if (!auth.currentUser) {

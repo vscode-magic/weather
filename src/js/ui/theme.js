@@ -9,9 +9,6 @@ let lastClassList = document.body.className;
 let isMicrotaskQueued = false;
 
 function syncThemeComponents(activeMarkersParam, createMarkerIconParam) {
-    // Czytamy zawsze świeżo z window (z fallbackiem na przekazane parametry dla wstecznej
-    // kompatybilności) - layout.js i Firebase Auth inicjalizują się niezależnie od siebie,
-    // więc w momencie initThemeObservers() te wartości mogły jeszcze nie istnieć.
     const activeMarkers = window.activeMarkers || activeMarkersParam;
     const createMarkerIcon = window.createMarkerIcon || createMarkerIconParam;
 

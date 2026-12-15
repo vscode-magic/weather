@@ -1,21 +1,21 @@
 /**
- * SkyCast Mobile Weather Background - v2 (Production)
+ * SkyCast Mobile Weather Background -v2 (Production)
  * A dynamic, layered background for #mobile-shell reacting to weather, time of
  * day, and wind. Architecture: each weather preset is a composition of
  * INDEPENDENT particle layers (rain + splashes, parallax clouds, banded fog,
  * stars, moon, shooting stars, sun glare, dust, frost at the bottom of the
  * screen). Layers render on a single canvas but each has its own
- * state/update/draw - easy to add another without touching the rest.
+ * state/update/draw -easy to add another without touching the rest.
  *
  * Production safeguards:
- * - prefers-reduced-motion: particle animation is disabled, only the
+ * -prefers-reduced-motion: particle animation is disabled, only the
  *   background gradient remains
- * - document.visibilitychange: the rAF loop pauses when the tab is backgrounded (battery)
- * - ResizeObserver instead of window.resize: also catches viewport changes (e.g. keyboard)
- * - particle density scaled to screen area (small phone / large tablet)
- * - smooth crossfade on weather change instead of a hard frame cut
+ * -document.visibilitychange: the rAF loop pauses when the tab is backgrounded (battery)
+ * -ResizeObserver instead of window.resize: also catches viewport changes (e.g. keyboard)
+ * -particle density scaled to screen area (small phone /large tablet)
+ * -smooth crossfade on weather change instead of a hard frame cut
  *
- * Public API (unchanged from v1 - reusable without changing call sites):
+ * Public API (unchanged from v1 -reusable without changing call sites):
  *   setMobileWeatherBackground(iconKey)
  *   destroyMobileWeatherBackground()
  */
@@ -99,13 +99,13 @@ const PRESETS = {
     }
 };
 
-// ============================================================================
-// --- SEASONAL COLOR OVERRIDES ---
-// Zmienia WYŁĄCZNIE paletę barw (colors/accentFrom/accentTo) danego presetu w
-// zależności od pory roku - typ zjawiska (layers/particle systems) zostaje
-// bez zmian. Preset bez wpisu dla danego sezonu używa swoich domyślnych barw
-// (np. "storm" i "clearNight" wyglądają tak samo cały rok - burza to burza).
-// ============================================================================
+// =============================================================================================================
+// ---SEASONAL COLOR OVERRIDES ---
+// Changes ONLY the color palette (colors/accentFrom/accentTo) of a given preset in
+// depending on the season -the type of phenomenon (layers/particle systems) remains
+// no changes. A preset without an entry for a given season uses its default colors
+// (e.g. "storm" and "clearNight" look the same all year round -a storm is a storm).
+// =============================================================================================================
 const SEASONAL_COLOR_OVERRIDES = {
     sunny: {
         spring: { colors: ['#7cc9e8', '#a9dff0', '#e9f8f2'], accentFrom: '#facc15', accentTo: '#84cc16' },
@@ -134,7 +134,7 @@ const SEASONAL_COLOR_OVERRIDES = {
     }
 };
 
-/** 2=marzec (spring) .. jak w getCurrentSeason() istniejącym w mobileShell.js - trzymane osobno, żeby uniknąć cyklicznego importu między modułami. */
+/** 2=March (spring) .. as in getCurrentSeason() existing in mobileShell.js -kept separate to avoid cyclic imports between modules. */
 function getCurrentSeasonLocal(date = new Date()) {
     const month = date.getMonth();
     if (month >= 2 && month <= 4) return 'spring';
@@ -144,9 +144,9 @@ function getCurrentSeasonLocal(date = new Date()) {
 }
 
 /**
- * Zwraca efektywną paletę (colors/accentFrom/accentTo) presetu, nałożoną
- * sezonowym wariantem jeśli taki istnieje - w przeciwnym razie domyślne
- * barwy presetu bez zmian. layers/particle systems presetu nie są tu ruszane.
+ * Returns the effective palette (colors/accentFrom/accentTo) of the preset, overlaid
+ * seasonal variant if any -otherwise default
+ * preset colors unchanged. layers/particle systems of the preset are not touched here.
  */
 function resolveSeasonalPalette(preset) {
     const season = getCurrentSeasonLocal();
@@ -179,7 +179,7 @@ const REFERENCE_AREA = 390 * 844; // Reference point (iPhone 14-ish) for density
 let MAX_DPR = 2;
 
 // ============================================================================
-// --- GLOBAL STATE ---
+// ---GLOBAL STATE ---
 // ============================================================================
 let canvas = null;
 let ctx = null;
@@ -205,17 +205,17 @@ let windPollTimer = null;
 let prefersReducedMotion = false;
 try {
     prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-} catch (err) { /* matchMedia unavailable - ignore, assume full motion */ }
+} catch (err) { /* matchMedia unavailable -ignore, assume full motion */ }
 
 // ============================================================================
-// --- UTIL ---
+// ---UTIL ---
 // ============================================================================
 function rand(min, max) { return Math.random() * (max - min) + min; }
 function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
 function lerp(a, b, t) { return a + (b - a) * t; }
 
 // ============================================================================
-// --- ADAPTIVE PERFORMANCE BUDGET (device tier + live FPS monitoring) ---
+// ---ADAPTIVE PERFORMANCE BUDGET (device tier + live FPS monitoring) ---
 // ============================================================================
 const QUALITY_TIERS = {
     low: { maxDpr: 1, densityMul: 0.55 },
@@ -235,7 +235,7 @@ const unstableTierUntil = {}; // tier -> timestamp until which we do NOT try to 
 
 /**
  * One-off initial estimate of device power at startup (CPU cores, RAM if
- * available, real screen DPR) - a starting point, refined further by the
+ * available, real screen DPR) -a starting point, refined further by the
  * live FPS measurement (adjustTierIfNeeded).
  */
 function detectInitialTier() {
@@ -267,7 +267,7 @@ function recordFrameTime(dt) {
 }
 
 /**
- * Called every frame from loop() - actually checks whether the device is
+ * Called every frame from loop() -actually checks whether the device is
  * REALLY keeping up with the current budget, and corrects in both
  * directions: down (protects against stutter) and up (strong hardware gets more effects).
  */
@@ -275,7 +275,7 @@ function adjustTierIfNeeded(now) {
     if (tierManuallyForced) return; // window.wxForceTier() disables auto-adjust until further notice
     if (now - lastTierCheckAt < 2500 || fpsHistory.length < 60) return;
     lastTierCheckAt = now;
-    if (now < tierCooldownUntil) return; // just changed - give it time to stabilize
+    if (now < tierCooldownUntil) return; // just changed -give it time to stabilize
 
     const avgFps = fpsHistory.reduce((a, b) => a + b, 0) / fpsHistory.length;
     const idx = TIER_ORDER.indexOf(currentTier);
@@ -283,7 +283,7 @@ function adjustTierIfNeeded(now) {
     if (avgFps < 44 && idx > 0) {
         const failedTier = currentTier;
         const nextTier = TIER_ORDER[idx - 1];
-        // This tier just proved too heavy - don't try it again for the next
+        // This tier just proved too heavy -don't try it again for the next
         // minute, to avoid an up-down-up-down loop.
         unstableTierUntil[failedTier] = now + 60000;
         applyTier(nextTier);
@@ -350,7 +350,7 @@ function hexToLuminance(hex) {
 
 /**
  * Samples the ACTUAL pixel color drawn on the canvas at the spots where the
- * top and bottom vignette sit - this way the vignette adapts to whatever is
+ * top and bottom vignette sit -this way the vignette adapts to whatever is
  * currently UNDER it (e.g. a dark landscape silhouette), not just to the
  * static color of the weather preset.
  */
@@ -377,7 +377,7 @@ function sampleVignetteColor() {
         }
 
         // The brightness of the actual bottom-edge color decides whether the
-        // navigation bar icons should be white or dark - so they always stay
+        // navigation bar icons should be white or dark -so they always stay
         // readable, regardless of how bright the sky currently is.
         let effectiveBottomLuminance;
         if (bottomPixel[3] > 40) {
@@ -392,7 +392,7 @@ function sampleVignetteColor() {
         shell.classList.toggle('wx-light-bottom', effectiveBottomLuminance > 0.72);
     } catch (err) {
         // getImageData can throw in certain situations (e.g. the canvas hasn't
-        // been painted yet) - silently skip, we'll retry on the next sample
+        // been painted yet) -silently skip, we'll retry on the next sample
     }
 }
 
@@ -403,7 +403,7 @@ function startVignetteColorSampling() {
 }
 
 // ============================================================================
-// --- DOM / CANVAS SETUP ---
+// ---DOM /CANVAS SETUP ---
 // ============================================================================
 function ensureDom() {
     const shell = document.getElementById('mobile-shell');
@@ -484,11 +484,11 @@ function canvasSize() {
 }
 
 // ============================================================================
-// --- WIND GUSTS (global modifier for rain/snow/clouds) ---
+// ---WIND GUSTS (global modifier for rain/snow/clouds) ---
 // ============================================================================
 /**
  * Reads the current wind speed (km/h) from the #m-wind-speed-value tile in
- * the UI - no extra fetching, reuses data that's already on screen anyway.
+ * the UI -no extra fetching, reuses data that's already on screen anyway.
  */
 function readRealWindSpeedKmh() {
     const el = document.getElementById('m-wind-speed-value');
@@ -522,7 +522,7 @@ function startWindPolling() {
 function updateWindGust(now) {
     if (now >= windGust.nextChangeAt) {
         // Gusts oscillate AROUND the real wind speed for the location
-        // (windGust.base), not independently of it - the stronger the wind
+        // (windGust.base), not independently of it -the stronger the wind
         // actually is, the stronger and more frequent the gusts in the animation.
         const variance = windGust.base * rand(0.75, 1.35);
         windGust.target = Math.random() < 0.35 ? variance * rand(1.15, 1.5) : variance;
@@ -565,13 +565,13 @@ function computeLandscapePeakRatio(h) {
     if (!hourlyEl || !h) return 0.28;
     const rect = hourlyEl.getBoundingClientRect();
     // The 0.5 multiplier deliberately pushes the landscape band HIGHER than
-    // the hourly-scroll's literal position - it should be visible near the
+    // the hourly-scroll's literal position -it should be visible near the
     // top of the screen, not at the card boundary.
     return clamp((rect.top / h) * 0.5, 0.14, 0.38);
 }
 
 // ============================================================================
-// --- PARTICLE SYSTEM REGISTRY ---
+// ---PARTICLE SYSTEM REGISTRY ---
 // Each system: seed(w,h,cfg) -> state, update(state,w,h,dt,now), draw(ctx,state,alpha)
 // ============================================================================
 const PARTICLE_SYSTEMS = {
@@ -844,7 +844,7 @@ const PARTICLE_SYSTEMS = {
             ctx2.arc(state.x, state.y, state.r * pulse, 0, Math.PI * 2);
             ctx2.fill();
 
-            // Lens flare - glints along the diagonal from the sun toward the opposite screen corner
+            // Lens flare -glints along the diagonal from the sun toward the opposite screen corner
             if (w && h) {
                 const targetX = w * 0.5;
                 const targetY = h * 0.85;
@@ -905,7 +905,7 @@ const PARTICLE_SYSTEMS = {
                         dy: rand(-1, 1) * 14,
                         w: bw,
                         h: bh,
-                        radius: rand(5, 9) // Deliberately limited rounding - angular, not "pill-shaped"
+                        radius: rand(5, 9) // Deliberately limited rounding -angular, not "pill-shaped"
                     });
                     cursorX += bw * rand(0.55, 0.78);
                 }
@@ -914,7 +914,7 @@ const PARTICLE_SYSTEMS = {
                     y: rand(h * 0.05, h * 0.42),
                     scale: isBack ? rand(1.0, 1.9) : rand(0.65, 1.3),
                     speed: isBack ? rand(0.04, 0.10) : rand(0.12, 0.32),
-                    // FULL opacity for the foreground layer - zero "haze" effect
+                    // FULL opacity for the foreground layer -zero "haze" effect
                     opacity: (isBack ? rand(0.55, 0.72) : rand(0.85, 1.0)) * (cfg.dark ? 0.8 : 1),
                     blocks,
                     bobPhase: rand(0, Math.PI * 2)
@@ -1077,7 +1077,7 @@ function scheduleLightning(bg) {
 }
 
 // ============================================================================
-// --- MAIN RENDER LOOP ---
+// ---MAIN RENDER LOOP ---
 // ============================================================================
 function loop(timestamp) {
     if (!ctx || !canvas) return;
@@ -1235,13 +1235,13 @@ if (typeof window !== 'undefined') {
         }
         tierManuallyForced = true;
         applyTier(tier);
-        try { localStorage.setItem('skycast_wx_perf_mode', tier); } catch (e) { /* localStorage unavailable - ignore */ }
+        try { localStorage.setItem('skycast_wx_perf_mode', tier); } catch (e) { /* localStorage unavailable -ignore */ }
         console.log(`%c[WX Debug] Tier manually forced to: ${tier}. Use window.wxAutoTier() to return to automatic mode.`, 'color:#60a5fa; font-weight:bold');
     };
 
     window.wxAutoTier = () => {
         tierManuallyForced = false;
-        try { localStorage.setItem('skycast_wx_perf_mode', 'auto'); } catch (e) { /* localStorage unavailable - ignore */ }
+        try { localStorage.setItem('skycast_wx_perf_mode', 'auto'); } catch (e) { /* localStorage unavailable -ignore */ }
         console.log('%c[WX Debug] Returning to automatic quality adjustment based on FPS.', 'color:#4ade80; font-weight:bold');
     };
 

@@ -10,8 +10,8 @@ import { fetchWithNotice } from '../utils/networkNotice.js';
 // IMPORTANT: only ever put ONE model here. Multiple comma-separated models
 // suffix every field name (e.g. weather_code_icon_seamless) and break the
 // subscriber callbacks below, which expect the plain field names.
-// NOTE: ecmwf_seamless does NOT support pressure_msl_mean / relative_humidity_2m_mean
-// in the daily aggregation (confirmed via direct API test - returns HTTP 400).
+// NOTE: ecmwf_seamless does NOT support pressure_msl_mean /relative_humidity_2m_mean
+// in the daily aggregation (confirmed via direct API test -returns HTTP 400).
 // icon_seamless (DWD) supports both, which is why it's the active model here.
 const ACTIVE_WEATHER_MODEL = 'icon_seamless';
 
@@ -102,7 +102,7 @@ class WeatherScheduler {
         try {
             // ENDPOINT FUSION: fetch hourly and daily data in a SINGLE request instead of two!
             // This drastically reduces load on the Open-Meteo server and eliminates 503 errors.
-            // surface_pressure_max nie istnieje w Open-Meteo - zamienione na pressure_msl_mean
+            // surface_pressure_max nie istnieje w Open-Meteo -zamienione na pressure_msl_mean
             const singleCombinedUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&timezone=auto&forecast_days=7&hourly=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m,precipitation_probability&daily=weather_code,temperature_2m_max,apparent_temperature_max,wind_speed_10m_max,sunrise,sunset,pressure_msl_mean,relative_humidity_2m_max&models=${ACTIVE_WEATHER_MODEL}`;
 
             const res = await fetchWithNotice(singleCombinedUrl, { signal });
@@ -140,7 +140,7 @@ class WeatherScheduler {
 
             // Exponential backoff handling for server-side errors (e.g. 503)
             if ((error.status === 503 || error.status === 429) && attempt < this.#maxRetries) {
-                // Delay calculation: (2^attempt * 1000ms) + random jitter to prevent client sync spikes
+                // Delay calculation: (2^attempt *1000ms) + random jitter to prevent client sync spikes
                 const delay = Math.pow(2, attempt) * 1000 + Math.random() * 500;
                 console.warn(`⚠️ [SkyCast Network] Server overloaded (${error.status}). Retrying in ${Math.round(delay)}ms...`);
 

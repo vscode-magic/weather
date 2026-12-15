@@ -6,18 +6,18 @@ import { escapeDataAttr } from '../utils/domActions.js';
 import { fetchWithNotice } from '../utils/networkNotice.js';
 export function initMapAndChartLogic() {
     document.addEventListener('DOMContentLoaded', () => {
-        // Zabezpieczenie przed podwójną inicjalizacją: initMapAndChartLogic() jest wołane
-        // z dwóch niezależnych miejsc w main.js (natychmiast na starcie ORAZ ponownie
-        // po odpowiedzi Firebase Auth) - to celowe, żeby mapa załadowała się nawet gdy
-        // logowanie się opóźnia. Bez tej flagi obie ścieżki tworzyłyby dwie osobne mapy
-        // Leaflet na tym samym <div id="map">, co psuło synchronizację motywu.
+        // Double initialization protection: initMapAndChartLogic() is called
+        // from two independent places in main.js (immediately at startup AND again
+        // after Firebase Auth response) -this is on purpose so that the map loads even when
+        // logging in is delayed. Without this flag, both paths would create two separate maps
+        // Leaflet on the same <div id="map"> which was breaking theme sync.
         if (window.__skycastMapInitialized) {
             console.log("ℹ️ [SkyCast Map] Mapa już zainicjalizowana - pomijam ponowne uruchomienie.");
             return;
         }
         window.__skycastMapInitialized = true;
 
-        // --- INICJALIZACJA MAPY LEAFLET ---
+        // ---INITIALIZING THE LEAFLET MAP ---
         const map = L.map('map', {
             center: [52, 19],
             zoom: 4,
@@ -59,11 +59,11 @@ export function initMapAndChartLogic() {
             window.__pendingMapLocation = null;
         }
 
-        // --- GOOGLE MAP TILES API: własna warstwa kafelków z sesją ---
-        const GOOGLE_MAPS_TILES_KEY = 'AIzaSyDK1nJW6xssncdrW-B0dvzrqnrGiP2mng8'; // klucz ograniczony wyłącznie do Map Tiles API
+        // ---GOOGLE MAP TILES API: custom tile layer with session ---
+        const GOOGLE_MAPS_TILES_KEY = 'AIzaSyDK1nJW6xssncdrW-B0dvzrqnrGiP2mng8'; // key limited to Map Tiles API only
 
-        // Map Tiles API NIE przyjmuje "mapId" w createSession - trzeba wysłać gotowy JSON stylu
-        // bezpośrednio w polu "styles" (dokumentacja: developers.google.com/maps/documentation/tile/session_tokens)
+        // Map Tiles API DOES NOT accept "mapId" in createSession -you need to send ready-made style JSON
+        // directly in the "styles" field (documentation: developers.google.com/maps/documentation/tile/session_tokens)
         const DARK_MAP_STYLE = [
             { elementType: "geometry", stylers: [{ color: "#212121" }] },
             { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
@@ -126,7 +126,7 @@ export function initMapAndChartLogic() {
 
                     const data = await res.json();
                     this._sessionToken = data.session;
-                    this.redraw(); // przerysuj kafelki, które mogły próbować się załadować przed sesją
+                    this.redraw(); // redraw tiles that may have tried to load before the session
                     return this._sessionToken;
                 } catch (err) {
                     console.error('[SkyCast Map] Błąd sieci przy tworzeniu sesji Google Tiles:', err);
@@ -157,7 +157,7 @@ export function initMapAndChartLogic() {
                 }
 
                 tile.addEventListener('load', () => done(null, tile));
-                tile.addEventListener('error', () => done(null, tile)); // nie blokuj mapy przy pojedynczym błędzie kafelka
+                tile.addEventListener('error', () => done(null, tile)); // don't lock the map on a single tile error
 
                 return tile;
             }
@@ -174,7 +174,7 @@ export function initMapAndChartLogic() {
         });
 
         window.lightTile = new GoogleTileLayer({
-            googleMapType: 'roadmap', // domyślny, jasny styl Google - bez "styles" nic nie trzeba nadpisywać
+            googleMapType: 'roadmap', // default, clear Google style -without "styles", nothing needs to be overwritten
             maxZoom: 20,
             minZoom: 2,
             keepBuffer: 4,
@@ -194,9 +194,9 @@ export function initMapAndChartLogic() {
         const activeMarkers = new Map();
         const weatherCache = new Map();
 
-        // Eksponowane na window: main.js potrzebuje tych referencji, żeby przekazać je
-        // do initThemeObservers() (theme.js) - bez tego przełącznik motywu nie synchronizuje
-        // warstw mapy i ikon markerów, a jedynie zmienia klasę CSS na <body>.
+        // Exposed on window: main.js needs these references to pass them
+        // to initThemeObservers() (theme.js) -without this the theme switcher does not sync
+        // map layers and marker icons, and only changes the CSS class to <body>.
         window.activeMarkers = activeMarkers;
         window.createMarkerIcon = createMarkerIcon;
 
@@ -504,7 +504,7 @@ export function initMapAndChartLogic() {
         window.updateWeatherChart = async function () {
             const isMobile = document.documentElement.classList.contains('is-mobile') || window.SKYCAST_DEVICE === 'mobile';
 
-            // Mobile now has its own chart (renderMobileHourlyCard) - this function is desktop-only now
+            // Mobile now has its own chart (renderMobileHourlyCard) -this function is desktop-only now
             if (isMobile) return;
 
             const barsContainerId = 'chart-bars';
@@ -629,7 +629,7 @@ export function initMapAndChartLogic() {
         // app's main lifecycle (e.g. the scheduler or main.js)
         // ==========================================
 
-        // --- SMOOTH SCROLLBAR HANDLING (JQUERY) ---
+        // ---SMOOTH SCROLLBAR HANDLING (JQUERY) ---
         if (typeof window.Scrollbar !== 'undefined' && typeof $ !== 'undefined') {
             var Scrollbar = window.Scrollbar;
             Scrollbar.use(window.OverscrollPlugin);
@@ -746,7 +746,7 @@ export function initMapAndChartLogic() {
             });
         }
 
-        // --- THEME MUTATION OBSERVER FOR THE CHART ---
+        // ---THEME MUTATION OBSERVER FOR THE CHART ---
         let lastClassList = document.body.className;
         const chartThemeObserver = new MutationObserver((mutations) => {
             mutations.forEach((mutation) => {
@@ -769,7 +769,7 @@ export function initMapAndChartLogic() {
             attributeOldValue: true
         });
 
-        // --- KONTROLA WIDOKU MAPY (RESIZE I KONTROLKI) ---
+        // ---MAP VIEW CONTROL (RESIZE AND CONTROLS) ---
         const resizeObserver = new ResizeObserver(() => {
             map.invalidateSize();
         });
@@ -821,7 +821,7 @@ export function initMapAndChartLogic() {
         bindClick('top-btn-layer', mapToggleLayer);
         bindClick('top-btn-location', mapLocate);
 
-        // --- WIDE VIEW TOGGLE (FULL SCREEN) ---
+        // ---WIDE VIEW TOGGLE (FULL SCREEN) ---
         const wideButtonText = document.getElementById('wide-button-text');
         const mainContent = document.getElementById('main-content');
         const rightSection = document.getElementById('right-section');

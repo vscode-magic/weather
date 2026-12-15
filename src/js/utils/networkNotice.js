@@ -1,4 +1,3 @@
-// Pokazuje krótki komunikat o braku sieci albo limicie zapytań (HTTP 429).
 const MESSAGES = {
     offline: 'No connection. Check your internet and try again.',
     rate: 'Too many requests. Please try again in a minute.'
@@ -56,19 +55,16 @@ export function hideNetworkNotice() {
 window.addEventListener('offline', () => showNetworkNotice('offline'));
 window.addEventListener('online', hideNetworkNotice);
 
-
 export async function fetchWithNotice(url, options) {
     try {
         const res = await fetch(url, options);
         if (res.status === 429) {
             showNetworkNotice('rate');
         } else if (currentKind === 'offline') {
-            // Połączenie wróciło: schowaj stary komunikat o braku sieci
             hideNetworkNotice();
         }
         return res;
     } catch (err) {
-        // fetch rzuca TypeError, gdy nie ma sieci
         if (err instanceof TypeError) showNetworkNotice('offline');
         throw err;
     }

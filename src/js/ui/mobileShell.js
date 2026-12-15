@@ -921,7 +921,7 @@ function setupSettingsPanel() {
     }
 }
 
-// Środek mapy wyszukiwania = aktualnie wybrana lokalizacja (jeśli znana), inaczej środek Polski.
+// Center of the search map = currently selected location (if known), otherwise the center of Poland.
 function getMobileMapStart() {
     const lat = Number(window.LAT);
     const lon = Number(window.LON);
@@ -1598,11 +1598,11 @@ export function renderMobileActivityCarousel(slides) {
 
     const reel = document.getElementById('m-activity-reel');
     const slideEls = Array.from(reel.children);
-    const GAP = 0; // brak odstępu: slajd ma szerokość zwykłego kafelka (krok = szerokość slajdu)
-    const TRACK_PADDING = 0; // track bez paddingu: slajd = pełna szerokość sekcji (jak pozostałe kafelki)
+    const GAP = 0; // no spacing: the slide is the width of a regular tile (step = slide width)
+    const TRACK_PADDING = 0; // track without padding: slide = full section width (like other tiles)
 
     let boxWidth = Math.max((track.clientWidth || 1) - TRACK_PADDING, 0);
-    let slideWidth = boxWidth + GAP; // krok przesunięcia karuzeli = szerokość slajdu + odstęp do następnego
+    let slideWidth = boxWidth + GAP; // carousel offset step = slide width + gap to next
     const applySizing = () => {
         boxWidth = Math.max((track.clientWidth || 1) - TRACK_PADDING, 0);
         slideWidth = boxWidth + GAP;
@@ -1639,7 +1639,7 @@ export function renderMobileActivityCarousel(slides) {
         updateSlideVisuals(xForIndex(index));
     };
     const realIndexFromExtended = (extIndex) => ((extIndex - 1) % N + N) % N;
-    // Natychmiastowe przełączenie aktywnej kropki (sama zmiana klasy, bez przebudowy DOM i bez czekania na animację).
+    // Immediate switching of the active dot (just changing the class, no rebuilding the DOM and no waiting for animation).
     const syncDots = () => {
         const dotsContainer = document.getElementById('m-activity-dots');
         if (!dotsContainer) return;
@@ -1649,8 +1649,8 @@ export function renderMobileActivityCarousel(slides) {
 
     const goTo = (extIndex) => {
         currentIndex = extIndex;
-        // Kropki zmieniamy od razu (w momencie decyzji o przejściu), a nie dopiero po
-        // zakończeniu animacji - inaczej reakcja jest opóźniona o cały czas tweena (500 ms).
+        // We change the dots immediately (when we decide to move), not only after
+        // animation ends -otherwise the reaction is delayed by the entire tween time (500 ms).
         syncDots();
         gsap.to(reel, {
             x: xForIndex(currentIndex),
@@ -1660,7 +1660,7 @@ export function renderMobileActivityCarousel(slides) {
                 updateSlideVisuals(gsap.getProperty(reel, "x"));
             },
             onComplete: () => {
-                // Tylko "teleport" z klonu na prawdziwy slajd (zapętlenie); kropki są już aktualne.
+                // Only "teleport" from the clone to the real slide (looping); dots are now up to date.
                 if (currentIndex >= N + 1) {
                     currentIndex = 1;
                     setPositionInstant(currentIndex);
@@ -1675,7 +1675,7 @@ export function renderMobileActivityCarousel(slides) {
     updateActivityDots(N, 0, (i) => goTo(i + 1));
     setPositionInstant(currentIndex);
 
-    // Delikatne "wjechanie" karuzeli przy pierwszym renderze, zamiast statycznego pojawienia się.
+    // Gently "entering" the carousel on the first render, instead of static appearance.
     gsap.fromTo(reel,
         { opacity: 0, y: 10, filter: "blur(6px)" },
         { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.45, ease: "power2.out", clearProps: "filter" }
@@ -1688,7 +1688,7 @@ export function renderMobileActivityCarousel(slides) {
         gsap.killTweensOf(reel);
         dragStartX = e.clientX;
         dragBaseX = xForIndex(currentIndex);
-        try { track.setPointerCapture(activePointerId); } catch (err) { /* no-op */ }
+        try { track.setPointerCapture(activePointerId); } catch (err) { /* No on */ }
     };
 
     const onPointerMove = (e) => {
@@ -2316,7 +2316,7 @@ export async function renderMobileMetricsGrid(lat, lon, convertTemp) {
         let idx = hourly.time.findIndex(t => new Date(t).getHours() === cityHour);
         if (idx === -1) idx = 0;
 
-        // --- UV index ---
+        // ---UV index ---
         const uv = hourly.uv_index ? hourly.uv_index[idx] : null;
         if (typeof uv === 'number') {
             const cat = classifyUvIndex(uv);
@@ -2331,7 +2331,7 @@ export async function renderMobileMetricsGrid(lat, lon, convertTemp) {
             }
         }
 
-        // --- humidity ---
+        // ---humidity ---
         if (typeof current.relative_humidity_2m === 'number') {
             const h = current.relative_humidity_2m;
             const descEl = document.getElementById('m-humidity-desc');
@@ -2342,7 +2342,7 @@ export async function renderMobileMetricsGrid(lat, lon, convertTemp) {
             if (fillEl) fillEl.style.width = `${Math.max(0, Math.min(h, 100))}%`;
         }
 
-        // --- Wind ---
+        // ---Wind ---
         if (typeof current.wind_speed_10m === 'number') {
             const speed = convertWindSpeed(current.wind_speed_10m);
             const dir = current.wind_direction_10m || 0;
@@ -2356,7 +2356,7 @@ export async function renderMobileMetricsGrid(lat, lon, convertTemp) {
             if (compassEl) compassEl.innerHTML = buildWindCompassSvg((dir + 180) % 360);
         }
 
-        // --- Dew Point ---
+        // ---Dew Point ---
         if (typeof current.dew_point_2m === 'number') {
             const dewC = current.dew_point_2m;
             const descEl = document.getElementById('m-dewpoint-desc');
@@ -2368,7 +2368,7 @@ export async function renderMobileMetricsGrid(lat, lon, convertTemp) {
             }
         }
 
-        // --- Pressure ---
+        // ---Pressure ---
         if (typeof current.pressure_msl === 'number' && hourly.pressure_msl) {
             const nowP = current.pressure_msl;
             const pastIdx = Math.max(0, idx - 3);
@@ -2388,7 +2388,7 @@ export async function renderMobileMetricsGrid(lat, lon, convertTemp) {
             }
         }
 
-        // --- Visibility---
+        // ---Visibility---
         const visMeters = hourly.visibility ? hourly.visibility[idx] : null;
         if (typeof visMeters === 'number') {
             const km = visMeters / 1000;
@@ -2670,11 +2670,11 @@ export function renderMobileAlertCarousel(slides) {
 
     const reel = document.getElementById('m-alert-reel');
     const slideEls = Array.from(reel.children);
-    const GAP = 0; // brak odstępu: slajd ma szerokość zwykłego kafelka (krok = szerokość slajdu)
-    const TRACK_PADDING = 0; // track bez paddingu: slajd = pełna szerokość sekcji (jak pozostałe kafelki)
+    const GAP = 0; // no spacing: the slide is the width of a regular tile (step = slide width)
+    const TRACK_PADDING = 0; // track without padding: slide = full section width (like other tiles)
 
     let boxWidth = Math.max((track.clientWidth || 1) - TRACK_PADDING, 0);
-    let slideWidth = boxWidth + GAP; // krok przesunięcia karuzeli = szerokość slajdu + odstęp do następnego
+    let slideWidth = boxWidth + GAP; // carousel offset step = slide width + gap to next
     const applySizing = () => {
         boxWidth = Math.max((track.clientWidth || 1) - TRACK_PADDING, 0);
         slideWidth = boxWidth + GAP;
@@ -2710,7 +2710,7 @@ export function renderMobileAlertCarousel(slides) {
         updateSlideVisuals(xForIndex(index));
     };
     const realIndexFromExtended = (extIndex) => ((extIndex - 1) % N + N) % N;
-    // Natychmiastowe przełączenie aktywnej kropki (sama zmiana klasy, bez przebudowy DOM i bez czekania na animację).
+    // Immediate switching of the active dot (just changing the class, no rebuilding the DOM and no waiting for animation).
     const syncDots = () => {
         const dotsContainer = document.getElementById('m-alert-dots');
         if (!dotsContainer) return;
@@ -2720,8 +2720,8 @@ export function renderMobileAlertCarousel(slides) {
 
     const goTo = (extIndex) => {
         currentIndex = extIndex;
-        // Kropki zmieniamy od razu (w momencie decyzji o przejściu), a nie dopiero po
-        // zakończeniu animacji - inaczej reakcja jest opóźniona o cały czas tweena (500 ms).
+        // We change the dots immediately (when we decide to move), not only after
+        // animation ends -otherwise the reaction is delayed by the entire tween time (500 ms).
         syncDots();
         gsap.to(reel, {
             x: xForIndex(currentIndex),
@@ -2731,7 +2731,7 @@ export function renderMobileAlertCarousel(slides) {
                 updateSlideVisuals(gsap.getProperty(reel, "x"));
             },
             onComplete: () => {
-                // Tylko "teleport" z klonu na prawdziwy slajd (zapętlenie); kropki są już aktualne.
+                // Only "teleport" from the clone to the real slide (looping); dots are now up to date.
                 if (currentIndex >= N + 1) {
                     currentIndex = 1;
                     setPositionInstant(currentIndex);
@@ -2746,7 +2746,7 @@ export function renderMobileAlertCarousel(slides) {
     updateAlertDots(N, 0, (i) => goTo(i + 1));
     setPositionInstant(currentIndex);
 
-    // Delikatne "wjechanie" karuzeli przy pierwszym renderze, zamiast statycznego pojawienia się.
+    // Gently "entering" the carousel on the first render, instead of static appearance.
     gsap.fromTo(reel,
         { opacity: 0, y: 10, filter: "blur(6px)" },
         { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.45, ease: "power2.out", clearProps: "filter" }
@@ -2947,7 +2947,7 @@ function setupTileReorder() {
         tile.style.zIndex = '50';
         gsap.to(tile, { scale: 1.055, duration: 0.22, ease: 'back.out(2.2)' });
 
-        try { tile.setPointerCapture(activePointerId); } catch (err) { /* no-op */ }
+        try { tile.setPointerCapture(activePointerId); } catch (err) { /* No on */ }
     };
 
     const flipReorder = (container, mutateDom) => {

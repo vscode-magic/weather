@@ -857,3 +857,33 @@ svg.transition-all * {
 #settings-trigger.panel-open #gear-icon {
     transform: rotate(45deg) !important;
 }
+
+/* ==========================================================================
+   UNIFIED SCROLLBARS (desktop): thin, theme-aware, no arrow buttons
+   ========================================================================== */
+
+:root {
+    --sb-thumb: rgba(255, 255, 255, 0.16);
+    --sb-thumb-hover: rgba(255, 255, 255, 0.34);
+}
+
+body.light-theme {
+    --sb-thumb: rgba(0, 0, 0, 0.18);
+    --sb-thumb-hover: rgba(0, 0, 0, 0.36);
+}
+
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) transparent;
+}
+
+*:hover {
+    scrollbar-color: var(--sb-thumb-hover) transparent;
+}
+
+/* Touch screens: no scrollbars at all, scrolling still works */
+@media (hover: none) and (pointer: coarse) {
+    * {
+        scrollbar-width: none;
+    }
+}
