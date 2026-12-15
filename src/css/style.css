@@ -887,3 +887,31 @@ body.light-theme {
         scrollbar-width: none;
     }
 }
+
+/* ==========================================================================
+   SIGN-IN BUTTON (desktop header, guests only)
+   Same look as the "Sign in" button on the locked maps.
+   ========================================================================== */
+
+.user-icon.user-icon--guest {
+    width: auto;
+    padding: 0 16px;
+    gap: 6px;
+    background: #b5d9fb;
+    color: #0b1220;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: filter 0.2s ease, transform 0.2s ease;
+}
+
+.user-icon.user-icon--guest:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+}
+
+.user-icon.user-icon--guest:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+}

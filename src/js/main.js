@@ -514,6 +514,11 @@ function renderUserAvatar(user) {
     const userIconDiv = document.querySelector('.user-icon');
     if (!userIconDiv) return;
 
+    userIconDiv.classList.remove('user-icon--guest');
+    userIconDiv.removeAttribute('role');
+    userIconDiv.removeAttribute('tabindex');
+    userIconDiv.removeAttribute('aria-label');
+
     const photoURL = user?.photoURL || user?.providerData?.find(p => p?.photoURL)?.photoURL;
     if (!photoURL) {
         userIconDiv.innerHTML = '<i class="ph ph-user"></i>';
@@ -595,7 +600,13 @@ onAuthStateChanged(auth, async (user) => {
         window.oneTapInitialized = false;
 
         if (loginModal) loginModal.style.display = 'flex';
-        if (userIconDiv) userIconDiv.innerHTML = '<i class="ph ph-user"></i>';
+        if (userIconDiv) {
+            userIconDiv.innerHTML = '<i class="ph ph-sign-in"></i><span>Sign in</span>';
+            userIconDiv.classList.add('user-icon--guest');
+            userIconDiv.setAttribute('role', 'button');
+            userIconDiv.setAttribute('tabindex', '0');
+            userIconDiv.setAttribute('aria-label', 'Sign in');
+        }
         if (rightSection) rightSection.style.display = 'none';
         if (mapElement) mapElement.style.pointerEvents = 'none';
 
@@ -703,6 +714,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.querySelector('.user-icon')?.addEventListener('click', () => {
         if (!auth.currentUser) login();
+    });
+    document.querySelector('.user-icon')?.addEventListener('keydown', (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !auth.currentUser) {
+            e.preventDefault();
+            login();
+        }
     });
 
     const todayBtn = document.getElementById('nav-today');
@@ -2961,7 +2978,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     demoData.forEach((item) => {
         const card = document.createElement('div');
-        card.className = `list-item-js rounded-2xl p-3.5 flex items-center gap-4 transition-all duration-150 cursor-pointer relative group`;
+        card.className = `list-item-js rounded-2xl p-3 flex items-center gap-3 transition-all duration-150 cursor-pointer relative group`;
         card.setAttribute('data-action', item.action);
 
         card.innerHTML = `
