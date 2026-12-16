@@ -20,9 +20,11 @@ import {
     onMobileLayoutSave,
 } from "./ui/mobileShell.js";
 import { renderHourlyView } from "./ui/hourlyForecast.js";
+import { switchForecastView } from "./ui/viewTransition.js";
 import { escapeHtml } from "./utils/escapeHtml.js";
 import { fetchWithNotice } from "./utils/networkNotice.js";
 import { setMapAllowed, initMapLocks } from "./utils/mapGate.js";
+import { initDesktopBackground } from "./ui/desktopBackground.js";
 import { fetchHybridWeatherData, fetchHourlyData, fetchDailySummary, normalizeHybridData } from "./api/openMeteo.js";
 import { skycastScheduler } from "./api/weatherScheduler.js";
 import { convertTemp, mapWMOToIcon, getWeatherDescription } from "./utils/weatherUtils.js";
@@ -410,6 +412,7 @@ window.fetchCityPredictions = async function (query) {
 initGoogleServices();
 initMapAndChartLogic();
 initMapLocks();
+if (!deviceMode.isMobile()) initDesktopBackground();
 
 // The lock panel on the maps asks for sign-in through this event.
 window.addEventListener('skycast:request-login', () => {
@@ -732,19 +735,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     todayBtn?.addEventListener('click', async () => {
         currentView = 'today';
         setActiveNavTab(todayBtn);
-        await renderHourlyView(false, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+        await switchForecastView('today', () => renderHourlyView(false, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON));
     });
 
     tomorrowBtn?.addEventListener('click', async () => {
         currentView = 'tomorrow';
         setActiveNavTab(tomorrowBtn);
-        await renderHourlyView(true, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON);
+        await switchForecastView('tomorrow', () => renderHourlyView(true, boundFetchHourlyData, mapWMOToIcon, weatherIcons, boundConvertTemp, setupScrollLogic, LAT, LON));
     });
 
     nextDaysBtn?.addEventListener('click', async () => {
         currentView = 'next 7 days';
         setActiveNavTab(nextDaysBtn);
-        await initWeather();
+        await switchForecastView('next 7 days', () => initWeather());
     });
 
     AppLoader.completeStep('UI');
@@ -1473,23 +1476,17 @@ async function renderAirQuality() {
 }
 
 
-document.querySelector('#toggle-input').addEventListener('change', function (e) {
+document.querySelector('#toggle-input').addEventListener('change', async function (e) {
     const container = document.getElementById('forecast-view');
     if (!container) return;
 
-    container.style.transition = 'opacity 0.2s ease';
-    container.style.opacity = '0';
-
-    setTimeout(async () => {
-        if (e.target.checked) {
-            container.dataset.preToggleView = currentView;
-            await renderAirQuality();
-        } else {
-            currentView = container.dataset.preToggleView || 'next 7 days';
-            await updateActiveView();
-        }
-        container.style.opacity = '1';
-    }, 200);
+    if (e.target.checked) {
+        container.dataset.preToggleView = currentView;
+        await switchForecastView('air', renderAirQuality);
+    } else {
+        currentView = container.dataset.preToggleView || 'next 7 days';
+        await switchForecastView(currentView, updateActiveView);
+    }
 });
 const menuToggle = document.querySelector('#menu-toggle');
 const sidebar = document.querySelector('#main-sidebar');
