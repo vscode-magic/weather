@@ -136,6 +136,7 @@ const SEASONAL_COLOR_OVERRIDES = {
 
 /** 2=March (spring) .. as in getCurrentSeason() existing in mobileShell.js -kept separate to avoid cyclic imports between modules. */
 function getCurrentSeasonLocal(date = new Date()) {
+    if (window.__wxSeasonOverride) return window.__wxSeasonOverride; // debug only
     const month = date.getMonth();
     if (month >= 2 && month <= 4) return 'spring';
     if (month >= 5 && month <= 7) return 'summer';
@@ -159,6 +160,41 @@ function resolveSeasonalPalette(preset) {
         accentTo: override.accentTo
     };
 }
+
+// ---PHOTO LAYER (mobile) ---
+const NIGHT_PRESET_KEYS = new Set(['clearNight', 'cloudyNight', 'rainNight']);
+
+function applyPhotoLayer(bg) {
+    if (!bg) return;
+    if (navigator.connection && navigator.connection.saveData) return; // data saver: gradient only
+
+    let photo = bg.querySelector(':scope > .wx-photo');
+    if (!photo) {
+        photo = document.createElement('div');
+        photo.className = 'wx-photo';
+        bg.insertBefore(photo, bg.firstChild);
+    }
+
+    bg.dataset.wx = currentPresetKey || '';
+    bg.classList.toggle('wx-night', NIGHT_PRESET_KEYS.has(currentPresetKey));
+
+    const season = getCurrentSeasonLocal();
+    if (photo.dataset.season === season || photo.dataset.loading === season) return;
+    photo.dataset.loading = season;
+
+    const url = new URL(`../../assets/backgrounds/mobile-${season}.webp`, import.meta.url).href;
+    const img = new Image();
+    img.onload = () => {
+        photo.style.backgroundImage = `url("${url}")`;
+        photo.dataset.season = season;
+        photo.classList.add('is-on');
+    };
+    img.onerror = () => { delete photo.dataset.loading; };
+    img.src = url;
+}
+
+// Debug helper: window.__wxSeasonOverride = 'summer'; window.__wxRefreshPhoto();
+window.__wxRefreshPhoto = () => applyPhotoLayer(document.querySelector('#mobile-shell .wx-bg'));
 
 export function applyWeatherTheme(target) {
     if (!target) return;
@@ -310,6 +346,16 @@ let scrollBlurHandler = null;
 
 /** Merges scroll blur and the lightning flash into ONE CSS filter (so they don't override each other). */
 function applyBgFilter(bg) {
+    // With the photo on: a filter/transform on .wx-bg would make it the containing block of the
+    // fixed photo (it would stretch over the whole page and move). So no scroll blur here, and the
+    // lightning flash is applied to the photo itself.
+    const photo = bg.querySelector(':scope > .wx-photo.is-on');
+    if (photo) {
+        bg.style.filter = 'none';
+        photo.style.filter = lightningFlashActive ? 'brightness(1.55)' : '';
+        return;
+    }
+
     const parts = [];
     if (scrollBlurPx > 0.15) parts.push(`blur(${scrollBlurPx.toFixed(1)}px)`);
     if (lightningFlashActive) parts.push('brightness(1.55)');
@@ -387,7 +433,8 @@ function sampleVignetteColor() {
             shell.style.removeProperty('--wx-vignette-bottom-color');
             const fallbackPreset = PRESETS[currentPresetKey] ? resolveSeasonalPalette(PRESETS[currentPresetKey]) : null;
             const fallbackHex = (fallbackPreset && fallbackPreset.colors[2]) || '#bfe4fb';
-            effectiveBottomLuminance = hexToLuminance(fallbackHex);
+            const photoOn = document.querySelector('#mobile-shell .wx-photo.is-on');
+            effectiveBottomLuminance = photoOn ? 0.2 : hexToLuminance(fallbackHex);
         }
         shell.classList.toggle('wx-light-bottom', effectiveBottomLuminance > 0.72);
     } catch (err) {
@@ -1067,7 +1114,9 @@ function scheduleLightning(bg) {
         spawnLightningBolt(w, h);
         lightningFlashActive = true;
         applyBgFilter(bg);
-        bg.style.transform = `translate(${rand(-2, 2)}px, ${rand(-1, 1)}px)`;
+        if (!bg.querySelector(':scope > .wx-photo.is-on')) {
+            bg.style.transform = `translate(${rand(-2, 2)}px, ${rand(-1, 1)}px)`;
+        }
         setTimeout(() => {
             lightningFlashActive = false;
             applyBgFilter(bg);
@@ -1134,6 +1183,7 @@ export function setMobileWeatherBackground(iconKey) {
 
     const preset = PRESETS[resolvedKey];
     currentPresetKey = resolvedKey;
+    applyPhotoLayer(bg);
     const paletteForCss = resolveSeasonalPalette(preset);
     const cssVarTarget = document.getElementById('mobile-shell') || bg;
     cssVarTarget.style.setProperty('--wx-c1', paletteForCss.colors[0]);

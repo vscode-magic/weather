@@ -2333,3 +2333,53 @@ body.modal-open .m-top-right-btn {
 .m-search-result-star.is-saved {
     color: #facc15;
 }
+
+/* ==========================================================================
+   SEASONAL PHOTO BACKGROUND (mobile) - sits under the weather canvas
+   ========================================================================== */
+
+.wx-photo {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    background-size: cover;
+    background-position: center;
+    opacity: 0;
+    transition: opacity 1.2s ease, filter 1.2s ease;
+}
+
+.wx-photo.is-on {
+    opacity: 1;
+}
+
+.wx-photo::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, var(--wx-c1, #4fa8e8) 0%, var(--wx-c2, #7cc4f0) 55%, var(--wx-c3, #bfe4fb) 100%);
+    opacity: 0.32;
+}
+
+.wx-bg[data-wx="rainy"] .wx-photo::before,
+.wx-bg[data-wx="rainNight"] .wx-photo::before,
+.wx-bg[data-wx="sunRain"] .wx-photo::before,
+.wx-bg[data-wx="storm"] .wx-photo::before,
+.wx-bg[data-wx="cloudy"] .wx-photo::before,
+.wx-bg[data-wx="cloudyNight"] .wx-photo::before,
+.wx-bg[data-wx="fog"] .wx-photo::before,
+.wx-bg[data-wx="fogSun"] .wx-photo::before,
+.wx-bg[data-wx="snow"] .wx-photo::before {
+    opacity: 0.58;
+}
+
+.wx-bg.wx-night .wx-photo {
+    filter: brightness(0.5) saturate(0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wx-photo {
+        transition: none;
+    }
+}
