@@ -915,3 +915,220 @@ body.light-theme {
     outline: 2px solid var(--text-primary);
     outline-offset: 2px;
 }
+
+/* ==========================================================================
+   SEASONAL PHOTO BACKGROUND (desktop)
+   The photo lives behind the whole UI; #app-root becomes transparent only
+   after the image has loaded (body.has-desktop-photo), so a missing file
+   changes nothing.
+   ========================================================================== */
+
+#desktop-photo {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background-size: cover;
+    background-position: center;
+    opacity: 0;
+    transition: opacity 1.2s ease;
+    pointer-events: none;
+}
+
+#desktop-photo.is-on {
+    opacity: 1;
+}
+
+html.is-desktop body.has-desktop-photo #app-root {
+    background-color: transparent !important;
+}
+
+/* ==========================================================================
+   LIQUID GLASS (desktop, only while the photo background is on)
+   Clear frosted panels: strong blur + saturation, a bright rim on the top edge,
+   a soft diagonal sheen and a gentle drop shadow. Nothing darkens the photo.
+   ========================================================================== */
+
+body.has-desktop-photo {
+    --glass-blur: blur(28px) saturate(185%);
+    --glass-border: rgba(255, 255, 255, 0.28);
+    --bg-card: rgba(255, 255, 255, 0.10);
+    --bg-card-compact: rgba(255, 255, 255, 0.09);
+    --bg-header-element: rgba(255, 255, 255, 0.14);
+    --bg-sidebar: rgba(255, 255, 255, 0.10);
+    --toggle-bg: rgba(255, 255, 255, 0.12);
+    --bg-map-btn: rgba(255, 255, 255, 0.16);
+    --bg-map-btn-hover: rgba(255, 255, 255, 0.28);
+    --border-map: rgba(255, 255, 255, 0.28);
+    --text-nav-inactive: rgba(255, 255, 255, 0.72);
+    --mac-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.55),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.10),
+        inset 0 0 22px rgba(255, 255, 255, 0.07),
+        0 12px 32px rgba(0, 0, 0, 0.22);
+}
+
+body.has-desktop-photo.light-theme {
+    --glass-border: rgba(255, 255, 255, 0.7);
+    --bg-card: rgba(255, 255, 255, 0.34);
+    --bg-card-compact: rgba(255, 255, 255, 0.30);
+    --bg-header-element: rgba(255, 255, 255, 0.42);
+    --bg-sidebar: rgba(255, 255, 255, 0.35);
+    --toggle-bg: rgba(255, 255, 255, 0.30);
+    --bg-map-btn: rgba(255, 255, 255, 0.50);
+    --bg-map-btn-hover: rgba(255, 255, 255, 0.70);
+    --border-map: rgba(255, 255, 255, 0.6);
+    --text-nav-inactive: #475569;
+}
+
+/* Sheen + blur on every glass surface */
+body.has-desktop-photo .seven-days-block,
+body.has-desktop-photo .city-card-compact,
+body.has-desktop-photo .rain-card,
+body.has-desktop-photo .wide-mode-button,
+body.has-desktop-photo .toggle-container,
+body.has-desktop-photo #main-sidebar,
+body.has-desktop-photo [class*="bg-[var(--bg-header-element)]"] {
+    background-image: linear-gradient(135deg,
+            rgba(255, 255, 255, 0.20) 0%,
+            rgba(255, 255, 255, 0.04) 38%,
+            rgba(255, 255, 255, 0.00) 62%,
+            rgba(255, 255, 255, 0.10) 100%);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+}
+
+/* "Chance of Rain" panel had no background of its own: it gets one now */
+body.has-desktop-photo .rain-card {
+    background-color: var(--bg-card);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--mac-shadow);
+}
+
+/* Text sitting directly on the photo (headings, tabs): soft shadow for readability */
+body.has-desktop-photo:not(.light-theme) #app-root {
+    text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35);
+}
+
+body.has-desktop-photo .seven-days-block,
+body.has-desktop-photo .city-card-compact,
+body.has-desktop-photo .rain-card {
+    text-shadow: none;
+}
+
+/* ==========================================================================
+   LIQUID GLASS: global map + "Other large cities"
+   ========================================================================== */
+
+body.has-desktop-photo {
+    --card-bg: rgba(255, 255, 255, 0.10);
+    --card-hover: rgba(255, 255, 255, 0.17);
+    --bg-map-container: rgba(255, 255, 255, 0.10);
+}
+
+body.has-desktop-photo.light-theme {
+    --card-bg: rgba(255, 255, 255, 0.34);
+    --card-hover: rgba(255, 255, 255, 0.50);
+    --bg-map-container: rgba(255, 255, 255, 0.30);
+}
+
+/* Same sheen + blur as the rest of the glass surfaces */
+body.has-desktop-photo .js-scroll-list-item.city,
+body.has-desktop-photo [class*="bg-[var(--bg-map-container)]"] {
+    background-image: linear-gradient(135deg,
+            rgba(255, 255, 255, 0.20) 0%,
+            rgba(255, 255, 255, 0.04) 38%,
+            rgba(255, 255, 255, 0.00) 62%,
+            rgba(255, 255, 255, 0.10) 100%);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+}
+
+/* City cards: border + rim light like the other tiles */
+body.has-desktop-photo .js-scroll-list-item.city {
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--mac-shadow);
+    text-shadow: none;
+}
+
+/* Map: the container is glass, the tiles are see-through so the photo shows through */
+body.has-desktop-photo #map,
+body.has-desktop-photo .leaflet-container {
+    background: transparent !important;
+}
+
+body.has-desktop-photo .leaflet-tile-pane {
+    opacity: 0.72;
+    filter: brightness(1.4) contrast(1.12) saturate(1.25);
+}
+
+/* Light theme tiles are already bright: no brightening, just see-through */
+body.has-desktop-photo.light-theme .leaflet-tile-pane {
+    opacity: 0.78;
+    filter: saturate(1.1);
+}
+
+/* Map glass: a cool tint under the tiles ... */
+body.has-desktop-photo [class*="bg-[var(--bg-map-container)]"] {
+    background-color: rgba(120, 140, 210, 0.16);
+}
+
+body.has-desktop-photo.light-theme [class*="bg-[var(--bg-map-container)]"] {
+    background-color: rgba(255, 255, 255, 0.30);
+}
+
+/* ... and the reflection + bright rim drawn OVER the tiles (inset shadows of the container
+   itself would sit under the map, so they were hidden). pointer-events: none keeps the map usable. */
+body.has-desktop-photo [class*="bg-[var(--bg-map-container)]"]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(135deg,
+            rgba(255, 255, 255, 0.16) 0%,
+            rgba(255, 255, 255, 0.00) 34%,
+            rgba(255, 255, 255, 0.00) 70%,
+            rgba(255, 255, 255, 0.07) 100%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.6),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+        inset 0 0 36px rgba(255, 255, 255, 0.07);
+}
+
+/* ==========================================================================
+   LIQUID GLASS: Today / Tomorrow (hourly) view
+   ========================================================================== */
+
+body.has-desktop-photo .today-ui-container {
+    background-image: linear-gradient(135deg,
+            rgba(255, 255, 255, 0.20) 0%,
+            rgba(255, 255, 255, 0.04) 38%,
+            rgba(255, 255, 255, 0.00) 62%,
+            rgba(255, 255, 255, 0.10) 100%);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    text-shadow: none;
+}
+
+/* Small labels (hours, humidity, "Clouds", country codes) were too dim on the photo */
+body.has-desktop-photo:not(.light-theme) {
+    --text-light: rgba(255, 255, 255, 0.80);
+}
+
+/* Sunrise / sunset / rain colours: lighter shades that stay readable on glass over the photo */
+body.has-desktop-photo:not(.light-theme) .today-ui-container .text-orange-400 {
+    color: #fdba74;
+}
+
+body.has-desktop-photo:not(.light-theme) .today-ui-container .text-indigo-400 {
+    color: #c7d2fe;
+}
+
+body.has-desktop-photo:not(.light-theme) .today-ui-container .text-blue-400 {
+    color: #bfdbfe;
+}
+
+body.has-desktop-photo:not(.light-theme) .today-ui-container .stroke-blue-400 {
+    stroke: #bfdbfe;
+}
