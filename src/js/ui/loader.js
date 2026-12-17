@@ -2,6 +2,8 @@
  * SkyCast App Loader Manager (Monkeytype Style with Session Lock)
  */
 
+import { whenIntroReady, startIntro } from './appIntro.js';
+
 const LOADER_STEPS = {
     CORE: { id: 'CORE', targetProgress: 20, name: 'Booting core systems' },
     UI: { id: 'UI', targetProgress: 40, name: 'Rendering application shell' },
@@ -14,6 +16,7 @@ let currentVisibleProgress = 0;
 let targetVisibleProgress = 0;
 let progressInterval = null;
 let isBypassed = false;
+let revealing = false;
 
 export const AppLoader = {
     init() {
@@ -22,6 +25,13 @@ export const AppLoader = {
             isBypassed = true;
             const loaderOverlay = document.getElementById('skycast-global-loader');
             if (loaderOverlay) loaderOverlay.remove();
+
+            // Wide screens: the <head> script marked the page 'intro-pending' (app hidden from the
+            // first paint). Reveal it with the intro when ready, and in any case after 4 s.
+            if (document.documentElement.classList.contains('intro-pending')) {
+                document.body.classList.add('app-loading-state');
+                setTimeout(() => this.revealBypassed(true), 4000);
+            }
             return;
         }
 
@@ -34,13 +44,28 @@ export const AppLoader = {
      * Called from main.js at points of technical readiness.
      */
     completeStep(stepKey) {
-        if (isBypassed) return; // Ignore if the session has already been loaded before
+        if (isBypassed) {
+            if (stepKey === 'WEATHER') this.revealBypassed();
+            return;
+        }
         if (!LOADER_STEPS[stepKey]) return;
 
         const step = LOADER_STEPS[stepKey];
         if (step.targetProgress > targetVisibleProgress) {
             targetVisibleProgress = step.targetProgress;
         }
+    },
+
+    // Reload within the same session (no loading screen): wait until the page is ready, then reveal.
+    async revealBypassed(force = false) {
+        if (!document.documentElement.classList.contains('intro-pending')) return; // already revealed
+        if (revealing && !force) return;
+        revealing = true;
+        try {
+            if (!force) await whenIntroReady();
+        } catch (_) { /* never stay hidden */ }
+        document.body.classList.remove('app-loading-state');
+        startIntro();
     },
 
     startSmoothPacing() {
@@ -76,10 +101,15 @@ export const AppLoader = {
         const loaderOverlay = document.getElementById('skycast-global-loader');
         if (!loaderOverlay) return;
 
-        setTimeout(() => {
+        setTimeout(async () => {
+            // Desktop: the bar waits at 100% until tiles, photo and fonts are ready,
+            // so the intro never starts on a half-built page.
+            try { await whenIntroReady(); } catch (_) { /* never block the reveal */ }
+
             loaderOverlay.style.opacity = '0';
             loaderOverlay.style.visibility = 'hidden';
             document.body.classList.remove('app-loading-state');
+            startIntro();
 
             // Mark the session as complete, so the screen doesn't pop up again on subsequent actions/navigation
             sessionStorage.setItem('skycast_session_loaded', 'true');

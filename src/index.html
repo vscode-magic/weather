@@ -24,6 +24,16 @@
   <script src="js/debug-gate.js"></script>
 
   <script src="js/earlyDevice.js"></script>
+    <!-- Reload in the same session on a wide screen: hide the app from the very first paint;
+       the loader reveals it (with the intro animation) once the page is ready. -->
+  <script>
+    try {
+      if (sessionStorage.getItem('skycast_session_loaded') === 'true' &&
+          window.matchMedia('(min-width: 768px)').matches) {
+        document.documentElement.classList.add('intro-pending');
+      }
+    } catch (e) { }
+  </script>
 
   <link rel="stylesheet" href="css/theme-switch.css">
   <script src="https://unpkg.com/@lottiefiles/dotlottie-wc@0.9.3/dist/dotlottie-wc.js" type="module"></script>
