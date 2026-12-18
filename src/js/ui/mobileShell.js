@@ -244,7 +244,7 @@ function registerMobileCitySwitchListener() {
         const { city, save } = e.detail;
         if (!city) return;
 
-        console.log(`📱 [SkyCast Mobile] Przełączanie lokalizacji na: ${city}`);
+        console.log(`📱 [SkyCast Mobile] Switching location to: ${city}`);
 
         try {
             if (typeof window.mobileSwitchCityBridge === 'function') {
@@ -267,7 +267,7 @@ function registerMobileCitySwitchListener() {
             }
 
         } catch (error) {
-            console.error("Błąd podczas mobilnej zmiany lokalizacji:", error);
+            console.error("Mobile location change failed:", error);
         }
     });
 }
@@ -360,7 +360,7 @@ function setupSearchMapPanel() {
                     <span class="m-search-result-name">${escapeHtml(cityName)}</span>
                     <span class="m-search-result-desc">${escapeHtml(description)}</span>
                 </div>
-                <button class="m-search-result-star ${isSaved ? 'is-saved' : ''}" aria-label="Zapisz lokalizację">
+                <button class="m-search-result-star ${isSaved ? 'is-saved' : ''}" aria-label="Save location">
                     <i class="${isSaved ? 'ph-fill' : 'ph'} ph-star"></i>
                 </button>
             `;
@@ -444,7 +444,7 @@ function setupSearchMapPanel() {
 
             mobileSearchDebounce = setTimeout(() => {
                 if (!window.fetchCityPredictions || !window.googlePlaces) {
-                    console.error('Google Maps API nie zostało jeszcze załadowane.');
+                    console.error('Google Maps API is not loaded yet.');
                     return;
                 }
 
@@ -533,34 +533,34 @@ function setupLoginPanel() {
     };
 
     const AUTH_ERROR_MESSAGES = {
-        'auth/invalid-email': 'Nieprawidłowy adres email.',
-        'auth/user-disabled': 'To konto zostało zablokowane.',
-        'auth/user-not-found': 'Nie znaleziono konta o tym adresie email.',
-        'auth/wrong-password': 'Nieprawidłowe hasło.',
-        'auth/invalid-credential': 'Nieprawidłowy email lub hasło.',
-        'auth/email-already-in-use': 'Konto z tym adresem email już istnieje.',
-        'auth/weak-password': 'Hasło musi mieć co najmniej 6 znaków.',
-        'auth/too-many-requests': 'Zbyt wiele prób logowania. Spróbuj ponownie później.',
-        'auth/popup-closed-by-user': 'Logowanie zostało przerwane.',
-        'auth/network-request-failed': 'Problem z połączeniem sieciowym.'
+        'auth/invalid-email': 'Invalid email address.',
+        'auth/user-disabled': 'This account has been disabled.',
+        'auth/user-not-found': 'No account found with this email.',
+        'auth/wrong-password': 'Incorrect password.',
+        'auth/invalid-credential': 'Incorrect email or password.',
+        'auth/email-already-in-use': 'An account with this email already exists.',
+        'auth/weak-password': 'Password must be at least 6 characters.',
+        'auth/too-many-requests': 'Too many sign-in attempts. Try again later.',
+        'auth/popup-closed-by-user': 'Sign-in was cancelled.',
+        'auth/network-request-failed': 'Network connection problem.'
     };
 
-    const friendlyAuthError = (err) => AUTH_ERROR_MESSAGES[err?.code] || 'Coś poszło nie tak. Spróbuj ponownie.';
+    const friendlyAuthError = (err) => AUTH_ERROR_MESSAGES[err?.code] || 'Something went wrong. Try again.';
     const resolveAuthErrorMessage = (err) => {
         if (err?.code) return friendlyAuthError(err);
-        return err?.message || 'Coś poszło nie tak. Spróbuj ponownie.';
+        return err?.message || 'Something went wrong. Try again.';
     };
 
     const setRegisterMode = (next) => {
         isRegisterMode = next;
-        if (titleEl) titleEl.textContent = isRegisterMode ? 'Utwórz konto' : 'Witaj ponownie';
+        if (titleEl) titleEl.textContent = isRegisterMode ? 'Create account' : 'Welcome back';
         if (subtitleEl) subtitleEl.textContent = isRegisterMode
-            ? 'Zarejestruj się, aby zsynchronizować swój profil'
-            : 'Zaloguj się, aby zsynchronizować swój profil';
-        if (submitLabel) submitLabel.textContent = isRegisterMode ? 'Zarejestruj się' : 'Log in';
+            ? 'Sign up to sync your profile'
+            : 'Log in to sync your profile';
+        if (submitLabel) submitLabel.textContent = isRegisterMode ? 'Sign up' : 'Log in';
         if (registerToggleBtn) registerToggleBtn.textContent = isRegisterMode
-            ? 'Masz już konto? Zaloguj się'
-            : 'Nie masz konta? Zarejestruj się';
+            ? 'Already have an account? Log in'
+            : 'No account? Sign up';
         clearError();
     };
 
@@ -618,7 +618,7 @@ function setupLoginPanel() {
         const email = emailInput?.value.trim();
         const password = passwordInput?.value || '';
         if (!email || !password) {
-            showError('Uzupełnij email i hasło.');
+            showError('Enter your email and password.');
             return;
         }
 
@@ -626,7 +626,7 @@ function setupLoginPanel() {
         try {
             await signInWithEmailAndPassword(auth, email, password);
         } catch (err) {
-            console.error('[Login] Błąd logowania/rejestracji:', err);
+            console.error('[Login] Sign-in/sign-up error:', err);
             showError(resolveAuthErrorMessage(err));
         } finally {
             setSubmitting(false);
@@ -639,7 +639,7 @@ function setupLoginPanel() {
         try {
             await signInWithPopup(auth, provider);
         } catch (err) {
-            console.error('[Login] Błąd logowania społecznościowego:', err);
+            console.error('[Login] Social sign-in error:', err);
             showError(resolveAuthErrorMessage(err));
         } finally {
             setSubmitting(false);
@@ -742,7 +742,7 @@ function setupAccountMenu() {
         try {
             await signOut(auth);
         } catch (err) {
-            console.error('[AccountMenu] Błąd wylogowania:', err);
+            console.error('[AccountMenu] Sign-out error:', err);
         }
     });
 
@@ -805,12 +805,12 @@ function setupSettingsPanel() {
     const openPanel = () => {
         const { key: activePaletteKey, preset: activePreset } = getActiveWeatherPreset();
         console.log(
-            `%c[Settings] Aktywna paleta pogodowa: %c${activePaletteKey || '(brak - użyty fallback "sunny")'}`,
+            `%c[Settings] Active weather palette: %c${activePaletteKey || '(none - using the "sunny" fallback)'}`,
             'color:#a78bfa; font-weight:bold',
             'color:#60a5fa; font-weight:bold',
             activePreset
         );
-        console.log('%c[Settings] Zmiana palety z konsoli: window.wxPreview("nazwaPresetu"), pełna lista: window.wxList(), powrót do auto: window.wxAuto()', 'color:#a78bfa');
+        console.log('%c[Settings] Change palette from the console: window.wxPreview("presetName"), full list: window.wxList(), back to auto: window.wxAuto()', 'color:#a78bfa');
 
         refreshPerfActiveState();
         refreshUnitActiveState();
@@ -973,7 +973,7 @@ function initMobileSearchMap() {
                 showMobileMapPopup(cityName, weatherData.current_weather.temperature, weatherData.current_weather.weathercode);
             }
         } catch (err) {
-            console.error("Błąd pobierania danych punktu na mapie mobilnej:", err);
+            console.error("Failed to fetch map point data on mobile:", err);
         }
     });
     setTimeout(() => {
@@ -1084,8 +1084,8 @@ export async function renderMobileHourlyCard(fetchHourlyData, mapWMOToIcon, weat
             const lottieSrc = (weatherIcons && iconKey) ? weatherIcons[iconKey] : '';
             const event = sunEvents.find(e => e.hour === h);
 
-            let timeLabel = i === 0 ? 'Teraz' : `${h}:00`;
-            if (event) timeLabel = event.type === 'Sunrise' ? 'Wschód' : 'Zachód';
+            let timeLabel = i === 0 ? 'Now' : `${h}:00`;
+            if (event) timeLabel = event.type === 'Sunrise' ? 'Sunrise' : 'Sunset';
 
             const tempDisplay = typeof convertTemp === 'function' ? convertTemp(subset.temp[i]) : Math.round(subset.temp[i]);
 
@@ -1275,12 +1275,12 @@ function playDotsEntrance() {
 }
 
 export function playNavDotsEntrance() {
-    console.log('[Nav Dots Entrance] Wywołano playNavDotsEntrance. animated=', navDotsHasEntranceAnimated);
+    console.log('[Nav Dots Entrance] playNavDotsEntrance called. animated=', navDotsHasEntranceAnimated);
     if (navDotsHasEntranceAnimated) return;
     navDotsHasEntranceAnimated = true;
 
     const dotEls = Array.from(document.querySelectorAll('#m-hub-dots span'));
-    console.log('[Nav Dots Entrance] Znaleziono kropek:', dotEls.length, '- gsap dostępny:', typeof gsap !== 'undefined');
+    console.log('[Nav Dots Entrance] Dots found:', dotEls.length, '- gsap available:', typeof gsap !== 'undefined');
     if (!dotEls.length || typeof gsap === 'undefined') return;
 
     const targetOpacities = dotEls.map(el => getComputedStyle(el).opacity);
@@ -1294,8 +1294,8 @@ export function playNavDotsEntrance() {
             duration: 0.5,
             ease: "back.out(1.7)",
             stagger: 0.18,
-            onStart: () => console.log('[Nav Dots Entrance] Tween wystartował.'),
-            onComplete: () => console.log('[Nav Dots Entrance] Tween zakończony - finalne opacity:', dotEls.map(el => getComputedStyle(el).opacity))
+            onStart: () => console.log('[Nav Dots Entrance] Tween started.'),
+            onComplete: () => console.log('[Nav Dots Entrance] Tween finished - final opacity:', dotEls.map(el => getComputedStyle(el).opacity))
         }
     );
 }
@@ -1895,7 +1895,7 @@ function setupSwipeCitySwitch() {
                         const weatherData = e.detail;
                         const wmoCode = weatherData?.current_weather?.weathercode;
                         if (wmoCode === undefined || wmoCode === null) {
-                            console.warn('[SkyCast] Otrzymano puste dane pogody — pomijam automatyczny fallback motywu.');
+                            console.warn('[SkyCast] Received empty weather data - skipping the automatic theme fallback.');
                         }
                     });
                     fallbackTimer = setTimeout(onSwitchComplete, 3000);
@@ -1956,7 +1956,7 @@ async function fetchCountryBounds(lat, lon) {
         if (countryCode) countryBoundsCache[countryCode] = bounds;
         return bounds;
     } catch (err) {
-        console.error('Nie udało się pobrać granic kraju z Nominatim:', err);
+        console.error('Failed to fetch country borders from Nominatim:', err);
         return null;
     }
 }
@@ -2008,7 +2008,7 @@ async function refreshRadarOverlayLayer(mode) {
             attribution: 'RainViewer'
         }).addTo(radarMapInstance);
     } catch (err) {
-        console.error('Nie udało się pobrać nakładki mapy RainViewer:', err);
+        console.error('Failed to fetch the RainViewer overlay:', err);
     }
 }
 
@@ -2166,7 +2166,7 @@ export async function renderMobileAirQualityCards(lat, lon) {
             }
         }
     } catch (err) {
-        console.error('Nie udało się pobrać danych AQI/pyłków z Open-Meteo:', err);
+        console.error('Failed to fetch AQI/pollen data from Open-Meteo:', err);
     }
 }
 
@@ -2398,7 +2398,7 @@ export async function renderMobileMetricsGrid(lat, lon, convertTemp) {
             if (valueEl) valueEl.textContent = `${km.toFixed(2)} km`;
         }
     } catch (err) {
-        console.error('Nie udało się pobrać danych UV/wilgotność/wiatr/ciśnienie/widoczność:', err);
+        console.error('Failed to fetch UV/humidity/wind/pressure/visibility data:', err);
     }
 }
 
@@ -2642,7 +2642,7 @@ export async function renderMobileSunMoonCards(lat, lon) {
             }
         }
     } catch (err) {
-        console.error('Nie udało się pobrać danych o Słońcu/Księżycu z Open-Meteo:', err);
+        console.error('Failed to fetch Sun/Moon data from Open-Meteo:', err);
     }
 }
 
@@ -2896,7 +2896,7 @@ function saveTileOrder() {
     try {
         localStorage.setItem(TILE_ORDER_STORAGE_KEY, JSON.stringify({ panel: panelOrder, metrics: metricsOrder }));
     } catch (err) {
-        console.error('Nie udało się zapisać kolejności kafelków mobile:', err);
+        console.error('Failed to save mobile tile order:', err);
     }
 }
 
@@ -3063,7 +3063,7 @@ function setupHeroStickyHeader() {
     const mContent = document.getElementById('m-content');
 
     if (!cityNameEl || !stickyPill || !stickyCityNameEl) {
-        console.warn('[StickyHeader] Brak wymaganych elementów w DOM.');
+        console.warn('[StickyHeader] Required DOM elements are missing.');
         return;
     }
 
@@ -3162,7 +3162,7 @@ export function initMobileShell() {
     setupHeroStickyHeader();
     setupTileReorder();
     isInitialized = true;
-    console.log("📱 [SkyCast Mobile Shell] Zainicjalizowano nowy Hub nawigacji z GSAP.");
+    console.log("📱 [SkyCast Mobile Shell] Navigation hub initialized with GSAP.");
     if (typeof window.triggerGoogleOneTap === 'function') {
         window.triggerGoogleOneTap();
     }
@@ -3219,11 +3219,11 @@ function computeWeatherTheme() {
 
     const descText = (document.getElementById('m-current-description')?.textContent || '').toLowerCase();
     let condition = 'clear';
-    if (/deszcz|mżawk|opad/.test(descText)) condition = 'rain';
-    else if (/śnieg/.test(descText)) condition = 'snow';
-    else if (/burz|grzmot/.test(descText)) condition = 'storm';
-    else if (/mgł/.test(descText)) condition = 'fog';
-    else if (/chmur|zachmurz|pochmurn/.test(descText)) condition = 'clouds';
+    if (/rain|drizzle|shower/.test(descText)) condition = 'rain';
+    else if (/snow/.test(descText)) condition = 'snow';
+    else if (/storm|thunder/.test(descText)) condition = 'storm';
+    else if (/fog|mist/.test(descText)) condition = 'fog';
+    else if (/cloud|overcast/.test(descText)) condition = 'clouds';
 
     return { season, isDay, condition };
 }

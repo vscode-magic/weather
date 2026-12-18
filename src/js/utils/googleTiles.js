@@ -60,7 +60,7 @@ function getGoogleTileLayerClass() {
 
                 if (!res.ok) {
                     const errorBody = await res.text();
-                    console.error('[SkyCast Map] Nie udało się utworzyć sesji Google Tiles:', res.status, errorBody);
+                    console.error('[SkyCast Map] Failed to create a Google Tiles session:', res.status, errorBody);
                     return null;
                 }
 
@@ -69,7 +69,7 @@ function getGoogleTileLayerClass() {
                 this.redraw();
                 return this._sessionToken;
             } catch (err) {
-                console.error('[SkyCast Map] Błąd sieci przy tworzeniu sesji Google Tiles:', err);
+                console.error('[SkyCast Map] Network error while creating a Google Tiles session:', err);
                 return null;
             }
         },

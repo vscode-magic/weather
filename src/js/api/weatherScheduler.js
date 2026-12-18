@@ -102,7 +102,7 @@ class WeatherScheduler {
         try {
             // ENDPOINT FUSION: fetch hourly and daily data in a SINGLE request instead of two!
             // This drastically reduces load on the Open-Meteo server and eliminates 503 errors.
-            // surface_pressure_max nie istnieje w Open-Meteo -zamienione na pressure_msl_mean
+            // surface_pressure_max does not exist in Open-Meteo - replaced with pressure_msl_mean
             const singleCombinedUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&timezone=auto&forecast_days=7&hourly=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m,precipitation_probability&daily=weather_code,temperature_2m_max,apparent_temperature_max,wind_speed_10m_max,sunrise,sunset,pressure_msl_mean,relative_humidity_2m_max&models=${ACTIVE_WEATHER_MODEL}`;
 
             const res = await fetchWithNotice(singleCombinedUrl, { signal });

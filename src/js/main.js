@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     deviceMode.onChange((mode, prevMode) => {
-        console.log(`[SkyCast] Zmiana trybu urządzenia: ${prevMode} -> ${mode}`);
+        console.log(`[SkyCast] Device mode changed: ${prevMode} -> ${mode}`);
 
         if (mode === 'mobile') {
             initMobileShell();
@@ -128,13 +128,13 @@ async function syncWithFirebase() {
             lastUpdated: new Date()
         }, { merge: true });
 
-        console.log("💾 [Firebase] Dane pomyślnie zsynchronizowane z chmurą.");
+        console.log("💾 [Firebase] Data synced with the cloud.");
 
         if (typeof syncNotificationsWithFirebase === 'function') {
             await syncNotificationsWithFirebase();
         }
     } catch (e) {
-        console.error("Błąd synchronizacji z Firebase:", e);
+        console.error("Firebase sync error:", e);
     }
 }
 
@@ -180,9 +180,9 @@ async function saveThemeToFirebase(theme) {
             theme: theme,
             lastUpdated: new Date()
         }, { merge: true });
-        console.log(`💾 [Firebase] Trwale zapisano motyw: ${theme}`);
+        console.log(`💾 [Firebase] Theme saved: ${theme}`);
     } catch (e) {
-        console.error("❌ Błąd zapisu motywu w Firestore:", e);
+        console.error("❌ Failed to save theme to Firestore:", e);
     }
 }
 
@@ -200,9 +200,9 @@ async function saveMobileLayoutToFirebase(layoutOrder) {
             lastUpdated: new Date()
         }, { merge: true });
 
-        console.log("💾 [Firebase] Pomyślnie zapisano nowy układ kafelków mobilnych.");
+        console.log("💾 [Firebase] New mobile tile layout saved.");
     } catch (e) {
-        console.error("❌ Błąd zapisu układu kafelków do Firebase:", e);
+        console.error("❌ Failed to save tile layout to Firebase:", e);
     }
 }
 
@@ -251,14 +251,14 @@ async function loadFromFirebase() {
                 console.log(`[Theme Sync] Zsynchronizowano motyw z Firebase: ${firebaseTheme}`);
             }
 
-            console.log("✅ Dane użytkownika oraz profil motywu załadowane poprawnie.");
+            console.log("✅ User data and theme profile loaded.");
 
             if (savedLocations.length > 0 && typeof refreshSavedLocationsWeather === 'function') {
                 refreshSavedLocationsWeather();
             }
         }
     } catch (e) {
-        console.error("Błąd podczas wczytywania z Firebase:", e);
+        console.error("Failed to load from Firebase:", e);
     }
 }
 
@@ -301,8 +301,8 @@ function getActiveLocation() {
 function getUserLocation() {
     return new Promise((resolve, reject) => {
         if (!navigator.geolocation) {
-            console.error("🛰️ [SkyCast GPS] Geolokalizacja nie jest wspierana przez przeglądarkę.");
-            reject(new Error("Geolokalizacja nie jest wspierana."));
+            console.error("🛰️ [SkyCast GPS] Geolocation is not supported by this browser.");
+            reject(new Error("Geolocation is not supported."));
             return;
         }
 
@@ -312,19 +312,19 @@ function getUserLocation() {
             maximumAge: 60000
         };
 
-        console.log("🛰️ [SkyCast GPS] Żądam precyzyjnych danych z modułu lokalizacji...");
+        console.log("🛰️ [SkyCast GPS] Requesting a precise position...");
 
         navigator.geolocation.getCurrentPosition(
             (position) => {
                 const lat = position.coords.latitude;
                 const lon = position.coords.longitude;
 
-                console.log(`🛰️ [SkyCast GPS] Urządzenie zwróciło pozycję: [Lat: ${lat}, Lon: ${lon}]`);
+                console.log(`🛰️ [SkyCast GPS] Device returned position: [Lat: ${lat}, Lon: ${lon}]`);
 
                 resolve({ lat, lon });
             },
             (error) => {
-                console.warn(`❌ [SkyCast GPS] Błąd modułu sprzętowego (Kod: ${error.code}). Przekazuję do obsługi fallbacku...`);
+                console.warn(`❌ [SkyCast GPS] Location hardware error (code: ${error.code}). Using fallback...`);
 
                 reject(error);
             },
@@ -349,15 +349,15 @@ function debounce(func, delay) {
 // Handles the Google One Tap credential callback by signing the user into Firebase.
 async function handleCredentialResponse(response) {
     try {
-        console.log("🎫 [One Tap] Otrzymano token uwierzytelniający od Google.");
+        console.log("🎫 [One Tap] Received Google auth token.");
         const idToken = response.credential;
         const credential = GoogleAuthProvider.credential(idToken);
-        console.log("🔄 [One Tap] Przekazywanie poświadczeń do Firebase Auth...");
+        console.log("🔄 [One Tap] Passing credentials to Firebase Auth...");
         const userCredential = await signInWithCredential(auth, credential);
-        console.log("🎉 [One Tap] Logowanie Firebase zakończone sukcesem:", userCredential.user.displayName);
+        console.log("🎉 [One Tap] Firebase sign-in succeeded:", userCredential.user.displayName);
 
     } catch (error) {
-        console.error("❌ [One Tap] Błąd podczas autoryzacji tokenu w Firebase:", error);
+        console.error("❌ [One Tap] Firebase token authorization failed:", error);
         window.oneTapInitialized = false;
     }
 }
@@ -370,7 +370,7 @@ window.geocoder = null;
 // The script is loaded with loading=async, so libraries must be imported with importLibrary().
 async function initGoogleServices() {
     if (typeof google === 'undefined' || !google.maps || typeof google.maps.importLibrary !== 'function') {
-        console.log("⏳ Oczekiwanie na załadowanie Google Maps...");
+        console.log("⏳ Waiting for Google Maps to load...");
         setTimeout(initGoogleServices, 300);
         return;
     }
@@ -379,9 +379,9 @@ async function initGoogleServices() {
         const { Geocoder } = await google.maps.importLibrary('geocoding');
         window.geocoder = new Geocoder();
         window.googlePlaces = { AutocompleteSuggestion }; // set last: signals that everything is ready
-        console.log("✅ Usługi Google (Maps/Places) załadowane poprawnie.");
+        console.log("✅ Google services (Maps/Places) loaded.");
     } catch (err) {
-        console.error("❌ Nie udało się załadować usług Google Maps:", err);
+        console.error("❌ Failed to load Google Maps services:", err);
     }
 }
 
@@ -474,7 +474,7 @@ window.oneTapInitialized = false;
 
 // Manually (re)attempts to show the Google One Tap sign-in prompt.
 window.triggerGoogleOneTap = function () {
-    console.log("🚀 [One Tap] Próba uruchomienia z poziomu Bridge...");
+    console.log("🚀 [One Tap] Trying to start from Bridge...");
     tryInitializeOneTap();
 };
 
@@ -502,11 +502,11 @@ function tryInitializeOneTap() {
             // With FedCM the browser controls the prompt; display/skip-reason notifications are no longer provided.
             google.accounts.id.prompt((notification) => {
                 if (notification.isDismissedMoment()) {
-                    console.log("ℹ️ [One Tap] Użytkownik zamknął prompt One Tap.");
+                    console.log("ℹ️ [One Tap] User closed the One Tap prompt.");
                 }
             });
         } catch (gError) {
-            console.error("❌ [One Tap] Błąd krytyczny Google Identity Services:", gError);
+            console.error("❌ [One Tap] Google Identity Services critical error:", gError);
             window.oneTapInitialized = false;
         }
     }
@@ -807,7 +807,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 function handleWeatherUpdate(payload) {
     if (!payload) return;
 
-    console.log("%c[📡 Scheduler] Odebrano świeży strumień danych z Open-Meteo.", "color: #10b981; font-weight: bold;");
+    console.log("%c[📡 Scheduler] Received fresh data from Open-Meteo.", "color: #10b981; font-weight: bold;");
 
     if (payload.lat && payload.lon) {
         LAT = payload.lat;
@@ -856,7 +856,7 @@ async function initializeCoreWeatherData() {
         LAT = remembered.lat;
         LON = remembered.lon;
         window.LAT = LAT; window.LON = LON;
-        console.log(`💾 [Core] Przywrócono zapamiętaną lokalizację: ${remembered.name || ''} [${LAT}, ${LON}].`);
+        console.log(`💾 [Core] Restored saved location: ${remembered.name || ''} [${LAT}, ${LON}].`);
     } else {
         const startupMode = localStorage.getItem('skycast_startup_location_mode') || 'gps';
         const hasSavedHome = typeof savedLocations !== 'undefined' && savedLocations && savedLocations.length > 0;
@@ -869,26 +869,26 @@ async function initializeCoreWeatherData() {
             console.log(`🏠 [Core] Ustawienie "Zapisana lokalizacja" - wczytano: ${home.name} [${LAT}, ${LON}]`);
         } else {
             try {
-                console.log("⏳ [Core] Pobieranie współrzędnych urządzenia za pomocą GPS...");
+                console.log("⏳ [Core] Getting device coordinates from GPS...");
                 const coords = await getUserLocation();
                 LAT = coords.lat;
                 LON = coords.lon;
                 window.LAT = LAT; window.LON = LON;
-                console.log(`🛰️ [Core] Geolokalizacja sprzętowa ustalona pomyślnie: [${LAT}, ${LON}].`);
+                console.log(`🛰️ [Core] Device location resolved: [${LAT}, ${LON}].`);
             } catch (error) {
-                console.warn("⚠️ [Core] Brak uprawnień GPS, timeout lub błąd urządzenia. Sprawdzam bazę danych miast...");
+                console.warn("⚠️ [Core] No GPS permission, timeout or device error. Checking the city database...");
 
                 if (hasSavedHome) {
                     const home = savedLocations[0];
                     LAT = parseFloat(home.lat);
                     LON = parseFloat(home.lng);
                     window.LAT = LAT; window.LON = LON;
-                    console.log(`🏠 [Core] Wczytano domyślną lokalizację profilu: ${home.name} [${LAT}, ${LON}]`);
+                    console.log(`🏠 [Core] Loaded default profile location: ${home.name} [${LAT}, ${LON}]`);
                 } else {
                     LAT = 52.2297;
                     LON = 21.0122;
                     window.LAT = LAT; window.LON = LON;
-                    console.log("🏙️ [Core] Brak punktów odniesienia. Używam lokalizacji domyślnej (Warszawa).");
+                    console.log("🏙️ [Core] No reference point. Using the default location (Warsaw).");
                 }
             }
         }
@@ -898,16 +898,16 @@ async function initializeCoreWeatherData() {
         skycastScheduler.subscribe(handleWeatherUpdate);
         skycastScheduler.start(LAT, LON);
 
-        console.log(`⏳ [Core] Pobieranie danych pogodowych dla współrzędnych: [${LAT}, ${LON}]...`);
+        console.log(`⏳ [Core] Fetching weather for coordinates: [${LAT}, ${LON}]...`);
         await Promise.all([
             initWeather(),
             updateLocationName(LAT, LON),
             preloadSidebarData()
         ]);
 
-        console.log("🚀 [Core] Wszystkie strumienie danych pogodowych i scheduler zostały pomyślnie zainicjalizowane.");
+        console.log("🚀 [Core] All weather streams and the scheduler initialized.");
     } catch (err) {
-        console.error("❌ [Core] Błąd podczas równoległego przetwarzania danych wejściowych:", err);
+        console.error("❌ [Core] Parallel data processing failed:", err);
     }
 }
 
@@ -915,9 +915,9 @@ async function initializeCoreWeatherData() {
 async function login() {
     try {
         await signInWithPopup(auth, googleProvider);
-        console.log("✅ Zalogowano pomyślnie przez Popup");
+        console.log("✅ Signed in via popup");
     } catch (error) {
-        console.error("❌ Błąd logowania:", error);
+        console.error("❌ Sign-in error:", error);
     }
 }
 
@@ -925,10 +925,10 @@ async function login() {
 async function logout() {
     try {
         await signOut(auth);
-        console.log("✅ Wylogowano");
+        console.log("✅ Signed out");
         location.reload();
     } catch (error) {
-        console.error("❌ Błąd wylogowania:", error);
+        console.error("❌ Sign-out error:", error);
     }
 }
 
@@ -957,11 +957,11 @@ async function initWeather() {
     const container = document.getElementById('forecast-view');
     if (!container) return;
 
-    console.log("%c[⚡ SkyCast Engine] Inicjalizacja widoków pogody z bezpośredniego fetchera...", "color: #06b6d4;");
+    console.log("%c[⚡ SkyCast Engine] Initializing weather views from the direct fetcher...", "color: #06b6d4;");
 
     const rawData = await fetchHybridWeatherData(LAT, LON);
     if (!rawData) {
-        container.innerHTML = '<p class="text-[var(--text-primary)] text-center w-full">Problem z połączeniem API.</p>';
+        container.innerHTML = '<p class="text-[var(--text-primary)] text-center w-full">API connection problem.</p>';
         return;
     }
 
@@ -970,7 +970,7 @@ async function initWeather() {
     const weatherData = Array.isArray(rawData) ? rawData : normalizeHybridData(rawData.dailyData || rawData);
 
     if (!weatherData || weatherData.length === 0) {
-        container.innerHTML = '<p class="text-[var(--text-primary)] text-center w-full">Problem z połączeniem API.</p>';
+        container.innerHTML = '<p class="text-[var(--text-primary)] text-center w-full">API connection problem.</p>';
         return;
     }
 
@@ -1335,7 +1335,7 @@ async function renderAirQuality() {
             dailyData = aqiCache;
         } else {
             const airRes = await fetchWithNotice(`${FIREBASE_FUNCTION_URL}?lat=${LAT}&lon=${LON}&type=aqi`);
-            if (!airRes.ok) throw new Error('Błąd pobierania danych');
+            if (!airRes.ok) throw new Error('Failed to fetch data');
             const airData = await airRes.json();
 
             const dailyMap = {};
@@ -1440,7 +1440,7 @@ async function renderAirQuality() {
                             </div>
                             <div class="space-y-0.5 text-right">
                                 <p><span class="opacity-60">Status:</span> <b>${day.isEstimated ? 'Estymacja AI' : 'Prognoza'}</b></p>
-                                <p><span class="opacity-60">Wiarygodność:</span> <b>${day.isEstimated ? 'Niska' : 'Wysoka'}</b></p>
+                                <p><span class="opacity-60">Reliability:</span> <b>${day.isEstimated ? 'Low' : 'High'}</b></p>
                             </div>
                         </div>
                     </div>
@@ -1470,8 +1470,8 @@ async function renderAirQuality() {
         container.appendChild(fragment);
 
     } catch (error) {
-        console.error("Błąd AQI:", error);
-        container.innerHTML = `<p style="color:var(--text-primary); text-align:center; width:100%;">Nie udało się załadować danych AQI.</p>`;
+        console.error("AQI error:", error);
+        container.innerHTML = `<p style="color:var(--text-primary); text-align:center; width:100%;">Could not load air quality data.</p>`;
     }
 }
 
@@ -1563,7 +1563,7 @@ function renderSidebarFromCache() {
                     <button
                         data-sc-action="remove-city" data-city="${escapeDataAttr(cityName)}"
                         class="p-2 hover:bg-red-500/20 rounded-full transition-colors group-hover:opacity-100 opacity-60"
-                        title="Usuń miasto">
+                        title="Remove city">
                         <i class="ph ph-trash text-red-400 text-lg"></i>
                     </button>
                 </div>
@@ -1716,10 +1716,10 @@ async function preloadSidebarData() {
         const results = await Promise.all(weatherPromises);
         savedLocationsCache = results.filter(data => data && data.main && data.name);
 
-        console.log("Załadowano cache sidebaru:", savedLocationsCache);
+        console.log("Sidebar cache loaded:", savedLocationsCache);
         renderSidebarFromCache();
     } catch (error) {
-        console.error("Błąd ładowania sidebaru:", error);
+        console.error("Sidebar loading error:", error);
     }
 }
 
@@ -1731,7 +1731,7 @@ async function loadCities() {
         const response = await fetch('js/cities.json');
         allCities = await response.json();
     } catch (error) {
-        console.error("Błąd ładowania miast:", error);
+        console.error("City loading error:", error);
     }
 }
 loadCities();
@@ -1750,7 +1750,7 @@ async function handleSearch(e) {
     }
 
     if (!window.fetchCityPredictions || !window.googlePlaces) {
-        console.error("Google Maps API nie zostało jeszcze załadowane.");
+        console.error("Google Maps API is not loaded yet.");
         return;
     }
     if (!geocoder && window.geocoder) {
@@ -1937,7 +1937,7 @@ async function refreshSavedLocationsWeather() {
         const weatherPromises = savedLocations.map(city =>
             fetchWithNotice(`${FIREBASE_FUNCTION_URL}?lat=${city.lat}&lon=${city.lng}`)
                 .then(res => {
-                    if (!res.ok) throw new Error('Błąd sieci podczas odpytywania Cloud Functions');
+                    if (!res.ok) throw new Error('Network error while calling Cloud Functions');
                     return res.json();
                 })
         );
@@ -1945,7 +1945,7 @@ async function refreshSavedLocationsWeather() {
         savedLocationsCache = await Promise.all(weatherPromises);
         renderSidebarFromCache();
     } catch (error) {
-        console.error("Błąd odświeżania pogody w sidebarze:", error);
+        console.error("Sidebar weather refresh error:", error);
     }
 }
 
@@ -2015,7 +2015,7 @@ async function updateLocationName(lat, lon) {
     const mobileCitySpan = document.getElementById('m-city-name');
 
     if (!citySpan || !countrySpan) {
-        console.warn("⚠️ [SkyCast UI] Brak elementów 'city-name' lub 'country-name' w drzewie DOM.");
+        console.warn("⚠️ [SkyCast UI] 'city-name' or 'country-name' elements are missing from the DOM.");
         return;
     }
 
@@ -2053,12 +2053,12 @@ async function updateLocationName(lat, lon) {
 
             if (city && city.toLowerCase() !== 'polska' && city.toLowerCase() !== 'poland') {
                 applyLocationUI(city, country);
-                console.log(`✅ [Geo BigDataCloud] Ustalono lokalizację: ${city}, ${country}`);
+                console.log(`✅ [Geo BigDataCloud] Location resolved: ${city}, ${country}`);
                 return;
             }
         }
     } catch (err) {
-        console.warn("⚠️ [Geo Pipeline] Strategia 1 (BigDataCloud) zawiodła, przełączam na Nominatim:", err);
+        console.warn("⚠️ [Geo Pipeline] Strategy 1 (BigDataCloud) failed, switching to Nominatim:", err);
     }
 
     try {
@@ -2069,15 +2069,15 @@ async function updateLocationName(lat, lon) {
             const addr = data.address;
 
             const city = addr.city || addr.town || addr.village || addr.municipality || addr.suburb || addr.county || addr.state || "Nieznana lokalizacja";
-            const country = addr.country || "Polska";
+            const country = addr.country || "Poland";
 
             applyLocationUI(city, country);
-            console.log(`✅ [Geo Nominatim] Ustalono lokalizację: ${city}, ${country}`);
+            console.log(`✅ [Geo Nominatim] Location resolved: ${city}, ${country}`);
         } else {
-            throw new Error("Brak prawidłowego węzła adresowego w strukturze OSM");
+            throw new Error("No valid address node in the OSM response");
         }
     } catch (error) {
-        console.error("❌ [Geo Critical] Wszystkie zewnętrzne bazy geokodowania zawiodły:", error);
+        console.error("❌ [Geo Critical] All geocoding services failed:", error);
 
         const fallbackLabel = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
         applyLocationUI(fallbackLabel, "");
@@ -2089,7 +2089,7 @@ window.forceGPS = async function () {
     const icon = document.querySelector('.ph-crosshair');
     if (icon) icon.classList.add('animate-spin');
     try {
-        console.log("Wymuszanie lokalizacji przez API przeglądarki...");
+        console.log("Forcing location via the browser API...");
         const coords = await getUserLocation();
         LAT = coords.lat;
         LON = coords.lon;
@@ -2100,41 +2100,41 @@ window.forceGPS = async function () {
         await updateLocationName(LAT, LON);
         await updateActiveView();
 
-        console.log("Lokalizacja zaktualizowana pomyślnie.");
+        console.log("Location updated.");
     } catch (error) {
-        console.error("Błąd GPS:", error);
-        alert("Nie udało się pobrać dokładnej lokalizacji. Upewnij się, że zezwoliłeś na dostęp do GPS w przeglądarce.");
+        console.error("GPS error:", error);
+        alert("Could not get your precise location. Make sure location access is allowed in your browser.");
     } finally {
         if (icon) icon.classList.remove('animate-spin');
     }
 };
 
 const GLOBAL_METROPOLISES = [
-    { name: "Tokio", countryCode: "JP", lat: 35.6895, lon: 139.6917, desc: "Japonia" },
-    { name: "Delhi", countryCode: "IN", lat: 28.6139, lon: 77.2090, desc: "Indie" },
-    { name: "Szanghaj", countryCode: "CN", lat: 31.2304, lon: 121.4737, desc: "Chiny" },
-    { name: "São Paulo", countryCode: "BR", lat: -23.5505, lon: -46.6333, desc: "Brazylia" },
-    { name: "Meksyk", countryCode: "MX", lat: 19.4326, lon: -99.1332, desc: "Meksyk" },
-    { name: "Kair", countryCode: "EG", lat: 30.0444, lon: 31.2357, desc: "Egipt" },
-    { name: "Bombaj", countryCode: "IN", lat: 19.0760, lon: 72.8777, desc: "Indie" },
-    { name: "Pekin", countryCode: "CN", lat: 39.9042, lon: 116.4074, desc: "Chiny" },
-    { name: "Dhaka", countryCode: "BD", lat: 23.8103, lon: 90.4125, desc: "Bangladesz" },
-    { name: "Osaka", countryCode: "JP", lat: 34.6937, lon: 135.5023, desc: "Japonia" },
-    { name: "Nowy Jork", countryCode: "US", lat: 40.7128, lon: -74.0060, desc: "USA" },
-    { name: "Karaczi", countryCode: "PK", lat: 24.8607, lon: 67.0011, desc: "Pakistan" },
-    { name: "Buenos Aires", countryCode: "AR", lat: -34.6037, lon: -58.3816, desc: "Argentyna" },
-    { name: "Chongqing", countryCode: "CN", lat: 29.5630, lon: 106.5516, desc: "Chiny" },
-    { name: "Stambuł", countryCode: "TR", lat: 41.0082, lon: 28.9784, desc: "Turcja" }
+    { name: "Tokyo", countryCode: "JP", lat: 35.6895, lon: 139.6917, desc: "Japan" },
+    { name: "Delhi", countryCode: "IN", lat: 28.6139, lon: 77.2090, desc: "India" },
+    { name: "Shanghai", countryCode: "CN", lat: 31.2304, lon: 121.4737, desc: "China" },
+    { name: "São Paulo", countryCode: "BR", lat: -23.5505, lon: -46.6333, desc: "Brazil" },
+    { name: "Mexico City", countryCode: "MX", lat: 19.4326, lon: -99.1332, desc: "Mexico" },
+    { name: "Cairo", countryCode: "EG", lat: 30.0444, lon: 31.2357, desc: "Egypt" },
+    { name: "Mumbai", countryCode: "IN", lat: 19.0760, lon: 72.8777, desc: "India" },
+    { name: "Beijing", countryCode: "CN", lat: 39.9042, lon: 116.4074, desc: "China" },
+    { name: "Dhaka", countryCode: "BD", lat: 23.8103, lon: 90.4125, desc: "Bangladesh" },
+    { name: "Osaka", countryCode: "JP", lat: 34.6937, lon: 135.5023, desc: "Japan" },
+    { name: "New York", countryCode: "US", lat: 40.7128, lon: -74.0060, desc: "USA" },
+    { name: "Karachi", countryCode: "PK", lat: 24.8607, lon: 67.0011, desc: "Pakistan" },
+    { name: "Buenos Aires", countryCode: "AR", lat: -34.6037, lon: -58.3816, desc: "Argentina" },
+    { name: "Chongqing", countryCode: "CN", lat: 29.5630, lon: 106.5516, desc: "China" },
+    { name: "Istanbul", countryCode: "TR", lat: 41.0082, lon: 28.9784, desc: "Turkey" }
 ];
 
 // Maps a free-text weather condition string (from the GCP/OpenWeather service) to a Lottie icon key.
 function mapGcpWeatherToLottie(condition, isDay = 1) {
     if (!condition) {
-        console.log("mapGcpWeatherToLottie: Brak condition! Zwracam domyślną ikonę.");
+        console.log("mapGcpWeatherToLottie: No condition! Returning the default icon.");
         return isDay ? 'sunny' : 'clearNight';
     }
 
-    console.log(`Otrzymany stan pogody z GCP (OpenWeather): ${condition} | Pora doby: ${isDay ? 'Dzień' : 'Noc'}`);
+    console.log(`Weather condition from GCP (OpenWeather): ${condition} | Time of day: ${isDay ? 'Day' : 'Night'}`);
 
     const cond = String(condition).toLowerCase().trim();
 
@@ -2179,7 +2179,7 @@ async function initGlobalCitiesWeather() {
             const url = `${FIREBASE_FUNCTION_URL}/getGoogleWeather?lat=${city.lat}&lon=${city.lon}`;
             return fetchWithNotice(url)
                 .then(res => {
-                    if (!res.ok) throw new Error(`Błąd serwera: ${res.status}`);
+                    if (!res.ok) throw new Error(`Server error: ${res.status}`);
                     return res.json();
                 });
         });
@@ -2234,7 +2234,7 @@ async function initGlobalCitiesWeather() {
         }, 50);
 
     } catch (error) {
-        console.error("Błąd podczas pobierania pogody:", error);
+        console.error("Failed to fetch weather:", error);
     }
 }
 
@@ -2273,7 +2273,7 @@ if (document.readyState === 'loading') {
 
 // Logs a formatted today/tomorrow weather summary plus a random trivia fact to the console.
 async function displaySkyCastNotifications(today, tomorrow) {
-    let randomTrivia = "Nie udało się załadować ciekawostki z API.";
+    let randomTrivia = "Could not load a fun fact from the API.";
 
     try {
         const triviaResponse = await fetch("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en");
@@ -2282,34 +2282,34 @@ async function displaySkyCastNotifications(today, tomorrow) {
             randomTrivia = triviaData.text;
         }
     } catch (err) {
-        randomTrivia = "Czy wiesz, że kropla deszczu spada z prędkością około 22-30 km/h?";
+        randomTrivia = "Did you know a raindrop falls at about 22-30 km/h?";
     }
 
     const isLightTheme = document.body.classList.contains('light-theme');
     const consoleTextPrimary = isLightTheme ? "color: #1f2937;" : "color: #ffffff;";
 
-    console.group("%c🔔 [SkyCast] Bieżące Powiadomienia z API", "color: #bde0fe; font-size: 14px; font-weight: bold; padding: 4px;");
+    console.group("%c🔔 [SkyCast] Current API notifications", "color: #bde0fe; font-size: 14px; font-weight: bold; padding: 4px;");
 
     console.log(
-        `%c☀️ PROGNOZA NA DZISIAJ:\n` +
+        `%c☀️ TODAY'S FORECAST:\n` +
         `• Temperatura: ${today.temp}°C (Odczuwalna: ${today.feel}°C)\n` +
-        `• Wiatr: ${today.wind}\n` +
-        `• Wilgotność: ${today.humidity}\n` +
-        `• Ciśnienie: ${today.pressure}`,
+        `• Wind: ${today.wind}\n` +
+        `• Humidity: ${today.humidity}\n` +
+        `• Pressure: ${today.pressure}`,
         "color: #00adef; font-weight: 500;"
     );
 
     console.log(
-        `%c🌙 PROGNOZA NA JUTRO:\n` +
+        `%c🌙 TOMORROW'S FORECAST:\n` +
         `• Temperatura: ${tomorrow.temp}°C (Odczuwalna: ${tomorrow.feel}°C)\n` +
-        `• Wiatr: ${tomorrow.wind}\n` +
-        `• Wilgotność: ${tomorrow.humidity}\n` +
-        `• Ciśnienie: ${tomorrow.pressure}`,
+        `• Wind: ${tomorrow.wind}\n` +
+        `• Humidity: ${tomorrow.humidity}\n` +
+        `• Pressure: ${tomorrow.pressure}`,
         "color: #a78bfa; font-weight: 500;"
     );
 
     console.log(
-        `%c💡 CIEKAWOSTKA ZE ŚWIATA (Z API):\n%c${randomTrivia}`,
+        `%c💡 FUN FACT (from API):\n%c${randomTrivia}`,
         "color: #eab308; font-weight: bold;",
         `${consoleTextPrimary} font-style: italic;`
     );
@@ -2458,14 +2458,14 @@ async function fetchServiceNotification(serviceId) {
                 const pool = isBotanical ? cache.botanical_pool : cache.fauna_pool;
 
                 if (cache.current_active_item && now < cache.active_item_expiry && now - cache.last_upstream_fetch < UPSTREAM_INTERVAL) {
-                    console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Element aktywny jest zamrożony. Pomijam losowanie i strzał (F5 safe).`, logColor);
-                    console.log(`%c📌 Aktualnie wyświetlany obiekt z pamięci podręcznej:`, isBotanical ? 'color: #10b981;' : 'color: #34d399;');
+                    console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Active item is locked. Skipping pick and request (F5 safe).`, logColor);
+                    console.log(`%c📌 Currently displayed cached item:`, isBotanical ? 'color: #10b981;' : 'color: #34d399;');
                     console.dir(cache.current_active_item);
                     return cache.current_active_item;
                 }
 
                 if (pool && pool.length > 0 && now - cache.last_upstream_fetch < UPSTREAM_INTERVAL) {
-                    console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Czas ekspozycji minął. Losuję nową pozycję z lokalnej puli bez odpytywania chmury...`, isBotanical ? 'color: #10b981;' : 'color: #34d399;');
+                    console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Display time is over. Picking a new item from the local pool without calling the cloud...`, isBotanical ? 'color: #10b981;' : 'color: #34d399;');
 
                     const randomIndex = Math.floor(Math.random() * pool.length);
                     const newActiveItem = pool[randomIndex];
@@ -2474,19 +2474,19 @@ async function fetchServiceNotification(serviceId) {
                     cache.active_item_expiry = now + ROTATION_TIME;
 
                     localStorage.setItem(cacheKey, JSON.stringify(cache));
-                    console.log(`🎯 Nowy aktywny element: "${newActiveItem.title}"`);
+                    console.log(`🎯 New active item: "${newActiveItem.title}"`);
                     return newActiveItem;
                 }
 
-                console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Dane w cache wygasły. Wymuszone odpytanie chmury...`, 'color: #f59e0b;');
+                console.log(`%c${consoleEmoji} [SkyCast ${consoleLabel} Cache] Cache expired. Forcing a cloud request...`, 'color: #f59e0b;');
             } catch (e) {
-                console.warn(`⚠️ Błąd parsowania cache ${serviceId}, wymuszam świeży pobór:`, e.message);
+                console.warn(`⚠️ Cache parse error for ${serviceId}, fetching fresh data:`, e.message);
             }
         }
     }
 
     activeFetches.add(serviceId);
-    console.log(`🚀 [SkyCast Engine] fetchServiceNotification wywołane dla serwisu: ${serviceId}`);
+    console.log(`🚀 [SkyCast Engine] fetchServiceNotification called for service: ${serviceId}`);
 
     const TIMEOUT_MS = 10000;
     const controller = new AbortController();
@@ -2500,7 +2500,7 @@ async function fetchServiceNotification(serviceId) {
     };
 
     try {
-        console.log(`Base URL handshake check dla: ${serviceId}...`);
+        console.log(`Base URL handshake check for: ${serviceId}...`);
 
         const isLocalhost = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
         const useEmulator = isLocalhost && new URLSearchParams(window.location.search).has('emulator');
@@ -2511,11 +2511,11 @@ async function fetchServiceNotification(serviceId) {
         const needsCoords = serviceId === "botanical_intel" || serviceId === "fauna_telemetry";
         const coordsSuffix = needsCoords ? `&lat=${window.LAT}&lon=${window.LON}` : "";
         const targetUrl = `${baseUrl}?serviceId=${serviceId}${coordsSuffix}`;
-        console.log(`🔗 [SkyCast Gateway Outbound] Strzał pod adres: ${targetUrl}`);
+        console.log(`🔗 [SkyCast Gateway Outbound] Requesting: ${targetUrl}`);
 
         const response = await fetch(targetUrl, fetchOptions);
         clearTimeout(timeoutId);
-        console.log(`📥 [SkyCast HTTP Response] Status odpowiedzi upstream dla [${serviceId}]: ${response.status}`);
+        console.log(`📥 [SkyCast HTTP Response] Upstream response status for [${serviceId}]: ${response.status}`);
 
         if (!response.ok) {
             throw new Error(`Firebase Function HTTP Error: ${response.status}`);
@@ -2536,8 +2536,8 @@ async function fetchServiceNotification(serviceId) {
                         const cKey = isBot ? "skycast_botanical_cache" : "skycast_fauna_cache";
                         const cColor = isBot ? 'color: #10b981; font-weight: bold;' : 'color: #34d399; font-weight: bold;';
 
-                        console.log(`%c${cEmoji} [SkyCast Biosphere Engine] Odebrano świeżą pulę ${cTitle}!`, cColor);
-                        console.log(`📥 Pobrano ${payload.length} zunifikowanych obiektów (RSS + Real-time Indicators).`);
+                        console.log(`%c${cEmoji} [SkyCast Biosphere Engine] Received a fresh pool of ${cTitle}!`, cColor);
+                        console.log(`📥 Fetched ${payload.length} unified items (RSS + Real-time Indicators).`);
 
                         const now = Date.now();
                         const localCacheRaw = localStorage.getItem(cKey);
@@ -2551,7 +2551,7 @@ async function fetchServiceNotification(serviceId) {
                                 if (oldCache.current_active_item && now < oldCache.active_item_expiry) {
                                     currentActiveItem = oldCache.current_active_item;
                                     activeItemExpiry = oldCache.active_item_expiry;
-                                    console.log(`💾 Zachowuję aktualnie wyświetlany element biosfery do końca jego cyklu ważności.`);
+                                    console.log(`💾 Keeping the current biosphere item until it expires.`);
                                 }
                             } catch (_) { }
                         }
@@ -2561,10 +2561,10 @@ async function fetchServiceNotification(serviceId) {
                             currentActiveItem = payload[randomIndex];
                         }
 
-                        console.log(`%c🎯 [Aktywny Strumień -> ${cTitle}]`, 'color: #06b6d4; font-weight: bold;');
-                        console.log(`%c📌 Tytuł: %c${currentActiveItem.title}`, 'color: #f59e0b; font-weight: bold;', 'color: var(--text-primary);');
-                        console.log(`%c📊 Dane / Treść: %c${currentActiveItem.value}`, 'color: #f59e0b; font-weight: bold;', 'color: var(--text-secondary);');
-                        console.log(`%c🕒 Znacznik czasu: %c${currentActiveItem.timestamp || 'N/A'} (Źródło: ${currentActiveItem.sourceName})`, 'color: #94a3b8;', 'color: #94a3b8; font-style: italic;');
+                        console.log(`%c🎯 [Active stream -> ${cTitle}]`, 'color: #06b6d4; font-weight: bold;');
+                        console.log(`%c📌 Title: %c${currentActiveItem.title}`, 'color: #f59e0b; font-weight: bold;', 'color: var(--text-primary);');
+                        console.log(`%c📊 Data / Content: %c${currentActiveItem.value}`, 'color: #f59e0b; font-weight: bold;', 'color: var(--text-secondary);');
+                        console.log(`%c🕒 Timestamp: %c${currentActiveItem.timestamp || 'N/A'} (Source: ${currentActiveItem.sourceName})`, 'color: #94a3b8;', 'color: #94a3b8; font-style: italic;');
                         console.log(`%c────────────────────────────────────────────────────────────`, 'color: #475569;');
 
                         const newCacheStructure = {
@@ -2586,14 +2586,14 @@ async function fetchServiceNotification(serviceId) {
 
                 case "apple_ecosystem":
                     if (payload && Array.isArray(payload)) {
-                        console.log(`%c🍏 [SkyCast Apple Engine] Zsynchronizowano agregator newsów Apple!`, 'color: #a3a3a3; font-weight: bold;');
-                        console.log(`📥 Pobrano ${payload.length} najnowszych wpisów (MacRumors & 9to5Mac).`);
+                        console.log(`%c🍏 [SkyCast Apple Engine] Apple news aggregator synced!`, 'color: #a3a3a3; font-weight: bold;');
+                        console.log(`📥 Fetched ${payload.length} latest entries (MacRumors & 9to5Mac).`);
                     }
                     break;
                 case "samsung_galaxy":
                     if (payload && Array.isArray(payload)) {
-                        console.log(`%c📱 [SkyCast Samsung Engine] Zsynchronizowano strumień Galaxy Insights!`, 'color: #3b82f6; font-weight: bold;');
-                        console.log(`📥 Pobrano ${payload.length} najnowszych wpisów (SamMobile & Samsung Newsroom).`);
+                        console.log(`%c📱 [SkyCast Samsung Engine] Galaxy Insights stream synced!`, 'color: #3b82f6; font-weight: bold;');
+                        console.log(`📥 Fetched ${payload.length} latest entries (SamMobile & Samsung Newsroom).`);
                     }
                     break;
                 case "spacex_launch":
@@ -2603,8 +2603,8 @@ async function fetchServiceNotification(serviceId) {
                     break;
                 case "nasa_deep_space":
                     if (payload) {
-                        console.log(`%c🌌 [SkyCast Handshake] Połączenie z NASA APOD zestawione pomyślnie!`, 'color: #00e5ff; font-weight: bold;');
-                        console.log(`📌 Tytuł: "${payload.title || 'Brak tytułu'}"`);
+                        console.log(`%c🌌 [SkyCast Handshake] Connected to NASA APOD!`, 'color: #00e5ff; font-weight: bold;');
+                        console.log(`📌 Title: "${payload.title || 'No title'}"`);
                     }
                     break;
                 case "usgs_seismology":
@@ -2614,7 +2614,7 @@ async function fetchServiceNotification(serviceId) {
                     break;
                 case "cosmic_physics":
                     if (payload) {
-                        console.log(`%c⚛️ [SkyCast Cosmic Engine] Odebrano nowy pakiet fizyki kwantowej!`, 'color: #bb86fc; font-weight: bold;');
+                        console.log(`%c⚛️ [SkyCast Cosmic Engine] Received a new quantum physics packet!`, 'color: #bb86fc; font-weight: bold;');
                         console.log(`📌 Teoria: "${payload.theorem || 'Nieznane zagadnienie'}"`);
                     }
                     break;
@@ -2622,15 +2622,15 @@ async function fetchServiceNotification(serviceId) {
 
             return payload;
         } else {
-            throw new Error(envelope.error || "Nieznany błąd wewnętrzny chmury");
+            throw new Error(envelope.error || "Unknown internal cloud error");
         }
 
     } catch (error) {
         clearTimeout(timeoutId);
         if (error.name === 'AbortError') {
-            console.error(`⏱️ [SkyCast Timeout] Żądanie dla "${serviceId}" przekroczyło limit ${TIMEOUT_MS}ms.`);
+            console.error(`⏱️ [SkyCast Timeout] Request for "${serviceId}" exceeded the limit of ${TIMEOUT_MS}ms.`);
         } else {
-            console.error(`⚠️ Błąd podczas fetchowania serwisu "${serviceId}":`, error.message);
+            console.error(`⚠️ Error fetching service "${serviceId}":`, error.message);
         }
         return null;
     } finally {
@@ -2665,11 +2665,11 @@ async function syncActiveNotificationFeeds() {
             }
             await new Promise(resolve => setTimeout(resolve, 200));
         } catch (err) {
-            console.error(`⚠️ [SkyCast Sync] Błąd kanału ${serviceId}:`, err.message);
+            console.error(`⚠️ [SkyCast Sync] Channel error ${serviceId}:`, err.message);
         }
     }
 
-    console.log(`🏁 [SkyCast Sync Engine] Przetworzono kanały: (${successCount}/${currentSubscriptions.length} pomyślnie)`);
+    console.log(`🏁 [SkyCast Sync Engine] Channels processed: (${successCount}/${currentSubscriptions.length} succeeded)`);
 }
 
 // Builds the Follow/Following button markup for a notification service based on subscription state.
@@ -2717,7 +2717,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         }
                     }
                 }).catch((err) => {
-                    console.error("Błąd preferencji jednostek:", err);
+                    console.error("Unit preference error:", err);
                 });
             }
         } else {
@@ -2884,7 +2884,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const userId = auth.currentUser?.uid;
 
                 if (!userId) {
-                    console.error("❌ [SkyCast Sync] Brak zalogowanego użytkownika.");
+                    console.error("❌ [SkyCast Sync] No signed-in user.");
                     return;
                 }
 
@@ -2904,10 +2904,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     newBtn.innerText = 'Following';
                     newBtn.className = "js-follow-btn w-auto py-0.5 px-2 rounded-md text-[10px] font-extrabold transition-all duration-200 bg-rose-500 text-white shadow-sm";
 
-                    console.log(`📡 [SkyCast Status Change] Inicjowanie handshake dla nowego kanału: ${serviceId}`);
+                    console.log(`📡 [SkyCast Status Change] Starting handshake for new channel: ${serviceId}`);
                     const dataResult = await fetchServiceNotification(serviceId);
                     if (dataResult) {
-                        console.log(`%c✓ Pomyślny handshake dla [${serviceId}]`, 'color: #00ff00; font-weight: bold;');
+                        console.log(`%c✓ Handshake succeeded for [${serviceId}]`, 'color: #00ff00; font-weight: bold;');
                         if (window.skycast && typeof window.skycast.notifyFromService === 'function') {
                             window.skycast.notifyFromService(serviceId, dataResult);
                         }
@@ -2922,9 +2922,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         subscribedServices: currentSubs
                     }, { merge: true });
 
-                    console.log("📌 Pomyślnie zsynchronizowano kanały z polem subscribedServices:", currentSubs);
+                    console.log("📌 Channels synced to subscribedServices:", currentSubs);
                 } catch (fsErr) {
-                    console.error("❌ Błąd zapisu subskrypcji do Firestore:", fsErr);
+                    console.error("❌ Failed to save subscriptions to Firestore:", fsErr);
                 }
             });
         });
@@ -3054,7 +3054,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     try {
                         await updateDoc(doc(db, 'users', userId), { preferredUnit: targetUnit });
                     } catch (err) {
-                        console.error("Błąd zapisu preferencji jednostki:", err);
+                        console.error("Failed to save unit preference:", err);
                     }
                 }
             }, 2000);
@@ -3171,7 +3171,7 @@ let mobileCityRequestToken = 0;
 window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
     const requestToken = ++mobileCityRequestToken;
 
-    console.log(`📱 [Bridge] Przełączanie miasta na mobile: ${city}`);
+    console.log(`📱 [Bridge] Switching city on mobile: ${city}`);
 
     try {
         let lat, lon;
@@ -3185,12 +3185,12 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
             const data = await response.json();
 
             if (requestToken !== mobileCityRequestToken) {
-                console.log(`🛑 [Bridge] Żądanie dla "${city}" nieaktualne (geokodowanie) - odrzucam.`);
+                console.log(`🛑 [Bridge] Request for "${city}" is stale (geocoding) - discarding.`);
                 return;
             }
 
             if (!data || data.length === 0) {
-                console.error("❌ [Bridge] Nie znaleziono współrzędnych dla miasta:", city);
+                console.error("❌ [Bridge] No coordinates found for city:", city);
                 return;
             }
 
@@ -3215,7 +3215,7 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
         const rawWeatherData = await fetchHybridWeatherData(window.LAT, window.LON);
 
         if (requestToken !== mobileCityRequestToken) {
-            console.log(`🛑 [Bridge] Żądanie dla "${city}" nieaktualne (dane pogodowe) - odrzucam.`);
+            console.log(`🛑 [Bridge] Request for "${city}" is stale (weather data) - discarding.`);
             return;
         }
 
@@ -3223,7 +3223,7 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
             ? rawWeatherData
             : normalizeHybridData(rawWeatherData.dailyData || rawWeatherData);
 
-        console.log("📥 [Bridge Debug] Wykryta struktura danych:", normalized);
+        console.log("📥 [Bridge Debug] Detected data structure:", normalized);
 
         let today = null;
         if (Array.isArray(normalized) && normalized.length > 0) {
@@ -3262,16 +3262,16 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
                     minC: minC,
                     feelsLikeC: feelsLikeC
                 });
-                console.log("✅ [Bridge] Interfejs One UI zaktualizowany pomyślnie.");
+                console.log("✅ [Bridge] One UI interface updated.");
             } else if (typeof window.updateMobileWeatherHero === 'function') {
                 window.updateMobileWeatherHero(city, currentTemp, description, {
                     maxC: maxC,
                     minC: minC,
                     feelsLikeC: feelsLikeC
                 });
-                console.log("✅ [Bridge Fallback] Interfejs One UI zaktualizowany przez funkcję globalną.");
+                console.log("✅ [Bridge Fallback] One UI interface updated via the global function.");
             } else {
-                console.error("❌ [Bridge] Brak instancji deviceMode lub funkcji updateMobileWeatherHero!");
+                console.error("❌ [Bridge] deviceMode instance or updateMobileWeatherHero is missing!");
             }
 
             if (typeof cacheHeroSnapshot === 'function' && matchedSavedCity) {
@@ -3290,11 +3290,11 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
                 setMobileWeatherBackground(mapWMOToIcon(weatherCode, isDay));
             }
         } else {
-            console.warn("⚠️ [Bridge] Brak jakichkolwiek poprawnych danych pogodowych (nawet awaryjnych).");
+            console.warn("⚠️ [Bridge] No valid weather data at all (not even fallback).");
         }
 
         if (requestToken !== mobileCityRequestToken) {
-            console.log(`🛑 [Bridge] Żądanie dla "${city}" nieaktualne (przed kartą godzinową) - odrzucam.`);
+            console.log(`🛑 [Bridge] Request for "${city}" is stale (before hourly card) - discarding.`);
             return;
         }
 
@@ -3311,7 +3311,7 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
             }
         }
         if (requestToken !== mobileCityRequestToken) {
-            console.log(`🛑 [Bridge] Żądanie dla "${city}" nieaktualne (przed listą 7-dniową) - odrzucam.`);
+            console.log(`🛑 [Bridge] Request for "${city}" is stale (before 7-day list) - discarding.`);
             return;
         }
 
@@ -3329,7 +3329,7 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
         }
 
         if (requestToken !== mobileCityRequestToken) {
-            console.log(`🛑 [Bridge] Żądanie dla "${city}" nieaktualne (przed karuzelą) - odrzucam.`);
+            console.log(`🛑 [Bridge] Request for "${city}" is stale (before carousel) - discarding.`);
             return;
         }
 
@@ -3419,7 +3419,7 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
         }));
 
     } catch (error) {
-        console.error("❌ Błąd podczas przełączania miasta w mostku mobilnym:", error);
+        console.error("❌ City switch failed in the mobile bridge:", error);
     }
 };
 
@@ -3508,7 +3508,7 @@ async function refreshMobileWeatherUI() {
             setMobileWeatherBackground(mapWMOToIcon(weatherCode, isDay));
         }
     } catch (error) {
-        console.error("❌ Błąd podczas odświeżania UI mobile przy zmianie trybu urządzenia:", error);
+        console.error("❌ Mobile UI refresh failed on device mode change:", error);
     }
 }
 
@@ -3522,7 +3522,7 @@ function buildMobileAlertSlides(days) {
     const descToday = typeof getWeatherDescription === 'function' ? getWeatherDescription(today.weatherCode) : '';
     slides.push({
         icon: 'ph-thermometer-simple',
-        label: 'Dzisiaj',
+        label: 'Today',
         text: descToday,
         value: `${Math.round(today.maxC)}°C`,
         caption: `Min ${Math.round(today.minC)}°C`
@@ -3544,19 +3544,19 @@ function buildMobileAlertSlides(days) {
 
         let trendText, trendIcon;
         if (isStormy) {
-            trendText = 'Jutro możliwa burza - zabierz parasol!';
+            trendText = 'Storm possible tomorrow - take an umbrella!';
             trendIcon = 'ph-cloud-lightning';
         } else if (isRainy) {
-            trendText = 'Jutro spodziewane opady deszczu.';
+            trendText = 'Rain expected tomorrow.';
             trendIcon = 'ph-cloud-rain';
         } else if (diff >= 3) {
-            trendText = `Jutro cieplej o ${diff}°C niż dziś.`;
+            trendText = `Tomorrow will be ${diff}°C warmer than today.`;
             trendIcon = 'ph-trend-up';
         } else if (diff <= -3) {
-            trendText = `Jutro chłodniej o ${Math.abs(diff)}°C niż dziś.`;
+            trendText = `Tomorrow will be ${Math.abs(diff)}°C cooler than today.`;
             trendIcon = 'ph-trend-down';
         } else {
-            trendText = 'Stabilna pogoda - bez większych zmian.';
+            trendText = 'Stable weather - no major changes.';
             trendIcon = 'ph-equals';
         }
 
@@ -3620,12 +3620,12 @@ async function handleMobileCitySwitch(e) {
                     localStorage.setItem('savedLocations', JSON.stringify(saved));
                     window.savedLocations = saved;
 
-                    console.log(`✨ [Firebase Sync] Zapisano ${city} we wspólnej liście lokalizacji.`);
+                    console.log(`✨ [Firebase Sync] Saved ${city} to the shared location list.`);
                 } else {
-                    console.log(`ℹ️ [Firebase Sync] ${city} już jest na liście - pomijam duplikat.`);
+                    console.log(`ℹ️ [Firebase Sync] ${city} is already on the list - skipping duplicate.`);
                 }
             } catch (err) {
-                console.error("Błąd zapisu lokalizacji mobilnej do Firestore:", err);
+                console.error("Failed to save mobile location to Firestore:", err);
             }
         }
     } finally {
@@ -3657,7 +3657,7 @@ async function removeSavedLocationMobile(id) {
         const userDocRef = doc(db, "users", auth.currentUser.uid);
         await setDoc(userDocRef, { savedLocations: saved }, { merge: true });
     } catch (err) {
-        console.error("Błąd usuwania lokalizacji w Firestore:", err);
+        console.error("Failed to delete location in Firestore:", err);
         savedLocations = previous;
         localStorage.setItem('savedLocations', JSON.stringify(previous));
         window.savedLocations = previous;
@@ -3696,7 +3696,7 @@ onAuthStateChanged(auth, (user) => {
                         <span class="text-white/40 text-xs mt-0.5">Zapisana lokalizacja</span>
                     </div>
                     <div class="flex items-center gap-2">
-                        <button class="m-saved-remove-btn p-2 hover:bg-red-500/20 rounded-full transition-colors" title="Usuń">
+                        <button class="m-saved-remove-btn p-2 hover:bg-red-500/20 rounded-full transition-colors" title="Remove">
                             <i class="ph ph-trash text-red-400 text-lg"></i>
                         </button>
                         <i class="ph ph-caret-right text-white/40 text-lg"></i>
@@ -3721,7 +3721,7 @@ onAuthStateChanged(auth, (user) => {
                 mobileContainer.appendChild(card);
             });
 
-            console.log("🔄 [Firebase Sync] Lista lokalizacji zsynchronizowana między urządzeniami.");
+            console.log("🔄 [Firebase Sync] Location list synced across devices.");
         });
     } else {
         if (mobileFirestoreUnsubscribe) {

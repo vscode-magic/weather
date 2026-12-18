@@ -8,11 +8,11 @@ if (admin.apps.length === 0) {
     admin.initializeApp();
 }
 
-// Limit równoległych instancji = bezpiecznik kosztów (nie zmienia adresów URL funkcji)
+// Concurrent instance limit = cost safeguard (does not change function URLs)
 setGlobalOptions({ maxInstances: 10 });
 
-// Zwraca { lat, lon } jako liczby albo null, gdy brak współrzędnych / są nieprawidłowe.
-// Dzięki temu do adresów URL zewnętrznych API trafiają wyłącznie liczby.
+// Returns { lat, lon } as numbers, or null when coordinates are missing or invalid.
+// This way only numbers ever reach external API URLs.
 function parseCoords(latRaw, lonRaw) {
     const isNumeric = (v) => typeof v === "string" && /^-?\d{1,3}(\.\d+)?$/.test(v.trim());
     if (!isNumeric(latRaw) || !isNumeric(lonRaw)) return null;
@@ -23,14 +23,14 @@ function parseCoords(latRaw, lonRaw) {
 }
 
 // Adres IP klienta. Bierzemy OSTATNI wpis X-Forwarded-For (dopisuje go infrastruktura Google),
-// bo pierwszy może zostać podstawiony przez klienta.
+// because the first one can be spoofed by the client.
 function getClientIp(req) {
     const parts = String(req.headers["x-forwarded-for"] || "").split(",").map((s) => s.trim()).filter(Boolean);
     return parts.length ? parts[parts.length - 1] : (req.ip || "unknown");
 }
 
-// Prosty limiter w Firestore: max `limit` wywołań na `windowMs` dla danego IP i koszyka (bucket).
-// IP jest zapisywane wyłącznie jako hash. Przy błędzie Firestore NIE blokujemy użytkownika.
+// Simple Firestore limiter: max `limit` calls per `windowMs` for an IP and bucket.
+// The IP is stored only as a hash. A Firestore error does NOT block the user.
 async function consumeRateLimit(req, bucket, limit, windowMs) {
     try {
         const key = crypto.createHash("sha256").update(`${bucket}:${getClientIp(req)}`).digest("hex");
@@ -54,13 +54,13 @@ async function consumeRateLimit(req, bucket, limit, windowMs) {
             return { allowed: true };
         });
     } catch (err) {
-        console.error("[RateLimit] Błąd limitera, przepuszczam żądanie:", err.message);
+        console.error("[RateLimit] Limiter error, letting the request through:", err.message);
         return { allowed: true };
     }
 }
 
 // ============================================================================
-// --- POGODA & AQI (OpenWeatherMap) ---
+// --- WEATHER & AQI (OpenWeatherMap) ---
 // ============================================================================
 exports.getGoogleWeather = onRequest({ cors: true, invoker: "public", secrets: ["OWM_API_KEY"] }, async (req, res) => {
     res.set('Access-Control-Allow-Origin', '*');
@@ -70,7 +70,7 @@ exports.getGoogleWeather = onRequest({ cors: true, invoker: "public", secrets: [
     if (isEmulator) {
         const projectId = process.env.GCLOUD_PROJECT;
         if (!projectId || projectId === 'undefined') {
-            console.warn("⚠️ [Emulator Warning] GCLOUD_PROJECT nie jest ustawiony w emulatorze. Kontynuacja trybu dev.");
+            console.warn("⚠️ [Emulator Warning] GCLOUD_PROJECT is not set in the emulator. Continuing in dev mode.");
         }
     }
 
@@ -83,7 +83,7 @@ exports.getGoogleWeather = onRequest({ cors: true, invoker: "public", secrets: [
     const apiKey = process.env.OWM_API_KEY;
 
     if (!apiKey) {
-        console.error("❌ Brak klucza API OpenWeatherMap. Sprawdź konfigurację Secrets lub uprawnienia.");
+        console.error("❌ Missing OpenWeatherMap API key. Check the Secrets configuration or permissions.");
         return res.status(500).json({ error: "Server configuration error: Missing API Key." });
     }
 
@@ -96,7 +96,7 @@ exports.getGoogleWeather = onRequest({ cors: true, invoker: "public", secrets: [
             resp.on('end', () => {
                 try {
                     const json = JSON.parse(data);
-                    if (!json.list) throw new Error(json.message || "Błąd struktury danych AQI");
+                    if (!json.list) throw new Error(json.message || "Invalid AQI data structure");
                     res.json(json);
                 } catch (e) {
                     res.status(500).json({ error: e.message });
@@ -171,7 +171,7 @@ function extractAttrFromTag(itemXml, tagName, attrName) {
 }
 
 function parseRssItems(xmlText, limit, defaultAuthor) {
-    // Wsparcie zarówno dla RSS <item>, jak i Atom <entry>
+    // Supports both RSS <item> and Atom <entry>
     const itemBlocks = xmlText.match(/<(item|entry)[\s\S]*?<\/(item|entry)>/gi) || [];
 
     return itemBlocks.slice(0, limit).map((itemXml) => {
@@ -243,26 +243,26 @@ async function fetchRssAsItems(url, limit, defaultAuthor) {
     const xmlText = await response.text();
 
     if (xmlText.trim().startsWith("<!DOCTYPE html>") || xmlText.trim().startsWith("<html")) {
-        throw new Error("Otrzymano odpowiedź HTML zamiast nagłówka XML/RSS (prawdopodobnie blokada Cloudflare/WAF).");
+        throw new Error("Received HTML instead of XML/RSS (probably a Cloudflare/WAF block).");
     }
 
     const items = parseRssItems(xmlText, limit, defaultAuthor);
 
     if (items.length === 0) {
-        throw new Error("Nie znaleziono żadnych <item> ani <entry> w odpowiedzi RSS.");
+        throw new Error("No <item> or <entry> found in the RSS response.");
     }
 
     return items;
 }
 
 // ============================================================================
-// --- PROXY DLA ZEWNĘTRZNYCH USŁUG (fetchExternalService) ---
+// --- PROXY FOR EXTERNAL SERVICES (fetchExternalService) ---
 // ============================================================================
-// Cache ostatniej udanej odpowiedzi Space Devs (limit darmowego API jest niski)
+// Cache of the last successful Space Devs response (the free API limit is low)
 let spaceDevsCache = { launch: null, ts: 0 };
 const SPACE_DEVS_TTL_MS = 10 * 60 * 1000;
 
-// Cache NASA APOD (zdjęcie dnia zmienia się raz na dobę)
+// NASA APOD cache (the picture changes once a day)
 let nasaApodCache = { data: null, ts: 0 };
 const NASA_APOD_TTL_MS = 6 * 60 * 60 * 1000;
 
@@ -271,7 +271,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
     if (req.method === 'OPTIONS') return res.status(204).send('');
 
     const { serviceId } = req.query;
-    const coords = parseCoords(req.query.lat, req.query.lon); // null, jeśli brak lub nieprawidłowe
+    const coords = parseCoords(req.query.lat, req.query.lon); // null if missing or invalid
     const lat = coords ? coords.lat : undefined;
     const lon = coords ? coords.lon : undefined;
 
@@ -280,7 +280,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
     }
 
     if (serviceId === "nasa_deep_space" && !process.env.NASA_API_KEY) {
-        console.error("❌ Brak klucza API NASA. Sprawdź konfigurację Secrets.");
+        console.error("❌ Missing NASA API key. Check the Secrets configuration.");
         return res.status(500).json({ success: false, error: "Server configuration error: Missing API Key." });
     }
     const BACKEND_NASA_KEY = process.env.NASA_API_KEY;
@@ -290,7 +290,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
             let primaryNews, secondaryNews = [], sourceString;
 
             if (serviceId === "apple_ecosystem") {
-                console.log("🍏 [SkyCast Apple Proxy] Pobieranie RSS...");
+                console.log("🍏 [SkyCast Apple Proxy] Fetching RSS...");
                 primaryNews = await fetchRssAsItems("https://macrumors.com/macrumors.xml", 3, "MacRumors Team");
                 sourceString = "MacRumors Live Technology Stream";
 
@@ -298,10 +298,10 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                     secondaryNews = await fetchRssAsItems("https://9to5mac.com/feed/", 2, "9to5Mac Team");
                     sourceString = "SkyCast Consolidated Apple News Aggregator (MacRumors & 9to5Mac)";
                 } catch (secError) {
-                    console.warn("⚠️ [Apple Proxy] Fallback wyłącznie do MacRumors:", secError.message);
+                    console.warn("⚠️ [Apple Proxy] Falling back to MacRumors only:", secError.message);
                 }
             } else {
-                console.log("📱 [SkyCast Samsung Proxy] Pobieranie RSS...");
+                console.log("📱 [SkyCast Samsung Proxy] Fetching RSS...");
                 const samsungSources = [
                     { name: "SamMobile", url: "https://www.sammobile.com/feed/", author: "SamMobile Team" },
                     { name: "Samsung Newsroom", url: "https://news.samsung.com/global/feed", author: "Samsung Corporate Newsroom" },
@@ -314,11 +314,11 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                         const items = await fetchRssAsItems(src.url, samsungResults.length === 0 ? 3 : 2, src.author);
                         samsungResults.push({ name: src.name, items });
                     } catch (srcErr) {
-                        console.warn(`⚠️ [Samsung Proxy] ${src.name} niedostępny:`, srcErr.message);
+                        console.warn(`⚠️ [Samsung Proxy] ${src.name} unavailable:`, srcErr.message);
                     }
                 }
                 if (samsungResults.length === 0) {
-                    throw new Error("Wszystkie źródła Samsung zwróciły błąd.");
+                    throw new Error("All Samsung sources returned an error.");
                 }
                 primaryNews = samsungResults[0].items;
                 secondaryNews = samsungResults.slice(1).flatMap(r => r.items);
@@ -345,7 +345,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                             link: "https://www.apple.com/newsroom/",
                             author: "SkyCast System Cache",
                             thumbnail: DEFAULT_THUMBNAIL,
-                            description: "Nie można w tej chwili załadować najnowszych wiadomości technologicznych. Sprawdź swoje połączenie sieciowe lub spróbuj ponownie później."
+                            description: "The latest tech news cannot be loaded right now. Check your connection or try again later."
                         }
                     ]
                 });
@@ -361,7 +361,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                         link: "https://news.samsung.com/global/",
                         author: "SkyCast System Cache",
                         thumbnail: DEFAULT_THUMBNAIL,
-                        description: "Usługa agregacji strumienia Samsung Galaxy jest chwilowo niedostępna. Wyświetlasz zabezpieczoną kopię buforowaną w celu zachowania ciągłości działania aplikacji."
+                        description: "The Samsung Galaxy news service is temporarily unavailable. You are seeing a cached copy."
                     }
                 ]
             });
@@ -380,11 +380,11 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                 try {
                     rssItems = await fetchRssAsItems("https://www.sciencedaily.com/rss/earth_climate/earth_science.xml", 4, "ScienceDaily Biosphere");
                 } catch (rssErr) {
-                    console.warn("⚠️ [Biosphere ScienceDaily Bridge] Próba Phys.org jako fallback:", rssErr.message);
+                    console.warn("⚠️ [Biosphere ScienceDaily Bridge] Trying Phys.org as fallback:", rssErr.message);
                     try {
                         rssItems = await fetchRssAsItems("https://phys.org/rss-feed/earth-news/", 4, "Phys.org Earth Science");
                     } catch (fallbackErr) {
-                        console.warn("⚠️ [Biosphere RSS Bridge] Pomijanie zewnętrznych artykułów RSS:", fallbackErr.message);
+                        console.warn("⚠️ [Biosphere RSS Bridge] Skipping external RSS articles:", fallbackErr.message);
                     }
                 }
 
@@ -402,8 +402,8 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
 
                 if (hasCoords) {
                     try {
-                        // NASA POWER zwykle potrzebuje kilku dni buforu zanim dane satelitarne zostaną przetworzone,
-                        // więc pytamy o okno 5 dni kończące się 3 dni temu i bierzemy najnowszy dostępny wpis.
+                        // NASA POWER usually needs a few days to process satellite data,
+                        // so we ask for a 5-day window ending 3 days ago and take the newest entry.
                         const end = new Date();
                         end.setUTCDate(end.getUTCDate() - 3);
                         const start = new Date(end);
@@ -416,7 +416,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                         if (!powerRes.ok) throw new Error(`NASA POWER HTTP ${powerRes.status}`);
                         const powerData = await powerRes.json();
                         const params = powerData?.properties?.parameter;
-                        if (!params) throw new Error("Brak pola properties.parameter w odpowiedzi NASA POWER");
+                        if (!params) throw new Error("NASA POWER response has no properties.parameter field");
 
                         const latestKeyFor = (series) => {
                             const keys = Object.keys(series || {}).filter((k) => series[k] !== -999 && series[k] !== undefined);
@@ -432,8 +432,8 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                             biosphereMetrics.push({
                                 id: "bio_metric_par",
                                 type: "api_index",
-                                title: "Indeks Aktywności Fotosyntetycznej (PAR)",
-                                value: `Całkowite promieniowanie fotosyntetycznie czynne dla tej lokalizacji wynosi ${parValue.toFixed(1)} W/m² (dane z ${parKey.slice(0, 4)}-${parKey.slice(4, 6)}-${parKey.slice(6, 8)}).`,
+                                title: "Photosynthetically Active Radiation (PAR) Index",
+                                value: `Total photosynthetically active radiation at this location is ${parValue.toFixed(1)} W/m² (data from ${parKey.slice(0, 4)}-${parKey.slice(4, 6)}-${parKey.slice(6, 8)}).`,
                                 timestamp: new Date().toISOString(),
                                 sourceName: "NASA POWER (LaRC)"
                             });
@@ -444,8 +444,8 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                             biosphereMetrics.push({
                                 id: "bio_metric_soil",
                                 type: "api_index",
-                                title: "Wskaźnik Wilgotności Gleby (strefa korzeniowa)",
-                                value: `Nasycenie wilgocią w strefie korzeniowej wynosi ${gwetValue.toFixed(0)}% pojemności polowej (dane z ${gwetKey.slice(0, 4)}-${gwetKey.slice(4, 6)}-${gwetKey.slice(6, 8)}).`,
+                                title: "Root Zone Soil Moisture",
+                                value: `Root zone soil moisture is at ${gwetValue.toFixed(0)}% of field capacity (data from ${gwetKey.slice(0, 4)}-${gwetKey.slice(4, 6)}-${gwetKey.slice(6, 8)}).`,
                                 timestamp: new Date().toISOString(),
                                 sourceName: "NASA POWER (LaRC)"
                             });
@@ -456,17 +456,17 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                             biosphereMetrics.push({
                                 id: "bio_metric_evap",
                                 type: "api_index",
-                                title: "Wskaźnik Ewapotranspiracji Roślinności",
-                                value: `Dobowa ewapotranspiracja szacowana jest na ${evapValue.toFixed(2)} mm (dane z ${evapKey.slice(0, 4)}-${evapKey.slice(4, 6)}-${evapKey.slice(6, 8)}).`,
+                                title: "Vegetation Evapotranspiration Index",
+                                value: `Estimated daily evapotranspiration is ${evapValue.toFixed(2)} mm (data from ${evapKey.slice(0, 4)}-${evapKey.slice(4, 6)}-${evapKey.slice(6, 8)}).`,
                                 timestamp: new Date().toISOString(),
                                 sourceName: "NASA POWER (LaRC)"
                             });
                         }
                     } catch (powerErr) {
-                        console.warn("⚠️ [Biosphere NASA POWER Bridge] Nie udało się pobrać metryk satelitarnych:", powerErr.message);
+                        console.warn("⚠️ [Biosphere NASA POWER Bridge] Failed to fetch satellite metrics:", powerErr.message);
                     }
                 } else {
-                    console.warn("⚠️ [Biosphere NASA POWER Bridge] Brak współrzędnych (lat/lon) w zapytaniu — pomijam metryki satelitarne.");
+                    console.warn("⚠️ [Biosphere NASA POWER Bridge] No coordinates (lat/lon) in the request - skipping satellite metrics.");
                 }
 
                 let combinedData = [...unifiedRss, ...biosphereMetrics];
@@ -474,8 +474,8 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                     combinedData = [{
                         id: "bio_fallback_01",
                         type: "rss_article",
-                        title: "Dane biosfery chwilowo niedostępne",
-                        value: "Nie udało się pobrać aktualnych danych o roślinności ani artykułów naukowych. Spróbuj ponownie za chwilę.",
+                        title: "Biosphere data temporarily unavailable",
+                        value: "Could not fetch vegetation data or science articles. Try again in a moment.",
                         timestamp: new Date().toISOString(),
                         sourceName: "SkyCast System Cache"
                     }];
@@ -488,7 +488,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                     data: combinedData
                 };
             } catch (e) {
-                console.error("❌ Błąd krytyczny silnika Botanical Intelligence:", e.message);
+                console.error("❌ Botanical Intelligence critical error:", e.message);
                 return res.status(502).json({ success: false, error: "Bad Gateway", message: e.message });
             }
             break;
@@ -501,11 +501,11 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                 try {
                     rssItems = await fetchRssAsItems("https://www.sciencedaily.com/rss/plants_animals/zoology.xml", 4, "ScienceDaily Zoology");
                 } catch (rssErr) {
-                    console.warn("⚠️ [Fauna ScienceDaily Bridge] Próba Phys.org jako fallback:", rssErr.message);
+                    console.warn("⚠️ [Fauna ScienceDaily Bridge] Trying Phys.org as fallback:", rssErr.message);
                     try {
                         rssItems = await fetchRssAsItems("https://phys.org/rss-feed/biology-news/", 4, "Phys.org Zoology");
                     } catch (fallbackErr) {
-                        console.warn("⚠️ [Fauna RSS Bridge] Pomijanie zewnętrznych artykułów RSS:", fallbackErr.message);
+                        console.warn("⚠️ [Fauna RSS Bridge] Skipping external RSS articles:", fallbackErr.message);
                     }
                 }
 
@@ -523,7 +523,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
 
                 if (hasCoords) {
                     try {
-                        // Promień wyszukiwania ok. 0.75 stopnia (~80km w szerokości geograficznej) wokół użytkownika.
+                        // Search radius of about 0.75 degrees (about 80 km of latitude) around the user.
                         const latNum = parseFloat(lat);
                         const lonNum = parseFloat(lon);
                         const radius = 0.75;
@@ -535,7 +535,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                         const gbifData = await gbifRes.json();
                         const records = Array.isArray(gbifData?.results) ? gbifData.results : [];
 
-                        // Wybieramy do 3 unikalnych gatunków, żeby uniknąć powtórzeń tego samego obserwatora/rekordu
+                        // Pick up to 3 unique species to avoid repeating the same observer or record
                         const seenSpecies = new Set();
                         const picked = [];
                         for (const rec of records) {
@@ -556,16 +556,16 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                                 id: `fauna_metric_${idx + 1}`,
                                 type: "api_index",
                                 title: `Obserwacja gatunku: ${speciesName}${vernacular}`,
-                                value: `Zarejestrowana obserwacja w rejonie: ${place}, dnia ${dateStr}. Źródło: ${rec.institutionCode || rec.datasetName || "GBIF"}.`,
+                                value: `Sighting recorded near ${place} on ${dateStr}. Source: ${rec.institutionCode || rec.datasetName || "GBIF"}.`,
                                 timestamp: new Date().toISOString(),
                                 sourceName: "GBIF (Global Biodiversity Information Facility)"
                             };
                         });
                     } catch (gbifErr) {
-                        console.warn("⚠️ [Fauna GBIF Bridge] Nie udało się pobrać obserwacji gatunków:", gbifErr.message);
+                        console.warn("⚠️ [Fauna GBIF Bridge] Failed to fetch species sightings:", gbifErr.message);
                     }
                 } else {
-                    console.warn("⚠️ [Fauna GBIF Bridge] Brak współrzędnych (lat/lon) w zapytaniu — pomijam telemetrię gatunków.");
+                    console.warn("⚠️ [Fauna GBIF Bridge] No coordinates (lat/lon) in the request - skipping species telemetry.");
                 }
 
                 let combinedData = [...unifiedRss, ...telemetryMetrics];
@@ -573,8 +573,8 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                     combinedData = [{
                         id: "fauna_fallback_01",
                         type: "rss_article",
-                        title: "Dane o faunie chwilowo niedostępne",
-                        value: "Nie udało się pobrać aktualnych obserwacji gatunków ani artykułów naukowych. Spróbuj ponownie za chwilę.",
+                        title: "Fauna data temporarily unavailable",
+                        value: "Could not fetch species sightings or science articles. Try again in a moment.",
                         timestamp: new Date().toISOString(),
                         sourceName: "SkyCast System Cache"
                     }];
@@ -587,14 +587,14 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                     data: combinedData
                 };
             } catch (e) {
-                console.error("❌ Błąd krytyczny silnika Fauna Telemetry:", e.message);
+                console.error("❌ Fauna Telemetry critical error:", e.message);
                 return res.status(502).json({ success: false, error: "Bad Gateway", message: e.message });
             }
             break;
         }
 
         case "spacex_launch": {
-            console.log("🚀 [SkyCast SpaceX Proxy] Pobieranie danych o najbliższym starcie z The Space Devs API...");
+            console.log("🚀 [SkyCast SpaceX Proxy] Fetching the next launch from The Space Devs API...");
             try {
                 let launch;
                 if (spaceDevsCache.launch && Date.now() - spaceDevsCache.ts < SPACE_DEVS_TTL_MS) {
@@ -618,18 +618,18 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                         launch = json.results?.[0];
                         if (launch) spaceDevsCache = { launch, ts: Date.now() };
                     } catch (fetchErr) {
-                        // 429 lub błąd sieci: użyj ostatniej dobrej odpowiedzi, jeśli jest
+                        // 429 or network error: use the last good response if there is one
                         if (!spaceDevsCache.launch) throw fetchErr;
-                        console.warn("⚠️ Space Devs niedostępny, używam ostatniej udanej odpowiedzi:", fetchErr.message);
+                        console.warn("⚠️ Space Devs unavailable, using the last successful response:", fetchErr.message);
                         launch = spaceDevsCache.launch;
                     }
                 }
 
                 if (!launch) {
-                    throw new Error("Brak nadchodzących misji w odpowiedzi API.");
+                    throw new Error("No upcoming missions in the API response.");
                 }
 
-                // Mapowanie danych z Launch Library v2 do struktury SpaceX API oczekiwanej przez frontend
+                // Map Launch Library v2 data to the SpaceX API shape the frontend expects
                 return res.json({
                     success: true,
                     source: "The Space Devs Launch Library API v2.2",
@@ -640,7 +640,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                         date_utc: launch.net || launch.window_start,
                         date_precision: "hour",
                         upcoming: true,
-                        details: launch.mission?.description || launch.status?.description || "Brak szczegółowego opisu misji.",
+                        details: launch.mission?.description || launch.status?.description || "No detailed mission description.",
                         links: {
                             patch: {
                                 small: launch.image || launch.rocket?.configuration?.image_url || DEFAULT_THUMBNAIL
@@ -650,7 +650,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                     }
                 });
             } catch (e) {
-                console.warn("⚠️ Błąd pobierania live z Launch Library API, serwuję buforowany fallback:", e.message);
+                console.warn("⚠️ Live Launch Library fetch failed, serving the cached fallback:", e.message);
                 return res.json({
                     success: true,
                     source: "SkyCast Static Data Engine (SpaceX Fallback Cache)",
@@ -661,7 +661,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                         date_utc: new Date(Date.now() + 86400000 * 2).toISOString(),
                         date_precision: "hour",
                         upcoming: true,
-                        details: "Zautomatyzowana misja orbitalna konstelacji Starlink. Wyświetlasz dane z pamięci podręcznej ze względu na chwilowy brak odpowiedzi serwera zewnętrznego.",
+                        details: "Automated Starlink constellation mission. Showing cached data because the external server is not responding.",
                         links: {
                             patch: { small: DEFAULT_THUMBNAIL },
                             webcast: "https://www.youtube.com/@SpaceX"
@@ -682,18 +682,18 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
 
         case "cosmic_physics": {
             const physicsFacts = [
-                { id: "cp_01", theorem: "Dylatacja czasu (Teoria Względności)", formula: "t' = t / sqrt(1 - v²/c²)", fact: "Z perspektywy fotonu, podróżuje on z prędkością światła, co oznacza, że dla niego czas nie płynie – rodzi się i umiera w tej samej milisekundzie, niezależnie od przebytego dystansu kosmicznego." },
-                { id: "cp_02", theorem: "Splątanie Kwantowe", formula: "EPR Paradox / Bell's Inequality", fact: "Cząstki splątane kwantowo wpływają na swój stan natychmiastowo, bez względu na to, czy dzieli je 1 metr, czy 10 lat świetlnych. Einstein nazywał to 'upiornym działaniem na odległość'." },
-                { id: "cp_03", theorem: "Promieniowanie Hawkinga", formula: "T = (hbar * c³) / (8 * pi * G * M * k_B)", fact: "Czarne dziury nie są wieczne. Powoli parują, emitując promieniowanie termiczne z powodu efektów kwantowych w pobliżu horyzontu zdarzeń." },
-                { id: "cp_04", theorem: "Granica Chandrasekhara", formula: "M_Ch ≈ 1.4 M_☉", fact: "Określa ona maksymalną masę stabilnej białej karłowatej gwiazdy. Przekroczenie tej wartości skutkuje nieuchronnym zapadnięciem się gwiazdy w gwiazdę neutronową lub czarną dziurę." },
-                { id: "cp_05", theorem: "Zasada Nieoznaczoności Heisenberga", formula: "Δx * Δp ≥ hbar / 2", fact: "Nie da się jednocześnie z dowolną dokładnością zmierzyć pędu i położenia cząstki elementarnej. To nie wynika z niedoskonałości przyrządów, lecz z samej natury rzeczywistości." }
+                { id: "cp_01", theorem: "Time Dilation (Theory of Relativity)", formula: "t' = t / sqrt(1 - v²/c²)", fact: "A photon travels at the speed of light, so from its point of view no time passes: emission and absorption happen at once, however far it goes." },
+                { id: "cp_02", theorem: "Quantum Entanglement", formula: "EPR Paradox / Bell's Inequality", fact: "Entangled particles show correlated states instantly, whether they are 1 metre or 10 light-years apart. Einstein called it 'spooky action at a distance'." },
+                { id: "cp_03", theorem: "Hawking Radiation", formula: "T = (hbar * c³) / (8 * pi * G * M * k_B)", fact: "Black holes are not eternal. Quantum effects near the event horizon make them emit thermal radiation and slowly evaporate." },
+                { id: "cp_04", theorem: "Chandrasekhar Limit", formula: "M_Ch ≈ 1.4 M_☉", fact: "It is the maximum mass of a stable white dwarf. Above it, the star inevitably collapses into a neutron star or a black hole." },
+                { id: "cp_05", theorem: "Heisenberg Uncertainty Principle", formula: "Δx * Δp ≥ hbar / 2", fact: "A particle's position and momentum cannot both be known with arbitrary precision. This is not a flaw of instruments but the nature of reality." }
             ];
 
             const randomIndex = Math.floor(Math.random() * physicsFacts.length);
             const selectedFact = physicsFacts[randomIndex];
 
-            console.log("⚛️ [SkyCast Cosmic Proxy] Wywołano silnik fizyki teoretycznej.");
-            console.log(`💾 Losowanie pomyślne: ${selectedFact.theorem}`);
+            console.log("⚛️ [SkyCast Cosmic Proxy] Theoretical physics engine called.");
+            console.log(`💾 Picked: ${selectedFact.theorem}`);
 
             isStaticResponse = true;
             staticPayload = {
@@ -728,7 +728,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
 
         if (!upstreamResponse.ok) {
             if (serviceId === "nasa_deep_space" && (upstreamResponse.status === 503 || upstreamResponse.status === 429)) {
-                console.warn("⚠️ Serwer NASA zwrócił status przeciążenia/limitu. Serwuję dane z lokalnego Mirror Cache...");
+                console.warn("⚠️ NASA server reported overload/rate limit. Serving the local cache...");
                 if (nasaApodCache.data) {
                     return res.json({ success: true, source: "NASA APOD Cloud Infrastructure", data: nasaApodCache.data });
                 }
@@ -740,7 +740,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                         title: "SDO Observes a Coronal Mass Ejection [Cached]",
                         media_type: "video",
                         url: "https://apod.nasa.gov/apod/image/2606/sdo_cme.mp4",
-                        explanation: "Serwer NASA APOD jest w tej chwili przeciążony masowymi zapytaniami. Wyświetlasz zabezpieczoną kopię buforowaną systemu SkyCast, aby utrzymać ciągłość pracy aplikacji."
+                        explanation: "The NASA APOD server is currently overloaded. You are seeing SkyCast's cached copy."
                     }
                 });
             }
@@ -782,7 +782,7 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                     title: "NASA Service Temporary Offline",
                     media_type: "image",
                     url: "https://images2.imgbox.com/eb/0f/Vev7xkUX_o.png",
-                    explanation: "Brak stabilnego połączenia sieciowego z serwerami NASA upstream."
+                    explanation: "No stable connection to NASA's upstream servers."
                 }
             });
         }

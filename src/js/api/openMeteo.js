@@ -32,7 +32,7 @@ const weatherEngineCore = (() => {
                 hideNetworkNotice();
                 return json;
             }).catch((err) => {
-                // fetch rzuca TypeError, gdy nie ma sieci
+                // fetch throws TypeError when there is no network
                 if (err instanceof TypeError) showNetworkNotice('offline');
                 throw err;
             }).finally(() => {
@@ -69,7 +69,7 @@ export async function fetchHybridWeatherData(lat, lon) {
     }
 
     try {
-        // pressure_msl_max nie istnieje w Open-Meteo - jedyne dostępne dzienne pole ciśnienia to pressure_msl_mean
+        // pressure_msl_max does not exist in Open-Meteo - the only daily pressure field is pressure_msl_mean
         const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=relative_humidity_2m,pressure_msl&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,wind_speed_10m_max,sunrise,sunset,pressure_msl_mean,relative_humidity_2m_mean&current_weather=true&timezone=auto&forecast_days=7&models=${ACTIVE_WEATHER_MODEL}`;
 
         const data = await weatherEngineCore.deduplicatedFetch(meteoUrl);
@@ -91,7 +91,7 @@ export async function fetchHybridWeatherData(lat, lon) {
                     : (new Date() < new Date(data.daily.sunset[0]) ? 1 : 0))
                 : 1;
 
-            // Dziś: bieżące ciśnienie z 'current'. Dni 1-6: średnie dzienne ciśnienie (pressure_msl_mean)
+            // Today: current pressure from 'current'. Days 1-6: daily mean pressure (pressure_msl_mean)
             const currentPressure = (index === 0 && data.current?.pressure_msl)
                 ? Math.round(data.current.pressure_msl)
                 : Math.round(data.daily.pressure_msl_mean[index]);
@@ -103,7 +103,7 @@ export async function fetchHybridWeatherData(lat, lon) {
             return {
                 day: days[date.getDay()],
                 shortDay: shortDays[date.getDay()],
-                time: date.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit' }),
+                time: date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' }),
                 temp: displayTemp,
                 feel: data.daily.apparent_temperature_max[index],
                 maxC: Math.round(data.daily.temperature_2m_max[index]),
@@ -216,7 +216,7 @@ export function normalizeHybridData(data) {
             apparentMax: Math.round(data.daily.apparent_temperature_max[index]),
             windMax: Math.round(data.daily.wind_speed_10m_max[index]),
             humidityMax: Math.round(data.daily.relative_humidity_2m_max[index]),
-            // surface_pressure_max nie istnieje w Open-Meteo - pressure_msl_mean to jedyne dostępne dzienne pole ciśnienia
+            // surface_pressure_max does not exist in Open-Meteo - pressure_msl_mean is the only daily pressure field
             pressureMax: Math.round(data.daily.pressure_msl_mean[index]),
             wmoCode: data.daily.weather_code[index],
             currentWeatherCode: (index === 0 && data.current_weather) ? data.current_weather.weathercode : undefined,

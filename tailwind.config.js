@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-    // Pliki, w których Tailwind szuka nazw klas (HTML oraz szablony w JS).
+    // Files Tailwind scans for class names (HTML and JS templates).
     content: [
         "./src/index.html",
         "./src/js/**/*.js",

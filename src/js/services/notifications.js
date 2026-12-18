@@ -313,13 +313,13 @@ export function formatRelativeTimestamp(input) {
         const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
         if (diffDays <= 0) {
-            return d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+            return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
         } else if (diffDays === 1) {
             return 'Yesterday';
         } else if (diffDays > 1 && diffDays <= 7) {
             return `${diffDays} days ago`;
         } else {
-            return d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+            return d.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
         }
     } catch (_) { return ''; }
 }
@@ -352,7 +352,7 @@ export const ServiceNotificationMapper = {
                 return {
                     id: `spacex_${payload.id || payload.flight_number || payload.name}`,
                     title: payload.name || "SpaceX Launch",
-                    desc: `${this.metaLine(meta)}${this.truncate(payload.details || "Brak dodatkowych informacji o misji.")}`,
+                    desc: `${this.metaLine(meta)}${this.truncate(payload.details || "No additional mission details.")}`,
                     type: "aerospace",
                     tag: "SPACEX",
                     priority: P.INFO
@@ -699,8 +699,8 @@ export const EventDispatcher = {
                     overflow: visible !important;
                     color: var(--notif-text-expanded) !important;
                 }
-                /* Kropka nieprzeczytania i przycisk X dzielą to samo miejsce:
-                   w spoczynku widoczna kropka, na hover płynnie znika i pojawia się X. */
+                /* The unread dot and the X button share the same spot:
+                   the dot shows at rest; on hover it fades out and the X appears. */
                 .center-notif-item .notif-action-slot {
                     position: relative;
                     width: 22px;

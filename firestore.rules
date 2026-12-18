@@ -7,7 +7,7 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
-    // Pola, które klient (przeglądarka) może zapisywać w users/{uid}.
+    // Fields the client (browser) may write in users/{uid}.
     function allowedKeys() {
       return [
         'savedLocations', 'lastSearches', 'theme', 'mobileLayout',
@@ -16,7 +16,7 @@ service cloud.firestore {
       ];
     }
 
-    // Typy i limity rozmiaru (ochrona przed zapchaniem dokumentu śmieciami).
+    // Types and size limits (stops the document being filled with junk).
     function validFields() {
       let d = request.resource.data;
       return (!('savedLocations' in d)      || (d.savedLocations is list      && d.savedLocations.size() <= 200))
@@ -30,7 +30,7 @@ service cloud.firestore {
           && (!('updatedAt' in d)           || d.updatedAt is timestamp);
     }
 
-    // Każdy użytkownik widzi i zmienia wyłącznie własny dokument.
+    // Each user can only read and change their own document.
     match /users/{uid} {
       allow read: if isOwner(uid);
 
@@ -38,8 +38,8 @@ service cloud.firestore {
                     && request.resource.data.keys().hasOnly(allowedKeys())
                     && validFields();
 
-      // Sprawdzamy tylko pola, które faktycznie się zmieniają, żeby nie zablokować
-      // zapisów na dokumentach ze starszymi polami.
+      // Only changed fields are checked, so that writes to documents
+      // with legacy fields are not blocked.
       allow update: if isOwner(uid)
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowedKeys())
                     && validFields();
@@ -47,7 +47,7 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
-    // emailOtps i wszystko inne: tylko backend (Admin SDK omija reguły).
+    // emailOtps and everything else: backend only (the Admin SDK bypasses rules).
     match /{document=**} {
       allow read, write: if false;
     }

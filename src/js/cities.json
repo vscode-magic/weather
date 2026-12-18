@@ -6,10 +6,10 @@
     "lng": -74.006,
     "minZoom": 2
   },
-  { "id": 2, "name": "Londyn", "lat": 51.5074, "lng": -0.1278, "minZoom": 2 },
-  { "id": 3, "name": "Tokio", "lat": 35.6762, "lng": 139.6503, "minZoom": 2 },
+  { "id": 2, "name": "London", "lat": 51.5074, "lng": -0.1278, "minZoom": 2 },
+  { "id": 3, "name": "Tokyo", "lat": 35.6762, "lng": 139.6503, "minZoom": 2 },
   { "id": 4, "name": "Sydney", "lat": -33.8688, "lng": 151.2093, "minZoom": 2 },
-  { "id": 5, "name": "Warszawa", "lat": 52.2297, "lng": 21.0122, "minZoom": 2 },
+  { "id": 5, "name": "Warsaw", "lat": 52.2297, "lng": 21.0122, "minZoom": 2 },
   {
     "id": 6,
     "name": "Rio de Janeiro",
@@ -17,8 +17,8 @@
     "lng": -43.1729,
     "minZoom": 2
   },
-  { "id": 7, "name": "Dubaj", "lat": 25.2048, "lng": 55.2708, "minZoom": 2 },
-  { "id": 8, "name": "Paryż", "lat": 48.8566, "lng": 2.3522, "minZoom": 2 },
+  { "id": 7, "name": "Dubai", "lat": 25.2048, "lng": 55.2708, "minZoom": 2 },
+  { "id": 8, "name": "Paris", "lat": 48.8566, "lng": 2.3522, "minZoom": 2 },
   {
     "id": 9,
     "name": "Los Angeles",
@@ -26,18 +26,18 @@
     "lng": -118.2437,
     "minZoom": 2
   },
-  { "id": 10, "name": "Moskwa", "lat": 55.7558, "lng": 37.6173, "minZoom": 2 },
+  { "id": 10, "name": "Moscow", "lat": 55.7558, "lng": 37.6173, "minZoom": 2 },
   {
     "id": 14,
-    "name": "Singapur",
+    "name": "Singapore",
     "lat": 1.3521,
     "lng": 103.8198,
     "minZoom": 2
   },
-  { "id": 15, "name": "Kair", "lat": 30.0444, "lng": 31.2357, "minZoom": 2 },
-  { "id": 42, "name": "Pekin", "lat": 39.9042, "lng": 116.4074, "minZoom": 2 },
-  { "id": 43, "name": "Bombaj", "lat": 19.076, "lng": 72.8777, "minZoom": 2 },
-  { "id": 44, "name": "Meksyk", "lat": 19.4326, "lng": -99.1332, "minZoom": 2 },
+  { "id": 15, "name": "Cairo", "lat": 30.0444, "lng": 31.2357, "minZoom": 2 },
+  { "id": 42, "name": "Beijing", "lat": 39.9042, "lng": 116.4074, "minZoom": 2 },
+  { "id": 43, "name": "Mumbai", "lat": 19.076, "lng": 72.8777, "minZoom": 2 },
+  { "id": 44, "name": "Mexico City", "lat": 19.4326, "lng": -99.1332, "minZoom": 2 },
   {
     "id": 45,
     "name": "Buenos Aires",
@@ -45,12 +45,12 @@
     "lng": -58.3816,
     "minZoom": 2
   },
-  { "id": 46, "name": "Stambuł", "lat": 41.0082, "lng": 28.9784, "minZoom": 2 },
+  { "id": 46, "name": "Istanbul", "lat": 41.0082, "lng": 28.9784, "minZoom": 2 },
 
   { "id": 16, "name": "Berlin", "lat": 52.52, "lng": 13.405, "minZoom": 4 },
-  { "id": 17, "name": "Rzym", "lat": 41.9028, "lng": 12.4964, "minZoom": 4 },
-  { "id": 18, "name": "Madryt", "lat": 40.4168, "lng": -3.7038, "minZoom": 4 },
-  { "id": 20, "name": "Praga", "lat": 50.0755, "lng": 14.4378, "minZoom": 4 },
+  { "id": 17, "name": "Rome", "lat": 41.9028, "lng": 12.4964, "minZoom": 4 },
+  { "id": 18, "name": "Madrid", "lat": 40.4168, "lng": -3.7038, "minZoom": 4 },
+  { "id": 20, "name": "Prague", "lat": 50.0755, "lng": 14.4378, "minZoom": 4 },
   {
     "id": 26,
     "name": "Toronto",
@@ -67,7 +67,7 @@
   },
   {
     "id": 36,
-    "name": "Sztokholm",
+    "name": "Stockholm",
     "lat": 59.3293,
     "lng": 18.0686,
     "minZoom": 4
@@ -82,12 +82,12 @@
   },
   {
     "id": 39,
-    "name": "Kopenhaga",
+    "name": "Copenhagen",
     "lat": 55.6761,
     "lng": 12.5683,
     "minZoom": 4
   },
-  { "id": 40, "name": "Bruksela", "lat": 50.8503, "lng": 4.3517, "minZoom": 4 },
+  { "id": 40, "name": "Brussels", "lat": 50.8503, "lng": 4.3517, "minZoom": 4 },
   {
     "id": 41,
     "name": "Amsterdam",
@@ -95,12 +95,12 @@
     "lng": 4.9041,
     "minZoom": 4
   },
-  { "id": 47, "name": "Wiedeń", "lat": 48.2082, "lng": 16.3738, "minZoom": 4 },
-  { "id": 48, "name": "Lizbona", "lat": 38.7223, "lng": -9.1393, "minZoom": 4 },
-  { "id": 49, "name": "Ateny", "lat": 37.9838, "lng": 23.7275, "minZoom": 4 },
+  { "id": 47, "name": "Vienna", "lat": 48.2082, "lng": 16.3738, "minZoom": 4 },
+  { "id": 48, "name": "Lisbon", "lat": 38.7223, "lng": -9.1393, "minZoom": 4 },
+  { "id": 49, "name": "Athens", "lat": 37.9838, "lng": 23.7275, "minZoom": 4 },
   {
     "id": 50,
-    "name": "Budapeszt",
+    "name": "Budapest",
     "lat": 47.4979,
     "lng": 19.0402,
     "minZoom": 4
@@ -167,12 +167,12 @@
   },
   {
     "id": 121,
-    "name": "Monachium",
+    "name": "Munich",
     "lat": 48.1351,
     "lng": 11.582,
     "minZoom": 6
   },
-  { "id": 122, "name": "Mediolan", "lat": 45.4642, "lng": 9.19, "minZoom": 6 },
+  { "id": 122, "name": "Milan", "lat": 45.4642, "lng": 9.19, "minZoom": 6 },
   {
     "id": 123,
     "name": "Barcelona",
@@ -184,7 +184,7 @@
   { "id": 125, "name": "Hamburg", "lat": 53.5511, "lng": 9.9937, "minZoom": 6 },
   {
     "id": 126,
-    "name": "Marsylia",
+    "name": "Marseille",
     "lat": 43.2965,
     "lng": 5.3698,
     "minZoom": 6
@@ -198,12 +198,12 @@
   },
   {
     "id": 128,
-    "name": "Sewilla",
+    "name": "Seville",
     "lat": 37.3891,
     "lng": -5.9845,
     "minZoom": 6
   },
-  { "id": 129, "name": "Neapol", "lat": 40.8518, "lng": 14.2681, "minZoom": 6 },
+  { "id": 129, "name": "Naples", "lat": 40.8518, "lng": 14.2681, "minZoom": 6 },
   {
     "id": 130,
     "name": "Bydgoszcz",
@@ -226,24 +226,24 @@
     "lng": 15.5062,
     "minZoom": 6
   },
-  { "id": 134, "name": "Genewa", "lat": 46.2044, "lng": 6.1432, "minZoom": 6 },
-  { "id": 135, "name": "Zurych", "lat": 47.3769, "lng": 8.5417, "minZoom": 6 },
+  { "id": 134, "name": "Geneva", "lat": 46.2044, "lng": 6.1432, "minZoom": 6 },
+  { "id": 135, "name": "Zurich", "lat": 47.3769, "lng": 8.5417, "minZoom": 6 },
   {
     "id": 136,
-    "name": "Luksemburg",
+    "name": "Luxembourg",
     "lat": 49.6117,
     "lng": 6.1319,
     "minZoom": 6
   },
   {
     "id": 137,
-    "name": "Bratysława",
+    "name": "Bratislava",
     "lat": 48.1486,
     "lng": 17.1077,
     "minZoom": 6
   },
-  { "id": 138, "name": "Lwów", "lat": 49.8397, "lng": 24.0297, "minZoom": 6 },
-  { "id": 139, "name": "Wilno", "lat": 54.6872, "lng": 25.2797, "minZoom": 6 },
+  { "id": 138, "name": "Lviv", "lat": 49.8397, "lng": 24.0297, "minZoom": 6 },
+  { "id": 139, "name": "Vilnius", "lat": 54.6872, "lng": 25.2797, "minZoom": 6 },
 
   { "id": 201, "name": "Sopot", "lat": 54.4416, "lng": 18.5601, "minZoom": 8 },
   { "id": 202, "name": "Gdynia", "lat": 54.5189, "lng": 18.5305, "minZoom": 8 },
@@ -384,16 +384,16 @@
   },
   {
     "id": 300,
-    "name": "Szanghaj",
+    "name": "Shanghai",
     "lat": 31.2304,
     "lng": 121.4737,
     "minZoom": 2
   },
-  { "id": 301, "name": "Seul", "lat": 37.5665, "lng": 126.978, "minZoom": 2 },
+  { "id": 301, "name": "Seoul", "lat": 37.5665, "lng": 126.978, "minZoom": 2 },
   { "id": 302, "name": "Delhi", "lat": 28.6139, "lng": 77.209, "minZoom": 2 },
   {
     "id": 303,
-    "name": "Dżakarta",
+    "name": "Jakarta",
     "lat": -6.2088,
     "lng": 106.8456,
     "minZoom": 3
@@ -420,7 +420,7 @@
     "lng": 101.6869,
     "minZoom": 4
   },
-  { "id": 308, "name": "Tajpej", "lat": 25.033, "lng": 121.5654, "minZoom": 4 },
+  { "id": 308, "name": "Taipei", "lat": 25.033, "lng": 121.5654, "minZoom": 4 },
   {
     "id": 309,
     "name": "Chengdu",
@@ -428,7 +428,7 @@
     "lng": 104.0668,
     "minZoom": 4
   },
-  { "id": 310, "name": "Kioto", "lat": 35.0116, "lng": 135.7681, "minZoom": 5 },
+  { "id": 310, "name": "Kyoto", "lat": 35.0116, "lng": 135.7681, "minZoom": 5 },
   { "id": 311, "name": "Hanoi", "lat": 21.0285, "lng": 105.8542, "minZoom": 5 },
 
   { "id": 400, "name": "Ankara", "lat": 39.9334, "lng": 32.8597, "minZoom": 3 },
@@ -476,7 +476,7 @@
 
   {
     "id": 500,
-    "name": "Waszyngton",
+    "name": "Washington",
     "lat": 38.9072,
     "lng": -77.0369,
     "minZoom": 3
@@ -527,7 +527,7 @@
   { "id": 509, "name": "Atlanta", "lat": 33.749, "lng": -84.388, "minZoom": 5 },
   {
     "id": 510,
-    "name": "Nowy Orlean",
+    "name": "New Orleans",
     "lat": 29.9511,
     "lng": -90.0715,
     "minZoom": 6
@@ -607,7 +607,7 @@
   },
   {
     "id": 318,
-    "name": "Nankin",
+    "name": "Nanjing",
     "lat": 32.0603,
     "lng": 118.7969,
     "minZoom": 5
@@ -657,7 +657,7 @@
   },
   {
     "id": 602,
-    "name": "Kapsztad",
+    "name": "Cape Town",
     "lat": -33.9249,
     "lng": 18.4241,
     "minZoom": 4
@@ -686,14 +686,14 @@
   { "id": 606, "name": "Oslo", "lat": 59.9139, "lng": 10.7522, "minZoom": 4 },
   {
     "id": 607,
-    "name": "Sztokholm",
+    "name": "Stockholm",
     "lat": 59.3293,
     "lng": 18.0686,
     "minZoom": 4
   },
   {
     "id": 608,
-    "name": "Kopenhaga",
+    "name": "Copenhagen",
     "lat": 55.6761,
     "lng": 12.5683,
     "minZoom": 4
@@ -707,21 +707,21 @@
   },
   {
     "id": 610,
-    "name": "Zurych",
+    "name": "Zurich",
     "lat": 47.3769,
     "lng": 8.5417,
     "minZoom": 4
   },
   {
     "id": 611,
-    "name": "Luksemburg",
+    "name": "Luxembourg",
     "lat": 49.6117,
     "lng": 6.1319,
     "minZoom": 6
   },
   {
     "id": 612,
-    "name": "Monako",
+    "name": "Monaco",
     "lat": 43.7384,
     "lng": 7.4246,
     "minZoom": 6
@@ -740,38 +740,38 @@
     "lng": 24.7535,
     "minZoom": 5
   },
-  { "id": 615, "name": "Ryga", "lat": 56.9496, "lng": 24.1052, "minZoom": 5 },
+  { "id": 615, "name": "Riga", "lat": 56.9496, "lng": 24.1052, "minZoom": 5 },
   {
     "id": 616,
-    "name": "Wilno",
+    "name": "Vilnius",
     "lat": 54.6872,
     "lng": 25.2797,
     "minZoom": 5
   },
   {
     "id": 617,
-    "name": "Zagrzeb",
+    "name": "Zagreb",
     "lat": 45.815,
     "lng": 15.9819,
     "minZoom": 5
   },
   {
     "id": 618,
-    "name": "Lublana",
+    "name": "Ljubljana",
     "lat": 46.0569,
     "lng": 14.5058,
     "minZoom": 6
   },
   {
     "id": 619,
-    "name": "Belgrad",
+    "name": "Belgrade",
     "lat": 44.7866,
     "lng": 20.4489,
     "minZoom": 5
   },
   {
     "id": 620,
-    "name": "Sarajewo",
+    "name": "Sarajevo",
     "lat": 43.8563,
     "lng": 18.4131,
     "minZoom": 6
@@ -799,22 +799,22 @@
   },
   {
     "id": 624,
-    "name": "Bukareszt",
+    "name": "Bucharest",
     "lat": 44.4268,
     "lng": 26.1025,
     "minZoom": 5
   },
   {
     "id": 625,
-    "name": "Kiszyniów",
+    "name": "Chisinau",
     "lat": 47.0105,
     "lng": 28.8638,
     "minZoom": 6
   },
-  { "id": 626, "name": "Mińsk", "lat": 53.9006, "lng": 27.559, "minZoom": 5 },
+  { "id": 626, "name": "Minsk", "lat": 53.9006, "lng": 27.559, "minZoom": 5 },
   {
     "id": 627,
-    "name": "Kijów",
+    "name": "Kyiv",
     "lat": 50.4501,
     "lng": 30.5234,
     "minZoom": 4
@@ -828,7 +828,7 @@
   },
   {
     "id": 629,
-    "name": "Erewań",
+    "name": "Yerevan",
     "lat": 40.1792,
     "lng": 44.5152,
     "minZoom": 6
@@ -836,28 +836,28 @@
   { "id": 630, "name": "Baku", "lat": 40.4093, "lng": 49.8671, "minZoom": 5 },
   {
     "id": 631,
-    "name": "Teheran",
+    "name": "Tehran",
     "lat": 35.6892,
     "lng": 51.389,
     "minZoom": 4
   },
   {
     "id": 632,
-    "name": "Bagdad",
+    "name": "Baghdad",
     "lat": 33.3128,
     "lng": 44.3615,
     "minZoom": 4
   },
   {
     "id": 633,
-    "name": "Rijad",
+    "name": "Riyadh",
     "lat": 24.7136,
     "lng": 46.6753,
     "minZoom": 4
   },
   {
     "id": 634,
-    "name": "Jerozolima",
+    "name": "Jerusalem",
     "lat": 31.7683,
     "lng": 35.2137,
     "minZoom": 5
@@ -871,14 +871,14 @@
   },
   {
     "id": 636,
-    "name": "Maskat",
+    "name": "Muscat",
     "lat": 23.5859,
     "lng": 58.4059,
     "minZoom": 6
   },
   {
     "id": 637,
-    "name": "Kuwejt",
+    "name": "Kuwait City",
     "lat": 29.3759,
     "lng": 47.9774,
     "minZoom": 6
@@ -899,7 +899,7 @@
   },
   {
     "id": 640,
-    "name": "Kolombo",
+    "name": "Colombo",
     "lat": 6.9271,
     "lng": 79.8612,
     "minZoom": 6
@@ -913,7 +913,7 @@
   },
   {
     "id": 642,
-    "name": "Ułan Bator",
+    "name": "Ulaanbaatar",
     "lat": 47.8864,
     "lng": 106.9057,
     "minZoom": 5
@@ -927,28 +927,28 @@
   },
   {
     "id": 644,
-    "name": "Taszkent",
+    "name": "Tashkent",
     "lat": 41.2995,
     "lng": 69.2401,
     "minZoom": 5
   },
   {
     "id": 645,
-    "name": "Pnom Peń",
+    "name": "Phnom Penh",
     "lat": 11.5564,
     "lng": 104.9282,
     "minZoom": 6
   },
   {
     "id": 646,
-    "name": "Wientian",
+    "name": "Vientiane",
     "lat": 17.9757,
     "lng": 102.6331,
     "minZoom": 6
   },
   {
     "id": 647,
-    "name": "Rangun",
+    "name": "Yangon",
     "lat": 16.8661,
     "lng": 96.1951,
     "minZoom": 5
@@ -976,7 +976,7 @@
   },
   {
     "id": 651,
-    "name": "Algier",
+    "name": "Algiers",
     "lat": 36.7538,
     "lng": 3.0588,
     "minZoom": 5
@@ -998,7 +998,7 @@
   },
   {
     "id": 655,
-    "name": "Addis Abeba",
+    "name": "Addis Ababa",
     "lat": 9.0192,
     "lng": 38.7469,
     "minZoom": 4
@@ -1010,7 +1010,7 @@
     "lng": -17.4677,
     "minZoom": 5
   },
-  { "id": 657, "name": "Akra", "lat": 5.6037, "lng": -0.187, "minZoom": 5 },
+  { "id": 657, "name": "Accra", "lat": 5.6037, "lng": -0.187, "minZoom": 5 },
   {
     "id": 658,
     "name": "Luanda",
@@ -1020,7 +1020,7 @@
   },
   {
     "id": 659,
-    "name": "Antananarywa",
+    "name": "Antananarivo",
     "lat": -18.8792,
     "lng": 47.5079,
     "minZoom": 5
@@ -1048,7 +1048,7 @@
   },
   {
     "id": 663,
-    "name": "Gwatemala",
+    "name": "Guatemala City",
     "lat": 14.6349,
     "lng": -90.5069,
     "minZoom": 5
@@ -1069,7 +1069,7 @@
   },
   {
     "id": 666,
-    "name": "Hawana",
+    "name": "Havana",
     "lat": 23.1136,
     "lng": -82.3666,
     "minZoom": 5
@@ -1132,40 +1132,40 @@
   },
   {
     "id": 675,
-    "name": "Adelajda",
+    "name": "Adelaide",
     "lat": -34.9285,
     "lng": 138.6007,
     "minZoom": 5
   },
   {
     "id": 700,
-    "name": "Florencja",
+    "name": "Florence",
     "lat": 43.7696,
     "lng": 11.2558,
     "minZoom": 5
   },
   {
     "id": 701,
-    "name": "Sewastopol",
+    "name": "Sevastopol",
     "lat": 44.6167,
     "lng": 33.525,
     "minZoom": 5
   },
   {
     "id": 702,
-    "name": "Edynburg",
+    "name": "Edinburgh",
     "lat": 55.9533,
     "lng": -3.1883,
     "minZoom": 5
   },
   {
     "id": 703,
-    "name": "Wenecja",
+    "name": "Venice",
     "lat": 45.4408,
     "lng": 12.3155,
     "minZoom": 5
   },
-  { "id": 704, "name": "Nicea", "lat": 43.7102, "lng": 7.262, "minZoom": 5 },
+  { "id": 704, "name": "Nice", "lat": 43.7102, "lng": 7.262, "minZoom": 5 },
   {
     "id": 705,
     "name": "Bordeaux",
@@ -1175,7 +1175,7 @@
   },
   {
     "id": 706,
-    "name": "Walencja",
+    "name": "Valencia",
     "lat": 39.4699,
     "lng": -0.3763,
     "minZoom": 5
@@ -1189,7 +1189,7 @@
   },
   {
     "id": 708,
-    "name": "Antwerpia",
+    "name": "Antwerp",
     "lat": 51.2194,
     "lng": 4.4025,
     "minZoom": 5
@@ -1201,13 +1201,13 @@
     "lng": 4.4792,
     "minZoom": 5
   },
-  { "id": 710, "name": "Getynga", "lat": 51.5413, "lng": 9.9158, "minZoom": 6 },
-  { "id": 711, "name": "Lipsk", "lat": 51.3397, "lng": 12.3731, "minZoom": 5 },
-  { "id": 712, "name": "Kolonia", "lat": 50.9375, "lng": 6.9603, "minZoom": 5 },
-  { "id": 713, "name": "Drezno", "lat": 51.0504, "lng": 13.7373, "minZoom": 5 },
+  { "id": 710, "name": "Gottingen", "lat": 51.5413, "lng": 9.9158, "minZoom": 6 },
+  { "id": 711, "name": "Leipzig", "lat": 51.3397, "lng": 12.3731, "minZoom": 5 },
+  { "id": 712, "name": "Cologne", "lat": 50.9375, "lng": 6.9603, "minZoom": 5 },
+  { "id": 713, "name": "Dresden", "lat": 51.0504, "lng": 13.7373, "minZoom": 5 },
   {
     "id": 714,
-    "name": "Walencja",
+    "name": "Valencia",
     "lat": 39.4699,
     "lng": -0.3763,
     "minZoom": 5
@@ -1244,16 +1244,16 @@
     "lng": 13.3615,
     "minZoom": 5
   },
-  { "id": 723, "name": "Katania", "lat": 37.5079, "lng": 15.083, "minZoom": 6 },
+  { "id": 723, "name": "Catania", "lat": 37.5079, "lng": 15.083, "minZoom": 6 },
   {
     "id": 724,
-    "name": "Marsylia",
+    "name": "Marseille",
     "lat": 43.2965,
     "lng": 5.3698,
     "minZoom": 5
   },
-  { "id": 725, "name": "Tuluza", "lat": 43.6047, "lng": 1.4442, "minZoom": 5 },
-  { "id": 726, "name": "Kirow", "lat": 58.5966, "lng": 49.6601, "minZoom": 5 },
+  { "id": 725, "name": "Toulouse", "lat": 43.6047, "lng": 1.4442, "minZoom": 5 },
+  { "id": 726, "name": "Kirov", "lat": 58.5966, "lng": 49.6601, "minZoom": 5 },
   {
     "id": 727,
     "name": "Krasnodar",
@@ -1261,7 +1261,7 @@
     "lng": 38.9753,
     "minZoom": 5
   },
-  { "id": 728, "name": "Soczi", "lat": 43.5853, "lng": 39.7203, "minZoom": 6 },
+  { "id": 728, "name": "Sochi", "lat": 43.5853, "lng": 39.7203, "minZoom": 6 },
   {
     "id": 729,
     "name": "Durban",
@@ -1276,22 +1276,22 @@
     "lng": 28.2293,
     "minZoom": 5
   },
-  { "id": 731, "name": "Abudża", "lat": 9.0765, "lng": 7.3986, "minZoom": 5 },
+  { "id": 731, "name": "Abuja", "lat": 9.0765, "lng": 7.3986, "minZoom": 5 },
   {
     "id": 732,
-    "name": "Marrakesz",
+    "name": "Marrakesh",
     "lat": 31.6295,
     "lng": -7.9811,
     "minZoom": 5
   },
   {
     "id": 733,
-    "name": "Aleksandria",
+    "name": "Alexandria",
     "lat": 31.2001,
     "lng": 29.9187,
     "minZoom": 5
   },
-  { "id": 734, "name": "Luksor", "lat": 25.6872, "lng": 32.6396, "minZoom": 6 },
+  { "id": 734, "name": "Luxor", "lat": 25.6872, "lng": 32.6396, "minZoom": 6 },
   {
     "id": 735,
     "name": "Mombasa",
@@ -1299,7 +1299,7 @@
     "lng": 39.6682,
     "minZoom": 6
   },
-  { "id": 736, "name": "Kioto", "lat": 35.0116, "lng": 135.7681, "minZoom": 5 },
+  { "id": 736, "name": "Kyoto", "lat": 35.0116, "lng": 135.7681, "minZoom": 5 },
   {
     "id": 737,
     "name": "Nagoya",
@@ -1309,12 +1309,12 @@
   },
   {
     "id": 738,
-    "name": "Hiroszima",
+    "name": "Hiroshima",
     "lat": 34.3853,
     "lng": 132.4553,
     "minZoom": 5
   },
-  { "id": 739, "name": "Pusan", "lat": 35.1796, "lng": 129.0756, "minZoom": 4 },
+  { "id": 739, "name": "Busan", "lat": 35.1796, "lng": 129.0756, "minZoom": 4 },
   {
     "id": 740,
     "name": "Adelaide",
@@ -1379,10 +1379,10 @@
     "lng": -114.0719,
     "minZoom": 4
   },
-  { "id": 1001, "name": "Seul", "lat": 37.5665, "lng": 126.978, "minZoom": 2 },
+  { "id": 1001, "name": "Seoul", "lat": 37.5665, "lng": 126.978, "minZoom": 2 },
   {
     "id": 1002,
-    "name": "Meksyk",
+    "name": "Mexico City",
     "lat": 19.4326,
     "lng": -99.1332,
     "minZoom": 2
@@ -1394,8 +1394,8 @@
     "lng": -46.6333,
     "minZoom": 2
   },
-  { "id": 1004, "name": "Bombaj", "lat": 19.076, "lng": 72.8777, "minZoom": 2 },
-  { "id": 1005, "name": "Kair", "lat": 30.0444, "lng": 31.2357, "minZoom": 2 },
+  { "id": 1004, "name": "Mumbai", "lat": 19.076, "lng": 72.8777, "minZoom": 2 },
+  { "id": 1005, "name": "Cairo", "lat": 30.0444, "lng": 31.2357, "minZoom": 2 },
   { "id": 1006, "name": "Dhaka", "lat": 23.8103, "lng": 90.4125, "minZoom": 3 },
   {
     "id": 1007,
@@ -1406,7 +1406,7 @@
   },
   {
     "id": 1008,
-    "name": "Karaczi",
+    "name": "Karachi",
     "lat": 24.8607,
     "lng": 67.0011,
     "minZoom": 3
@@ -1420,14 +1420,14 @@
   },
   {
     "id": 1010,
-    "name": "Stambuł",
+    "name": "Istanbul",
     "lat": 41.0082,
     "lng": 28.9784,
     "minZoom": 2
   },
   {
     "id": 1011,
-    "name": "Kalkuta",
+    "name": "Kolkata",
     "lat": 22.5726,
     "lng": 88.3639,
     "minZoom": 3
@@ -1435,21 +1435,21 @@
   { "id": 1012, "name": "Lagos", "lat": 6.5244, "lng": 3.3792, "minZoom": 3 },
   {
     "id": 1013,
-    "name": "Rangun",
+    "name": "Yangon",
     "lat": 16.8661,
     "lng": 96.1951,
     "minZoom": 4
   },
   {
     "id": 1014,
-    "name": "Tiencin",
+    "name": "Tianjin",
     "lat": 39.3434,
     "lng": 117.3616,
     "minZoom": 4
   },
   {
     "id": 1015,
-    "name": "Kanton",
+    "name": "Guangzhou",
     "lat": 23.1291,
     "lng": 113.2644,
     "minZoom": 3
@@ -1463,7 +1463,7 @@
   },
   {
     "id": 1017,
-    "name": "Lahaur",
+    "name": "Lahore",
     "lat": 31.5204,
     "lng": 74.3587,
     "minZoom": 4
@@ -1477,7 +1477,7 @@
   },
   {
     "id": 1019,
-    "name": "Madras",
+    "name": "Chennai",
     "lat": 13.0827,
     "lng": 80.2707,
     "minZoom": 4
@@ -1506,21 +1506,21 @@
   },
   {
     "id": 1024,
-    "name": "Hajdarabad",
+    "name": "Hyderabad",
     "lat": 17.385,
     "lng": 78.4867,
     "minZoom": 4
   },
   {
     "id": 1025,
-    "name": "Nagoja",
+    "name": "Nagoya",
     "lat": 35.1815,
     "lng": 136.9066,
     "minZoom": 4
   },
   {
     "id": 1026,
-    "name": "Teheran",
+    "name": "Tehran",
     "lat": 35.6892,
     "lng": 51.389,
     "minZoom": 3
@@ -1534,7 +1534,7 @@
   },
   {
     "id": 1029,
-    "name": "Nankin",
+    "name": "Nanjing",
     "lat": 32.0603,
     "lng": 118.7969,
     "minZoom": 4
@@ -1569,12 +1569,12 @@
   },
   {
     "id": 1034,
-    "name": "Bagdad",
+    "name": "Baghdad",
     "lat": 33.3128,
     "lng": 44.3615,
     "minZoom": 4
   },
-  { "id": 1035, "name": "Rijad", "lat": 24.7136, "lng": 46.6753, "minZoom": 4 },
+  { "id": 1035, "name": "Riyadh", "lat": 24.7136, "lng": 46.6753, "minZoom": 4 },
   {
     "id": 1036,
     "name": "Santiago",
@@ -1585,7 +1585,7 @@
   { "id": 1037, "name": "Surat", "lat": 21.1702, "lng": 72.8311, "minZoom": 5 },
   {
     "id": 1038,
-    "name": "Madryt",
+    "name": "Madrid",
     "lat": 40.4168,
     "lng": -3.7038,
     "minZoom": 3
@@ -1636,12 +1636,12 @@
   { "id": 1046, "name": "Luanda", "lat": -8.839, "lng": 13.2894, "minZoom": 5 },
   {
     "id": 1047,
-    "name": "Addis Abeba",
+    "name": "Addis Ababa",
     "lat": 9.0192,
     "lng": 38.7469,
     "minZoom": 5
   },
-  { "id": 1048, "name": "Rzym", "lat": 41.9028, "lng": 12.4964, "minZoom": 3 },
+  { "id": 1048, "name": "Rome", "lat": 41.9028, "lng": 12.4964, "minZoom": 3 },
   {
     "id": 1049,
     "name": "Belo Horizonte",
@@ -1670,7 +1670,7 @@
     "lng": 2.1734,
     "minZoom": 4
   },
-  { "id": 1053, "name": "Abudża", "lat": 9.0765, "lng": 7.3986, "minZoom": 5 },
+  { "id": 1053, "name": "Abuja", "lat": 9.0765, "lng": 7.3986, "minZoom": 5 },
   {
     "id": 1054,
     "name": "Guadalajara",
@@ -1680,7 +1680,7 @@
   },
   {
     "id": 1055,
-    "name": "Chartum",
+    "name": "Khartoum",
     "lat": 15.5007,
     "lng": 32.5599,
     "minZoom": 5
@@ -1723,27 +1723,27 @@
   { "id": 1061, "name": "Berlin", "lat": 52.52, "lng": 13.405, "minZoom": 3 },
   {
     "id": 1062,
-    "name": "Kinszasa",
+    "name": "Kinshasa",
     "lat": -4.4419,
     "lng": 15.2663,
     "minZoom": 4
   },
-  { "id": 1063, "name": "Puna", "lat": 18.5204, "lng": 73.8567, "minZoom": 5 },
+  { "id": 1063, "name": "Pune", "lat": 18.5204, "lng": 73.8567, "minZoom": 5 },
   {
     "id": 1064,
-    "name": "Surabaja",
+    "name": "Surabaya",
     "lat": -7.2575,
     "lng": 112.7521,
     "minZoom": 5
   },
   {
     "id": 1065,
-    "name": "Kapsztad",
+    "name": "Cape Town",
     "lat": -33.9249,
     "lng": 18.4241,
     "minZoom": 4
   },
-  { "id": 1066, "name": "Algier", "lat": 36.7538, "lng": 3.0588, "minZoom": 5 },
+  { "id": 1066, "name": "Algiers", "lat": 36.7538, "lng": 3.0588, "minZoom": 5 },
   { "id": 1067, "name": "Kabul", "lat": 34.5553, "lng": 69.2075, "minZoom": 5 },
   {
     "id": 1068,
@@ -1754,7 +1754,7 @@
   },
   {
     "id": 1069,
-    "name": "Tel Awiw",
+    "name": "Tel Aviv",
     "lat": 32.0853,
     "lng": 34.7818,
     "minZoom": 5
@@ -1777,37 +1777,37 @@
   },
   {
     "id": 1074,
-    "name": "Bejrut",
+    "name": "Beirut",
     "lat": 33.8938,
     "lng": 35.5018,
     "minZoom": 5
   },
   {
     "id": 1075,
-    "name": "Damaszek",
+    "name": "Damascus",
     "lat": 33.5138,
     "lng": 36.2765,
     "minZoom": 5
   },
-  { "id": 1076, "name": "Sana", "lat": 15.3694, "lng": 44.191, "minZoom": 5 },
-  { "id": 1077, "name": "Mekka", "lat": 21.3891, "lng": 39.8579, "minZoom": 5 },
+  { "id": 1076, "name": "Sanaa", "lat": 15.3694, "lng": 44.191, "minZoom": 5 },
+  { "id": 1077, "name": "Mecca", "lat": 21.3891, "lng": 39.8579, "minZoom": 5 },
   {
     "id": 1078,
-    "name": "Medyna",
+    "name": "Medina",
     "lat": 24.5247,
     "lng": 39.5692,
     "minZoom": 5
   },
   {
     "id": 1079,
-    "name": "Dżudda",
+    "name": "Jeddah",
     "lat": 21.4858,
     "lng": 39.1925,
     "minZoom": 5
   },
   {
     "id": 1080,
-    "name": "Aleksandria",
+    "name": "Alexandria",
     "lat": 31.2001,
     "lng": 29.9187,
     "minZoom": 4
@@ -1825,7 +1825,7 @@
   },
   {
     "id": 1086,
-    "name": "Meszhed",
+    "name": "Mashhad",
     "lat": 36.2972,
     "lng": 59.6067,
     "minZoom": 5
@@ -1839,7 +1839,7 @@
   },
   {
     "id": 1088,
-    "name": "Sziraz",
+    "name": "Shiraz",
     "lat": 29.5918,
     "lng": 52.5837,
     "minZoom": 5
@@ -1854,7 +1854,7 @@
   },
   {
     "id": 1091,
-    "name": "Erewań",
+    "name": "Yerevan",
     "lat": 40.1792,
     "lng": 44.5152,
     "minZoom": 5
@@ -1866,38 +1866,38 @@
     "lng": 71.4272,
     "minZoom": 5
   },
-  { "id": 1093, "name": "Ałmaty", "lat": 43.222, "lng": 76.8512, "minZoom": 5 },
+  { "id": 1093, "name": "Almaty", "lat": 43.222, "lng": 76.8512, "minZoom": 5 },
   {
     "id": 1094,
-    "name": "Taszkent",
+    "name": "Tashkent",
     "lat": 41.2995,
     "lng": 69.2401,
     "minZoom": 5
   },
   {
     "id": 1095,
-    "name": "Aszchabad",
+    "name": "Ashgabat",
     "lat": 37.9601,
     "lng": 58.3261,
     "minZoom": 5
   },
   {
     "id": 1096,
-    "name": "Biszkek",
+    "name": "Bishkek",
     "lat": 42.8746,
     "lng": 74.5698,
     "minZoom": 5
   },
   {
     "id": 1097,
-    "name": "Duszanbe",
+    "name": "Dushanbe",
     "lat": 38.5598,
     "lng": 68.787,
     "minZoom": 5
   },
   {
     "id": 1098,
-    "name": "Ułan Bator",
+    "name": "Ulaanbaatar",
     "lat": 47.8864,
     "lng": 106.9057,
     "minZoom": 5
@@ -1911,7 +1911,7 @@
   },
   {
     "id": 1100,
-    "name": "Kolombo",
+    "name": "Colombo",
     "lat": 6.9271,
     "lng": 79.8612,
     "minZoom": 5
@@ -1940,7 +1940,7 @@
   },
   {
     "id": 1105,
-    "name": "Fajsalabad",
+    "name": "Faisalabad",
     "lat": 31.4175,
     "lng": 73.0791,
     "minZoom": 5
@@ -1961,7 +1961,7 @@
   },
   {
     "id": 1108,
-    "name": "Peszawar",
+    "name": "Peshawar",
     "lat": 33.9946,
     "lng": 71.5792,
     "minZoom": 5
@@ -1969,7 +1969,7 @@
   { "id": 1109, "name": "Quetta", "lat": 30.1798, "lng": 66.975, "minZoom": 5 },
   {
     "id": 1110,
-    "name": "Dżakarta",
+    "name": "Jakarta",
     "lat": -6.2088,
     "lng": 106.8456,
     "minZoom": 3
@@ -1991,7 +1991,7 @@
   },
   {
     "id": 1114,
-    "name": "Makasar",
+    "name": "Makassar",
     "lat": -5.1476,
     "lng": 119.4327,
     "minZoom": 5
@@ -2027,7 +2027,7 @@
   },
   {
     "id": 1120,
-    "name": "Singapur",
+    "name": "Singapore",
     "lat": 1.3521,
     "lng": 103.8198,
     "minZoom": 3
@@ -2056,7 +2056,7 @@
   { "id": 1124, "name": "Phuket", "lat": 7.8804, "lng": 98.3923, "minZoom": 6 },
   {
     "id": 1125,
-    "name": "Tajpej",
+    "name": "Taipei",
     "lat": 25.033,
     "lng": 121.5654,
     "minZoom": 4
@@ -2070,14 +2070,14 @@
   },
   {
     "id": 1127,
-    "name": "Hongkong",
+    "name": "Hong Kong",
     "lat": 22.3193,
     "lng": 114.1694,
     "minZoom": 3
   },
   {
     "id": 1128,
-    "name": "Makau",
+    "name": "Macau",
     "lat": 22.1987,
     "lng": 113.5439,
     "minZoom": 5
@@ -2147,28 +2147,28 @@
   },
   {
     "id": 1138,
-    "name": "Kioto",
+    "name": "Kyoto",
     "lat": 35.0116,
     "lng": 135.7681,
     "minZoom": 5
   },
   {
     "id": 1139,
-    "name": "Hiroszima",
+    "name": "Hiroshima",
     "lat": 34.3853,
     "lng": 132.4553,
     "minZoom": 5
   },
   {
     "id": 1140,
-    "name": "Pusan",
+    "name": "Busan",
     "lat": 35.1796,
     "lng": 129.0756,
     "minZoom": 4
   },
   {
     "id": 1141,
-    "name": "Inczon",
+    "name": "Incheon",
     "lat": 37.4563,
     "lng": 126.7052,
     "minZoom": 5
@@ -2196,7 +2196,7 @@
   },
   {
     "id": 1145,
-    "name": "Adelajda",
+    "name": "Adelaide",
     "lat": -34.9285,
     "lng": 138.6007,
     "minZoom": 5
@@ -2252,7 +2252,7 @@
   },
   {
     "id": 1153,
-    "name": "Numea",
+    "name": "Noumea",
     "lat": -22.2711,
     "lng": 166.4416,
     "minZoom": 7

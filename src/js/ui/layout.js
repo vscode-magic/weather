@@ -12,7 +12,7 @@ export function initMapAndChartLogic() {
         // logging in is delayed. Without this flag, both paths would create two separate maps
         // Leaflet on the same <div id="map"> which was breaking theme sync.
         if (window.__skycastMapInitialized) {
-            console.log("ℹ️ [SkyCast Map] Mapa już zainicjalizowana - pomijam ponowne uruchomienie.");
+            console.log("ℹ️ [SkyCast Map] Map already initialized - skipping.");
             return;
         }
         window.__skycastMapInitialized = true;
@@ -120,7 +120,7 @@ export function initMapAndChartLogic() {
 
                     if (!res.ok) {
                         const errorBody = await res.text();
-                        console.error('[SkyCast Map] Nie udało się utworzyć sesji Google Tiles:', res.status, errorBody);
+                        console.error('[SkyCast Map] Failed to create a Google Tiles session:', res.status, errorBody);
                         return null;
                     }
 
@@ -129,7 +129,7 @@ export function initMapAndChartLogic() {
                     this.redraw(); // redraw tiles that may have tried to load before the session
                     return this._sessionToken;
                 } catch (err) {
-                    console.error('[SkyCast Map] Błąd sieci przy tworzeniu sesji Google Tiles:', err);
+                    console.error('[SkyCast Map] Network error while creating a Google Tiles session:', err);
                     return null;
                 }
             },
@@ -381,7 +381,7 @@ export function initMapAndChartLogic() {
                                     <span class="text-[10px] font-medium truncate" style="color: var(--text-muted);">${region.country || 'Region'}</span>
                                 </div>
                                 <button 
-                                                                        data-sc-action="global-city" data-lat="${region.lat}" data-lon="${region.lng}" data-city="${escapeDataAttr(region.name)}" data-country="${escapeDataAttr(region.country || 'Polska')}"
+                                                                        data-sc-action="global-city" data-lat="${region.lat}" data-lon="${region.lng}" data-city="${escapeDataAttr(region.name)}" data-country="${escapeDataAttr(region.country || '')}"
                                     class="w-7 h-7 bg-blue-500/10 hover:bg-blue-500 text-blue-400 hover:text-white rounded-xl flex items-center justify-center transition-all duration-200 cursor-pointer border border-blue-500/20 active:scale-95 shrink-0"
                                     title="Switch primary location"
                                 >
