@@ -211,6 +211,7 @@ async function onSubmit(event) {
         window.dispatchEvent(new CustomEvent('skycast:request-login'));
         return;
     }
+    if (!navigator.onLine) { status.textContent = 'You are offline. Connect to the internet to plan a trip.'; return; }
     const form = new FormData(event.target);
     const button = $('[type=submit]');
     button.disabled = true;

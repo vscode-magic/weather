@@ -1,0 +1,9 @@
+/* Offline pill */
+.pwa-pill { position: fixed; z-index: 100000; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); display: flex; align-items: center; gap: 8px;
+    padding: 8px 14px; border-radius: 999px; font: 600 13px/1 -apple-system, BlinkMacSystemFont, 'Outfit', 'Segoe UI', sans-serif; color: #f5f5f7;
+    background: rgba(28,28,30,.78); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(255,255,255,.12); box-shadow: 0 8px 30px rgba(0,0,0,.35); pointer-events: none;
+    opacity: 0; translate: -50% -16px; transition: opacity .35s ease, translate .5s cubic-bezier(.16,1,.3,1); }
+.pwa-pill.is-visible { opacity: 1; translate: -50% 0; }
+.pwa-pill i { color: #ff9f0a; font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { .pwa-pill { transition: none; } }
