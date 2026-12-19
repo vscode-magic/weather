@@ -1,6 +1,8 @@
 /**
  * PWA: registers the service worker and shows an "Offline" pill with the time of the saved weather data.
  */
+import './ui/searchMotion.js';
+
 let savedAt = 0;
 let pill;
 

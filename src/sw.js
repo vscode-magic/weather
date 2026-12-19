@@ -1,7 +1,7 @@
 /* SkyCast service worker: offline app shell + last known weather.
    Bump VERSION whenever the SHELL list changes. Never cached: Firebase Auth/Firestore, Google Maps tiles
    and Routes API, login and any non-GET request. */
-const VERSION = 'skycast-v1';
+const VERSION = 'skycast-v4';
 const SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const DATA_CACHE = `${VERSION}-data`;
@@ -10,13 +10,13 @@ const DATA_LIMIT = 60;
 const SHELL = [
     '/', 'index.html', 'manifest.webmanifest', 'assets/weather.png',
     'assets/icons/icon192.png', 'assets/icons/icon512.png',
-    'css/core.css', 'css/style.css', 'css/style-mobile.css', 'css/theme-switch.css', 'css/load.css', 'css/tailwind.css', 'css/travelPlanner.css', 'css/pwa.css',
+    'css/core.css', 'css/style.css', 'css/style-mobile.css', 'css/theme-switch.css', 'css/load.css', 'css/tailwind.css', 'css/travelPlanner.css', 'css/pwa.css', 'css/glassFixes.css',
     'js/cities.json', 'js/debug-gate.js', 'js/earlyDevice.js', 'js/earlyTheme.js', 'js/deviceMode.js', 'js/main.js', 'js/pwa.js',
     'js/config/firebase.js',
     'js/api/openMeteo.js', 'js/api/weatherScheduler.js',
     'js/services/notifications.js',
     'js/ui/appIntro.js', 'js/ui/desktopBackground.js', 'js/ui/hourlyForecast.js', 'js/ui/layout.js', 'js/ui/loader.js',
-    'js/ui/mobileShell.js', 'js/ui/theme.js', 'js/ui/travelPlanner.js', 'js/ui/viewTransition.js', 'js/ui/weatherBackground.js',
+    'js/ui/mobileShell.js', 'js/ui/searchMotion.js', 'js/ui/theme.js', 'js/ui/travelPlanner.js', 'js/ui/viewTransition.js', 'js/ui/weatherBackground.js',
     'js/utils/domActions.js', 'js/utils/escapeHtml.js', 'js/utils/googleTiles.js', 'js/utils/mapGate.js', 'js/utils/networkNotice.js', 'js/utils/weatherUtils.js'
 ];
 

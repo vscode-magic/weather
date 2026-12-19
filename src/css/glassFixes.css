@@ -1,0 +1,110 @@
+/* ==========================================================================
+   GLASS FIXES
+   1) Search suggestions use the same glass as the search bar.
+   2) "View wide": a parent with opacity < 1 turns off the backdrop blur of the glass cards inside it
+      (their background "disappears" mid-animation), so fades are applied to the cards themselves
+      and the layout animates with one smooth curve.
+   ========================================================================== */
+
+/* 1a. Mobile suggestions = same fill, border and blur as .m-search-input-box */
+.m-search-results {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+}
+
+/* 1b. Desktop suggestions = same glass as the other header elements */
+html body.has-desktop-photo #search-results {
+    background-color: var(--bg-header-element);
+    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.04) 38%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, 0.10) 100%);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--mac-shadow);
+}
+
+/* 1c. Suggestions: premium open/close (mobile). Slow expo curve to open, quick to close */
+html body .m-search-results {
+    transform-origin: 50% 0;
+    transform: translateY(-10px) scale(0.96);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+html body .m-search-results.is-open {
+    transform: translateY(0) scale(1);
+    transition: opacity 0.35s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+html body .m-search-result-item {
+    transform: translateY(12px) scale(0.98);
+    transition: background 0.2s ease, opacity 0.5s ease, transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+html body .m-search-result-item.is-visible { transform: none; }
+html body .m-search-result-star { transition: color 0.3s ease; }
+html body .m-search-result-star i { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+html body .m-search-result-star:active i { transform: scale(0.7); }
+html body .m-search-result-star.is-saved i { transform: scale(1.08); }
+
+/* 1d. Suggestions: premium open (desktop) */
+@keyframes srOpen { from { opacity: 0; transform: translateY(-10px) scale(0.97); } }
+#search-results:not(.hidden) { transform-origin: 50% 0; animation: srOpen 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+#search-results .star-btn svg { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s ease, fill 0.3s ease; }
+#search-results .star-btn:hover svg { transform: scale(1.18); }
+#search-results .star-btn:active svg { transform: scale(0.8); }
+
+/* 2. View wide. Same timing as before for the layout (width and height grow together, 0.5s);
+      the day tiles fade and drift out one by one while the rows collapse, and drift back in afterwards.
+      Fading the tiles themselves (not their parent) keeps their glass blur.
+      Selectors are deliberately heavy so they win whatever the stylesheet order is. */
+html body #right-section.opacity-0, html body #wide-top-menu.opacity-0 { opacity: 1 !important; }
+html body #right-section.translate-x-full { visibility: hidden; transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 0.5s !important; }
+
+html body #main-content.w-full .days-weather, html body #main-content.w-full .show-days { opacity: 1 !important; }
+html body .show-days { max-height: 48px; }
+html body .days-weather, html body .show-days {
+    transition: max-height 0.5s cubic-bezier(0.4, 0, 0.2, 1), padding 0.5s cubic-bezier(0.4, 0, 0.2, 1), margin 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html body .seven-days-block, html body .show-days .days-nav, html body .show-days .toggle-container {
+    transition: flex 0.6s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease,
+        opacity 0.5s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-delay: 0s, 0s, 0s, 0s, 0.2s, 0.2s; /* coming back: right after the rows start opening */
+}
+html body .seven-days-block:nth-child(2) { transition-delay: 0s, 0s, 0s, 0s, 0.26s, 0.26s; }
+html body .seven-days-block:nth-child(3) { transition-delay: 0s, 0s, 0s, 0s, 0.32s, 0.32s; }
+html body .seven-days-block:nth-child(4) { transition-delay: 0s, 0s, 0s, 0s, 0.38s, 0.38s; }
+html body .seven-days-block:nth-child(5) { transition-delay: 0s, 0s, 0s, 0s, 0.44s, 0.44s; }
+html body .seven-days-block:nth-child(6) { transition-delay: 0s, 0s, 0s, 0s, 0.50s, 0.50s; }
+html body .seven-days-block:nth-child(n+7) { transition-delay: 0s, 0s, 0s, 0s, 0.56s, 0.56s; }
+
+html body #main-content.w-full .seven-days-block { opacity: 0; transform: translateY(-18px) scale(0.95); transition-duration: 0.6s, 0.4s, 0.4s, 0.4s, 0.32s, 0.5s; transition-delay: 0s, 0s, 0s, 0s, 0s, 0s; }
+html body #main-content.w-full .seven-days-block:nth-child(2) { transition-delay: 0s, 0s, 0s, 0s, 0.03s, 0.03s; }
+html body #main-content.w-full .seven-days-block:nth-child(3) { transition-delay: 0s, 0s, 0s, 0s, 0.06s, 0.06s; }
+html body #main-content.w-full .seven-days-block:nth-child(4) { transition-delay: 0s, 0s, 0s, 0s, 0.09s, 0.09s; }
+html body #main-content.w-full .seven-days-block:nth-child(5) { transition-delay: 0s, 0s, 0s, 0s, 0.12s, 0.12s; }
+html body #main-content.w-full .seven-days-block:nth-child(6) { transition-delay: 0s, 0s, 0s, 0s, 0.15s, 0.15s; }
+html body #main-content.w-full .seven-days-block:nth-child(n+7) { transition-delay: 0s, 0s, 0s, 0s, 0.18s, 0.18s; }
+html body #main-content.w-full .show-days .days-nav, html body #main-content.w-full .show-days .toggle-container {
+    opacity: 0; transform: translateY(-10px); transition-duration: 0.6s, 0.4s, 0.4s, 0.4s, 0.3s, 0.5s; transition-delay: 0s;
+}
+
+/* 3. Suggestion rows: appear one by one when the list opens (class set by searchMotion.js; on mobile they already stagger) */
+@keyframes srRow { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
+#search-results.sr-fresh > div { animation: srRow 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
+#search-results.sr-fresh > div:nth-child(2) { animation-delay: 0.05s; }
+#search-results.sr-fresh > div:nth-child(3) { animation-delay: 0.10s; }
+#search-results.sr-fresh > div:nth-child(4) { animation-delay: 0.15s; }
+#search-results.sr-fresh > div:nth-child(5) { animation-delay: 0.20s; }
+#search-results.sr-fresh > div:nth-child(6) { animation-delay: 0.25s; }
+#search-results.sr-fresh > div:nth-child(n+7) { animation-delay: 0.30s; }
+html body .m-search-results.is-open .m-search-result-item:nth-child(1) { transition-delay: 0.04s !important; }
+html body .m-search-results.is-open .m-search-result-item:nth-child(2) { transition-delay: 0.09s !important; }
+html body .m-search-results.is-open .m-search-result-item:nth-child(3) { transition-delay: 0.14s !important; }
+html body .m-search-results.is-open .m-search-result-item:nth-child(4) { transition-delay: 0.19s !important; }
+html body .m-search-results.is-open .m-search-result-item:nth-child(5) { transition-delay: 0.24s !important; }
+html body .m-search-results.is-open .m-search-result-item:nth-child(n+6) { transition-delay: 0.29s !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    html body .days-weather, html body .show-days, html body .seven-days-block { transition-duration: 0.01s !important; transition-delay: 0s !important; }
+    #search-results.sr-fresh > div { animation: none; }
+}

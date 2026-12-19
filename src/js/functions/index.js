@@ -547,15 +547,15 @@ exports.fetchExternalService = onRequest({ cors: true, invoker: "public", secret
                         }
 
                         telemetryMetrics = picked.map((rec, idx) => {
-                            const speciesName = rec.species || rec.scientificName || "Nieznany gatunek";
+                            const speciesName = rec.species || rec.scientificName || "Unknown species";
                             const vernacular = rec.vernacularName ? ` (${rec.vernacularName})` : "";
-                            const place = rec.locality || rec.county || rec.stateProvince || rec.country || "okolicy tej lokalizacji";
-                            const dateStr = rec.eventDate ? rec.eventDate.slice(0, 10) : "nieznana data";
+                            const place = rec.locality || rec.county || rec.stateProvince || rec.country || "this area";
+                            const dateStr = rec.eventDate ? rec.eventDate.slice(0, 10) : "unknown date";
 
                             return {
                                 id: `fauna_metric_${idx + 1}`,
                                 type: "api_index",
-                                title: `Obserwacja gatunku: ${speciesName}${vernacular}`,
+                                title: `Species sighting: ${speciesName}${vernacular}`,
                                 value: `Sighting recorded near ${place} on ${dateStr}. Source: ${rec.institutionCode || rec.datasetName || "GBIF"}.`,
                                 timestamp: new Date().toISOString(),
                                 sourceName: "GBIF (Global Biodiversity Information Facility)"

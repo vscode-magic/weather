@@ -342,13 +342,13 @@ function setupSearchMapPanel() {
         if (isHistory) {
             const header = document.createElement('div');
             header.className = 'm-search-result-header';
-            header.textContent = 'Ostatnio wyszukiwane';
+            header.textContent = 'Recent searches';
             frag.appendChild(header);
         }
 
         items.forEach((item, i) => {
             const cityName = isHistory ? item.name : item.structured_formatting.main_text;
-            const description = isHistory ? 'Zapisana lokalizacja' : item.description;
+            const description = isHistory ? 'Saved location' : item.description;
             const placeId = isHistory ? item.id : item.place_id;
             const isSaved = (window.savedLocations || []).some(s => String(s.id) === String(placeId));
 
@@ -963,9 +963,9 @@ function initMobileSearchMap() {
         const { lat, lng } = e.latlng;
 
         try {
-            const response = await fetchWithNotice(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=10`);
+            const response = await fetchWithNotice(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=10&accept-language=en`);
             const data = await response.json();
-            const cityName = data.address.city || data.address.town || data.address.village || "Wybrany punkt";
+            const cityName = data.address.city || data.address.town || data.address.village || "Selected point";
             const weatherRes = await fetchWithNotice(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true`);
             const weatherData = await weatherRes.json();
 
@@ -1284,7 +1284,7 @@ export function playNavDotsEntrance() {
     if (!dotEls.length || typeof gsap === 'undefined') return;
 
     const targetOpacities = dotEls.map(el => getComputedStyle(el).opacity);
-    console.log('[Nav Dots Entrance] Docelowe opacity kropek:', targetOpacities);
+    console.log('[Nav Dots Entrance] Target dot opacity:', targetOpacities);
 
     gsap.fromTo(dotEls,
         { y: -14, opacity: 0 },
@@ -1937,7 +1937,7 @@ function analyzeUpcomingPrecipitation(hourlyData, startIndex) {
 
 async function fetchCountryBounds(lat, lon) {
     try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=3`);
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=3&accept-language=en`);
         const data = await res.json();
         const countryCode = data && data.address && data.address.country_code;
 

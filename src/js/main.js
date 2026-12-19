@@ -109,10 +109,10 @@ async function syncWithFirebase() {
     if ((!savedLocations || savedLocations.length === 0) && !isAppInitialized) {
         const localSaved = JSON.parse(localStorage.getItem('savedLocations')) || [];
         if (localSaved.length > 0) {
-            console.log("⏳ [Sync] Blokada nadpisania chmury. Przywracanie savedLocations z localStorage przed sync.");
+            console.log("⏳ [Sync] Cloud overwrite blocked. Restoring savedLocations from localStorage before sync.");
             savedLocations = localSaved;
         } else {
-            console.log("⏳ [Sync] Blokada synchronizacji pustego stanu podczas inicjalizacji.");
+            console.log("⏳ [Sync] Empty-state sync blocked during initialization.");
             return;
         }
     }
@@ -248,7 +248,7 @@ async function loadFromFirebase() {
                 } else {
                     document.body.classList.remove('light-theme');
                 }
-                console.log(`[Theme Sync] Zsynchronizowano motyw z Firebase: ${firebaseTheme}`);
+                console.log(`[Theme Sync] Theme synced from Firebase: ${firebaseTheme}`);
             }
 
             console.log("✅ User data and theme profile loaded.");
@@ -866,7 +866,7 @@ async function initializeCoreWeatherData() {
             LAT = parseFloat(home.lat);
             LON = parseFloat(home.lng);
             window.LAT = LAT; window.LON = LON;
-            console.log(`🏠 [Core] Ustawienie "Zapisana lokalizacja" - wczytano: ${home.name} [${LAT}, ${LON}]`);
+            console.log(`🏠 [Core] Ustawienie "Saved location" - loaded: ${home.name} [${LAT}, ${LON}]`);
         } else {
             try {
                 console.log("⏳ [Core] Getting device coordinates from GPS...");
@@ -1439,7 +1439,7 @@ async function renderAirQuality() {
                                 <p><span class="opacity-60">NO2:</span> <b>${comps.no2.toFixed(1)}</b></p>
                             </div>
                             <div class="space-y-0.5 text-right">
-                                <p><span class="opacity-60">Status:</span> <b>${day.isEstimated ? 'Estymacja AI' : 'Prognoza'}</b></p>
+                                <p><span class="opacity-60">Status:</span> <b>${day.isEstimated ? 'AI estimate' : 'Forecast'}</b></p>
                                 <p><span class="opacity-60">Reliability:</span> <b>${day.isEstimated ? 'Low' : 'High'}</b></p>
                             </div>
                         </div>
@@ -1790,13 +1790,13 @@ function renderGoogleResults(predictions, isHistory = false) {
     if (isHistory) {
         const header = document.createElement('div');
         header.className = "px-6 py-2 text-[10px] font-bold text-[var(--text-light)] opacity-70 uppercase tracking-widest border-b border-[color:color-mix(in_srgb,var(--text-light)_10%,transparent)]";
-        header.innerText = "Ostatnio wyszukiwane";
+        header.innerText = "Recent searches";
         resultsContainer.appendChild(header);
     }
 
     predictions.forEach(prediction => {
         const cityName = isHistory ? prediction.name : prediction.structured_formatting.main_text;
-        const description = isHistory ? "Zapisana lokalizacja" : prediction.description;
+        const description = isHistory ? "Saved location" : prediction.description;
         const placeId = isHistory ? prediction.id : prediction.place_id;
 
         const isSaved = isCitySaved(placeId);
@@ -2068,7 +2068,7 @@ async function updateLocationName(lat, lon) {
         if (data && data.address) {
             const addr = data.address;
 
-            const city = addr.city || addr.town || addr.village || addr.municipality || addr.suburb || addr.county || addr.state || "Nieznana lokalizacja";
+            const city = addr.city || addr.town || addr.village || addr.municipality || addr.suburb || addr.county || addr.state || "Unknown location";
             const country = addr.country || "Poland";
 
             applyLocationUI(city, country);
@@ -2615,7 +2615,7 @@ async function fetchServiceNotification(serviceId) {
                 case "cosmic_physics":
                     if (payload) {
                         console.log(`%c⚛️ [SkyCast Cosmic Engine] Received a new quantum physics packet!`, 'color: #bb86fc; font-weight: bold;');
-                        console.log(`📌 Teoria: "${payload.theorem || 'Nieznane zagadnienie'}"`);
+                        console.log(`📌 Theory: "${payload.theorem || 'Unknown topic'}"`);
                     }
                     break;
             }
@@ -3237,7 +3237,7 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
         );
 
         if (today) {
-            console.log("🔎 [Bridge Debug] Surowe klucze obiektu 'today':", Object.keys(today), today);
+            console.log("🔎 [Bridge Debug] Raw keys of object 'today':", Object.keys(today), today);
 
             const currentTemp = today.temp !== undefined ? parseFloat(today.temp) : 0;
             const feelsLikeC = today.feel !== undefined ? parseFloat(today.feel) : currentTemp;
@@ -3250,7 +3250,7 @@ window.mobileSwitchCityBridge = async function (city, presetLat, presetLon) {
                 ? getWeatherDescription(weatherCode)
                 : (today.description ?? "No data");
 
-            console.log("📤 [Bridge Debug] Przekazywanie do UI:", {
+            console.log("📤 [Bridge Debug] Passing to UI:", {
                 city, currentTemp, description, maxC, minC, feelsLikeC
             });
 
@@ -3562,7 +3562,7 @@ function buildMobileAlertSlides(days) {
 
         slides.push({
             icon: trendIcon,
-            label: 'Zmiana',
+            label: 'Change',
             text: trendText,
             value: `${diff > 0 ? '+' : ''}${diff}°C`,
             caption: 'Today → Tomorrow'
@@ -3693,7 +3693,7 @@ onAuthStateChanged(auth, (user) => {
                 card.innerHTML = `
                     <div class="flex flex-col">
                         <span class="text-white text-base font-medium tracking-wide">${escapeHtml(cityObj.name)}</span>
-                        <span class="text-white/40 text-xs mt-0.5">Zapisana lokalizacja</span>
+                        <span class="text-white/40 text-xs mt-0.5">Saved location</span>
                     </div>
                     <div class="flex items-center gap-2">
                         <button class="m-saved-remove-btn p-2 hover:bg-red-500/20 rounded-full transition-colors" title="Remove">
