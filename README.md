@@ -4,7 +4,20 @@ SkyCast is a responsive weather web app with a built-in "intelligence feed" laye
 
 It ships two separate interfaces from one codebase: a **desktop dashboard** and a **mobile app-style shell** (switched automatically at 768 px), both synced to the user's account through Firebase.
 
-![SkyCast – application overview](docs/screenshots/skycast.png)
+**Live demo:** [weather-app-6874d.web.app](https://weather-app-6874d.web.app)
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/winter-home-panel.png" alt="SkyCast desktop dashboard, winter" /><br /><sub>Winter</sub></td>
+    <td align="center"><img src="docs/screenshots/spring-home-panel.png" alt="SkyCast desktop dashboard, spring" /><br /><sub>Spring</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/summer-home-panel.png" alt="SkyCast desktop dashboard, summer" /><br /><sub>Summer</sub></td>
+    <td align="center"><img src="docs/screenshots/autumn-home-panel.png" alt="SkyCast desktop dashboard, autumn" /><br /><sub>Autumn</sub></td>
+  </tr>
+</table>
+
+The desktop dashboard changes its photo background and glass tint with the season. The whole interface is in English.
 
 ---
 
@@ -35,6 +48,9 @@ It ships two separate interfaces from one codebase: a **desktop dashboard** and 
 - Weather data refreshes automatically every 2 minutes
 - °C / °F switch (mobile also supports km/h / mph, hPa / inHg and 12 h / 24 h)
 
+**Trip planning**
+- Travel Planner: enter a start, a destination and a departure time to get a driving route with the forecast for the hour you reach each point, plus warnings for storms, snow, frost, rain, fog and strong gusts
+
 **Locations and search**
 - City search with Google Places autocomplete and a history of recent searches
 - Saved locations synced across devices
@@ -52,9 +68,14 @@ It ships two separate interfaces from one codebase: a **desktop dashboard** and 
 - Optional subscription feeds: SpaceX launches, NASA picture of the day, cosmic physics facts, USGS earthquakes, Apple and Samsung news, botanical and fauna data for your location
 
 **Visuals**
+- Seasonal photo backgrounds (desktop and mobile) with a liquid-glass interface and a staged intro animation after the loading screen
+- Animated transitions between Today / Tomorrow / Next 7 days / Air quality and an animated wide-map mode
 - Dark and light theme with an animated sun/moon switch
 - Animated Lottie weather icons
 - Canvas weather background on mobile (rain, clouds, fog, stars, shooting stars, sun glow, dust, frost) that reacts to weather, time of day, season and real wind speed
+
+**Installable and offline-ready**
+- Progressive Web App: install it on desktop or phone; offline it opens instantly and shows the last saved weather with an "Offline" badge and the time of the last update
 
 ---
 
@@ -64,11 +85,12 @@ It ships two separate interfaces from one codebase: a **desktop dashboard** and 
 | --- | --- |
 | Frontend | Vanilla JavaScript (ES modules, no bundler), HTML5, CSS3, Tailwind CSS 3.4 (local CLI build) |
 | Animation | GSAP 3.12.5 + ScrollTrigger, dotLottie, HTML canvas |
-| Maps | Leaflet 1.9, Google Map Tiles API (2D tiles), Google Maps JavaScript API (Places, Geocoder), RainViewer radar overlay |
+| Maps | Leaflet 1.9, Google Map Tiles API (2D tiles), Google Maps JavaScript API (Places, Geocoder), Google Routes API (Travel Planner), RainViewer radar overlay |
 | UI helpers | Phosphor Icons 2.1 (regular and fill), jQuery 3.7, smooth-scrollbar 8.3 (with Overscroll plugin) |
 | Auth and database | Firebase Authentication, Cloud Firestore (Firebase JS SDK 10.8), Google Identity Services |
 | Backend | Firebase Cloud Functions v2 (Node.js 24), `firebase-admin`, `nodemailer` |
 | Weather data | Open-Meteo (ICON model), OpenWeatherMap (air quality, current weather) |
+| Hosting and PWA | Firebase Hosting (security headers, CSP), Service Worker (offline cache), Web App Manifest |
 | Tooling | Firebase CLI and Emulator Suite, Tailwind CLI (npm scripts), Git |
 
 ---
@@ -137,6 +159,30 @@ Other mobile behaviour:
 - **Search and map panel**: search or tap the map, with a popup (Details / Add) and Nominatim reverse geocoding.
 - **Login panel**: email/password with OTP boxes, plus Apple, Google and GitHub buttons.
 - **Settings panel**: background performance (Auto, Low, Medium, High, Ultra), temperature / wind / pressure units, 12 h / 24 h and startup location.
+
+### Desktop visuals
+
+- **Seasonal backgrounds** (`ui/desktopBackground.js`, `assets/backgrounds/`): one optimised WebP photo per season for desktop and for mobile, shown behind frosted "liquid glass" panels (blur, saturation and a soft sheen defined as shared CSS variables).
+- **View transitions** (`ui/viewTransition.js`): animated switching between Today, Tomorrow, Next 7 days and Air quality.
+- **Intro** (`ui/appIntro.js`, `ui/loader.js`): after the loading screen the interface builds itself in acts (header, forecast tiles, rain chart, city cards, map). The motion is plain CSS attached to selectors, so tiles and markers that are re-rendered or arrive late animate as well. It is skipped for `prefers-reduced-motion`.
+- **Wide map mode** (`css/glassFixes.css`): the day tiles fade out one by one while the map grows in both directions. Only the tiles themselves are faded (never their parent), because a parent with `opacity` below 1 switches off the backdrop blur of the glass cards inside it.
+- **Search suggestions** (`ui/searchMotion.js`): rows animate in once when the list opens; the list closes on any press outside it, even over widgets that stop click propagation (map controls, popups).
+
+### Travel Planner (`ui/travelPlanner.js`)
+
+A full-screen map with a floating glass panel (a bottom sheet on phones). The route comes from the Google Routes API (`computeRoutes`, driving, GeoJSON polyline). The route is sampled at 6 points evenly spaced by distance, the arrival time at each point is estimated proportionally to the distance, and one Open-Meteo request returns the hourly forecast for all points. Each point gets an icon, temperature, rain chance and gusts, and is flagged for storm, freezing rain, snow, frost, rain of 50% or more, fog or gusts of 55 km/h or more. The route is drawn with an animated stroke. Limits: departure up to 14 days ahead, travel time without live traffic, signed-in users only (the same gate as the world map, which keeps paid API usage in check).
+
+### PWA and offline mode (`sw.js`, `js/pwa.js`, `manifest.webmanifest`)
+
+| Request | Strategy |
+| --- | --- |
+| HTML, JS, CSS | Network first, falls back to the precached copy offline |
+| `assets/` (images, fonts, backgrounds) | Cache first (only the photos that were actually shown are stored) |
+| CDN libraries (Leaflet, GSAP, Firebase SDK, Lottie, fonts) | Stale while revalidate |
+| Weather data (Open-Meteo, Cloud Functions) | Network first; offline the last saved response is served and the page shows an "Offline" pill with the time it was saved |
+| Firebase Auth, Firestore, Google tiles, Routes API, any non-GET request | Never cached |
+
+The cache version is set by `VERSION` in `sw.js`; bump it whenever the precache list changes.
 
 ### Weather background (`ui/weatherBackground.js`)
 
@@ -225,8 +271,9 @@ Email verification for sign-up (SMTP through `nodemailer`). Secrets: `SMTP_HOST`
 - **E-mail verification**: OTP codes are generated with a cryptographic RNG and stored as salted hashes. `mark-verified` requires a valid Firebase ID token and a recently verified code for the same address.
 - **Abuse protection**: per-IP rate limits on `send-code` and `verify-code`, a resend cooldown, an attempt limit per code, a cap on Cloud Functions instances and strict validation of coordinates.
 - **XSS protection**: untrusted text (feed items, place names, profile data) is escaped with `utils/escapeHtml.js` before it reaches `innerHTML`, inline handler arguments are passed as JSON-encoded attribute values, and notification descriptions are sanitized.
+- **Browser hardening**: `firebase.json` sets a Content-Security-Policy with explicit script, connect, image and frame allowlists, plus `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy`. The service worker never caches authenticated or non-GET requests.
 - **Supply chain**: third-party scripts and stylesheets are pinned to exact versions and loaded with Subresource Integrity hashes where the file is self-contained. Tailwind is built locally and committed as `src/css/tailwind.css`.
-- **Secrets**: API keys and SMTP credentials live in Firebase Secret Manager. Browser keys are restricted by HTTP referrer and API in the Google Cloud console. Service-account files and `.env` files are git-ignored.
+- **Secrets**: API keys and SMTP credentials live in Firebase Secret Manager. Browser keys are restricted by HTTP referrer and API in the Google Cloud console, and quotas plus a budget alert limit the cost of the paid APIs (Routes, Places, Map Tiles). Service-account files and `.env` files are git-ignored.
 
 ---
 
@@ -235,22 +282,31 @@ Email verification for sign-up (SMTP through `nodemailer`). Secrets: `SMTP_HOST`
 ```
 .
 ├── docs/
-│   └── screenshots/
-│       └── skycast.png             # README screenshot
+│   └── screenshots/                # README screenshots (one per season)
 ├── src/
 │   ├── index.html                  # desktop + mobile markup, third-party scripts
-│   ├── assets/                     # fonts and images
+│   ├── sw.js                       # service worker (offline cache)
+│   ├── manifest.webmanifest        # PWA manifest
+│   ├── assets/
+│   │   ├── backgrounds/            # seasonal WebP photos (desktop and mobile)
+│   │   ├── icons/                  # PWA icons (180, 192, 512, maskable)
+│   │   ├── fonts/  images/
+│   │   └── weather.png
 │   ├── css/
 │   │   ├── core.css                # shared base styles and variables
 │   │   ├── style.css               # desktop styles
 │   │   ├── style-mobile.css        # mobile styles
 │   │   ├── theme-switch.css        # animated dark/light switch
-│   │   ├── load.css                # loading screen
+│   │   ├── load.css                # loading screen and desktop intro
+│   │   ├── glassFixes.css          # glass suggestions, wide-map choreography
+│   │   ├── travelPlanner.css       # Travel Planner view
+│   │   ├── pwa.css                 # offline pill
 │   │   ├── tailwindInput.css       # Tailwind entry file (@tailwind directives)
 │   │   └── tailwind.css            # generated by "npm run build:css" (committed)
 │   └── js/
 │       ├── main.js                 # app orchestration, auth, search, views, feeds
 │       ├── deviceMode.js           # desktop/mobile switching
+│       ├── pwa.js                  # service worker registration, offline pill
 │       ├── cities.json             # 480 cities for the world map
 │       ├── api/
 │       │   ├── openMeteo.js        # forecast client (dedup, batching, cache)
@@ -260,17 +316,26 @@ Email verification for sign-up (SMTP through `nodemailer`). Secrets: `SMTP_HOST`
 │       ├── ui/
 │       │   ├── layout.js           # Leaflet map, rain chart, scroll lists
 │       │   ├── mobileShell.js      # mobile cards, panels, reorder, radar
+│       │   ├── travelPlanner.js    # route + forecast along the route
 │       │   ├── weatherBackground.js
+│       │   ├── desktopBackground.js
+│       │   ├── viewTransition.js
+│       │   ├── appIntro.js
+│       │   ├── searchMotion.js
 │       │   ├── hourlyForecast.js
 │       │   ├── theme.js
 │       │   └── loader.js
 │       ├── utils/
 │       │   ├── weatherUtils.js
+│       │   ├── googleTiles.js      # Google Map Tiles session + Leaflet layer
+│       │   ├── networkNotice.js    # fetch wrapper with user-facing notices
+│       │   ├── mapGate.js          # sign-in gate for paid map features
+│       │   ├── domActions.js
 │       │   └── escapeHtml.js       # HTML escaping helpers
 │       └── functions/              # Firebase Cloud Functions (Node 24)
 │           ├── index.js
 │           └── package.json
-├── firebase.json                   # firestore rules, functions, emulator ports
+├── firebase.json                   # hosting + security headers, functions, emulator ports
 ├── firestore.rules                 # Firestore security rules
 ├── package.json                    # Tailwind build scripts
 ├── package-lock.json
@@ -288,7 +353,7 @@ Email verification for sign-up (SMTP through `nodemailer`). Secrets: `SMTP_HOST`
 - Node.js 24 and npm
 - Firebase CLI (`npm install -g firebase-tools`)
 - A Firebase project with Authentication (Email/Password, Google, GitHub, Apple as needed) and Firestore enabled
-- API keys: Google Maps (Maps JavaScript + Places + Map Tiles), OpenWeatherMap, NASA, plus SMTP credentials
+- API keys: Google Maps Platform (Maps JavaScript API, Places API, Map Tiles API and Routes API enabled), OpenWeatherMap, NASA, plus SMTP credentials
 
 ### 1. Clone
 
@@ -332,6 +397,8 @@ Then serve the `src/` folder with any static server, for example:
 npx serve src
 ```
 
+Or use the Firebase Hosting emulator, which also applies the security headers and serves the service worker from the site root: `firebase emulators:start` (Hosting on port 5000).
+
 On `localhost` the app uses the deployed functions. To send feed requests to the local emulator instead, open the page with `?emulator=1` (for example `http://localhost:3000/?emulator=1`).
 
 ### 5. Deploy the backend and the Firestore rules
@@ -346,7 +413,13 @@ firebase deploy --only firestore:rules
 
 In the Firebase console, add a Firestore TTL policy for the collection group `rateLimits` on the field `expireAt` so old rate-limit counters are removed automatically.
 
-After deploying, update the function URLs in `src/js/config/firebase.js`. The frontend is static and can be hosted on any static host.
+After deploying, update the function URLs in `src/js/config/firebase.js`. The frontend is static; the project is hosted on Firebase Hosting:
+
+```bash
+firebase deploy --only hosting
+```
+
+The security headers and cache rules for the service worker live in `firebase.json`; on another host they have to be configured there as well.
 
 ---
 
@@ -356,7 +429,7 @@ After deploying, update the function URLs in `src/js/config/firebase.js`. The fr
 | --- | --- |
 | Firebase web config and Cloud Function URLs | `src/js/config/firebase.js` |
 | Google Maps JavaScript API key | `<script>` tag in `src/index.html` |
-| Google Map Tiles API key | `GOOGLE_MAPS_TILES_KEY` in `src/js/ui/layout.js` |
+| Google Map Tiles API key (also used by the Travel Planner for the Routes API) | `GOOGLE_MAPS_TILES_KEY` in `src/js/utils/googleTiles.js` and `src/js/ui/layout.js` |
 | Google Identity Services client ID | `src/js/main.js` (One Tap initialisation) |
 | OpenWeatherMap, NASA, SMTP credentials | Firebase Secret Manager (never in the repository) |
 
@@ -366,10 +439,16 @@ Browser keys (Firebase web config, Google Maps keys) are visible to anyone using
 
 ## Data sources
 
-[Open-Meteo](https://open-meteo.com) (forecast and air quality) · [OpenWeatherMap](https://openweathermap.org) · [RainViewer](https://www.rainviewer.com/api.html) · [NASA APOD and NASA POWER](https://api.nasa.gov) · [USGS Earthquake Hazards](https://earthquake.usgs.gov) · [The Space Devs](https://thespacedevs.com) · [GBIF](https://www.gbif.org) · [Nominatim / OpenStreetMap](https://nominatim.org) · Google Maps Platform · ScienceDaily, Phys.org, MacRumors, 9to5Mac, SamMobile and Samsung Newsroom RSS feeds.
+[Open-Meteo](https://open-meteo.com) (forecast and air quality) · [OpenWeatherMap](https://openweathermap.org) · [RainViewer](https://www.rainviewer.com/api.html) · [NASA APOD and NASA POWER](https://api.nasa.gov) · [USGS Earthquake Hazards](https://earthquake.usgs.gov) · [The Space Devs](https://thespacedevs.com) · [GBIF](https://www.gbif.org) · [Nominatim / OpenStreetMap](https://nominatim.org) · Google Maps Platform (Map Tiles, Places, Routes) · ScienceDaily, Phys.org, MacRumors, 9to5Mac, SamMobile and Samsung Newsroom RSS feeds.
 
 ---
 
 ## Project status
 
-SkyCast is an actively developed personal project (sidebar label: version 2.0). The *Travel Planner* card in the sidebar is a UI placeholder for a planned feature.
+SkyCast is a working portfolio project, deployed on Firebase Hosting. The desktop and mobile interfaces, accounts with cloud sync, the notification feeds, the Travel Planner and offline mode are implemented.
+
+Ideas for the next iteration:
+- Save and share planned trips, and compare alternative departure times
+- Push notifications for severe weather alerts
+- Automated tests for the weather pipeline and the Cloud Functions
+- Additional interface languages (the UI is English only today)
